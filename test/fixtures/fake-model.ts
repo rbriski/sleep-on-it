@@ -1,0 +1,47 @@
+import type { ModelClient, ModelReply, ModelRequest, Purpose } from "../../src/providers/model.ts";
+
+export interface FakeReview {
+  follow_ups?: string[];
+  parked?: { question: string; options: string[]; assumption: string; why?: string }[];
+}
+
+export interface FakeScript {
+  topics?: string[];
+  /** Called once per review, with the review's number starting at 1. */
+  review?: (round: number) => FakeReview;
+  cost?: Partial<Record<Purpose, number>>;
+  delayMs?: number;
+  /** Return an error to make a request fail. */
+  fail?: (request: ModelRequest, callNumber: number) => Error | undefined;
+}
+
+export function fakeModel(script: FakeScript = {}) {
+  const calls: ModelRequest[] = [];
+  let reviews = 0;
+  const client: ModelClient = {
+    async complete(request): Promise<ModelReply> {
+      calls.push(request);
+      const failure = script.fail?.(request, calls.length);
+      if (failure) throw failure;
+      if (script.delayMs) await new Promise((resolve) => setTimeout(resolve, script.delayMs));
+      const reply = (text: string, searches = 0): ModelReply => ({
+        text,
+        costUsd: script.cost?.[request.purpose] ?? 0.01,
+        searches,
+        sources: searches ? [{ url: `https://example.com/${calls.length}`, title: "A page" }] : [],
+      });
+      switch (request.purpose) {
+        case "plan":
+          return reply(JSON.stringify({ topics: script.topics ?? ["first", "second", "third"] }));
+        case "investigate":
+          return reply("What I found.\nSUMMARY: The short version.", 1);
+        case "reflect":
+          return reply(`Here you go: ${JSON.stringify(script.review?.(++reviews) ?? {})}`);
+        case "report":
+          return reply(`## The short answer\nReport number ${count("report")}.`);
+      }
+    },
+  };
+  const count = (purpose: Purpose) => calls.filter((call) => call.purpose === purpose).length;
+  return { client, calls, count };
+}

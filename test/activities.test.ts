@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ModelError } from "../src/providers/model.ts";
+import { createActivities } from "../src/research/activities.ts";
+import { Store } from "../src/store/store.ts";
+import { type FakeScript, fakeModel } from "./fixtures/fake-model.ts";
+
+function setup(script: FakeScript = {}) {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", budgetUsd: 1, deadlineMs: 5000, createdMs: 1000 });
+  const model = fakeModel(script);
+  return { store, model, activities: createActivities({ store, model: model.client }) };
+}
+
+test("a step that already finished is not paid for again", async () => {
+  const { store, model, activities } = setup();
+  const args = { runId: "r", stepId: "r:s1", topic: "heat pumps" };
+  const first = await activities.investigate(args);
+  const second = await activities.investigate(args);
+  assert.equal(model.count("investigate"), 1);
+  assert.deepEqual(second, first);
+  assert.equal(store.notes("r").length, 1);
+  assert.equal(store.notes("r")[0].summary, "The short version.");
+  assert.equal(store.notes("r")[0].body, "What I found.");
+});
+
+test("an attempt that was paid for and then failed still counts toward the cost", async () => {
+  let failed = false;
+  const { activities, model } = setup({
+    topics: ["one"],
+    cost: { plan: 0.04 },
+  });
+  const complete = model.client.complete;
+  model.client.complete = async (request) => {
+    const reply = await complete(request);
+    if (failed) return reply;
+    failed = true;
+    return { ...reply, text: "Sorry, no JSON today." };
+  };
+  const args = { runId: "r", stepId: "r:s1" };
+  await assert.rejects(activities.plan(args), /JSON/);
+  const result = await activities.plan(args);
+  assert.deepEqual(result.topics, ["one"]);
+  assert.ok(Math.abs(result.costUsd - 0.08) < 1e-9);
+});
+
+test("running out of credit is not retried", async () => {
+  const { activities } = setup({
+    fail: () => new ModelError("out-of-credit", "Your OpenRouter credit has run out."),
+  });
+  await assert.rejects(activities.plan({ runId: "r", stepId: "r:s1" }), (error: Error) => {
+    assert.equal((error as { nonRetryable?: boolean }).nonRetryable, true);
+    assert.equal((error as { type?: string }).type, "out-of-credit");
+    return true;
+  });
+});
+
+test("a review parks at most the allowed number of questions and fixes a bad assumption", async () => {
+  const question = { question: "Which?", options: ["A", "B"], assumption: "neither" };
+  const { store, activities } = setup({ review: () => ({ parked: [question, question] }) });
+  const result = await activities.reflect({ runId: "r", stepId: "r:s2", parkedLeft: 1 });
+  assert.equal(result.parked.length, 1);
+  assert.equal(result.parked[0].assumption, "A");
+  assert.equal(store.parked("r").length, 1);
+});
+
+test("finalize lets the draft stand when no final report was written", async () => {
+  const { store, activities } = setup();
+  await activities.report({ runId: "r", stepId: "r:s3", kind: "draft" });
+  await activities.finalize({ runId: "r" });
+  assert.equal(store.report("r", "final"), store.report("r", "draft"));
+  assert.equal(store.run("r")?.status, "done");
+});

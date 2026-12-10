@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { TestWorkflowEnvironment } from "@temporalio/testing";
+import { bundleWorkflowCode, Worker, type WorkflowBundle } from "@temporalio/worker";
+import { ModelError } from "../src/providers/model.ts";
+import { createActivities } from "../src/research/activities.ts";
+import type { RunInput } from "../src/research/types.ts";
+import { Store } from "../src/store/store.ts";
+import { type FakeScript, fakeModel } from "./fixtures/fake-model.ts";
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+let env: TestWorkflowEnvironment;
+let workflowBundle: WorkflowBundle;
+let runs = 0;
+
+before(async () => {
+  env = await TestWorkflowEnvironment.createLocal({
+    server: { executable: { type: "existing-path", path: here("../vendor/temporal") } },
+  });
+  workflowBundle = await bundleWorkflowCode({
+    workflowsPath: here("../src/research/workflows.ts"),
+    logger: { ...console, info() {}, debug() {}, trace() {}, log() {} } as never,
+  });
+});
+
+after(() => env?.teardown());
+
+async function until(condition: () => boolean, what: string, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** Starts one run against a fake model and hands the test what it needs to steer it. */
+async function start(script: FakeScript, input: Partial<RunInput> = {}) {
+  const runId = `run-${++runs}`;
+  const taskQueue = `queue-${runs}`;
+  const store = new Store(":memory:");
+  const budgetUsd = input.budgetUsd ?? 5;
+  const deadlineMs = input.deadlineMs ?? Date.now() + 3_600_000;
+  store.createRun({ id: runId, question: "Why?", budgetUsd, deadlineMs, createdMs: Date.now() });
+  const model = fakeModel(script);
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    taskQueue,
+    workflowBundle,
+    activities: createActivities({ store, model: model.client }),
+  });
+  const running = worker.run();
+  const handle = await env.client.workflow.start("researchRun", {
+    taskQueue,
+    workflowId: runId,
+    args: [{ runId, budgetUsd, deadlineMs, reportMarginMs: 0, ...input }],
+  });
+  const status = () => store.run(runId)?.status;
+  return {
+    runId,
+    store,
+    model,
+    handle,
+    status,
+    spent: () => store.receipt(runId, Date.now())?.costUsd ?? 0,
+    async finished() {
+      await handle.result();
+      worker.shutdown();
+      await running;
+    },
+  };
+}
+
+test("a run plans, investigates, reviews and writes one report", async () => {
+  const run = await start({});
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.deepEqual(
+    run.store
+      .steps(run.runId)
+      .map((step) => step.kind)
+      .sort(),
+    ["investigate", "investigate", "investigate", "plan", "reflect", "report"],
+  );
+  assert.match(run.store.report(run.runId, "final") ?? "", /Report number 1/);
+});
+
+test("follow-ups are researched, and a repeated topic is not researched twice", async () => {
+  const run = await start({
+    topics: ["first"],
+    review: (round) => (round === 1 ? { follow_ups: ["second", "First", "third"] } : {}),
+  });
+  await run.finished();
+  assert.deepEqual(
+    run.store
+      .notes(run.runId)
+      .map((note) => note.topic)
+      .sort(),
+    ["first", "second", "third"],
+  );
+  assert.equal(run.model.count("reflect"), 2);
+});
+
+test("research that never runs dry stops inside the spend cap", async () => {
+  let next = 0;
+  const run = await start(
+    {
+      review: () => ({ follow_ups: [`more ${++next}`, `more ${++next}`, `more ${++next}`] }),
+      cost: { plan: 0.01, investigate: 0.1, reflect: 0.01, report: 0.15 },
+    },
+    { budgetUsd: 2 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.ok(run.spent() <= 2, `spent ${run.spent()}`);
+  assert.ok(run.spent() > 1.4, `spent ${run.spent()}`);
+});
+
+test("research stops at the deadline and the report is still written", async () => {
+  let next = 0;
+  const started = Date.now();
+  const run = await start(
+    { review: () => ({ follow_ups: [`more ${++next}`] }), delayMs: 150 },
+    { deadlineMs: started + 2500 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.ok(run.store.report(run.runId, "final"));
+  assert.ok(Date.now() - started < 10_000);
+  assert.ok(run.model.count("investigate") >= 3);
+});
+
+test("stop ends research early and the report is still written", async () => {
+  let next = 0;
+  const run = await start({ review: () => ({ follow_ups: [`more ${++next}`] }), delayMs: 100 });
+  await until(() => run.model.count("investigate") >= 3, "some research");
+  await run.handle.signal("stop");
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.ok(run.store.report(run.runId, "final"));
+});
+
+const park = {
+  review: (round: number) =>
+    round === 1
+      ? {
+          parked: [
+            { question: "Gas or electric?", options: ["Gas", "Electric"], assumption: "Electric" },
+          ],
+        }
+      : {},
+};
+
+test("a parked question leaves a draft and waits; agreeing with the assumption keeps the draft", async () => {
+  const run = await start(park);
+  await until(() => run.status() === "waiting", "the draft");
+  const [parked] = run.store.parked(run.runId);
+  assert.ok(run.store.report(run.runId, "draft"));
+  assert.equal(run.store.report(run.runId, "final"), undefined);
+
+  run.store.answerParked(parked.id, "Electric");
+  await run.handle.signal("answer", { id: parked.id, answer: "Electric" });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("report"), 1);
+  assert.equal(run.model.count("investigate"), 3);
+  assert.equal(run.store.report(run.runId, "final"), run.store.report(run.runId, "draft"));
+});
+
+test("an answer that contradicts the assumption is followed up and the report rewritten", async () => {
+  const run = await start(park);
+  await until(() => run.status() === "waiting", "the draft");
+  const [parked] = run.store.parked(run.runId);
+  run.store.answerParked(parked.id, "Gas");
+  await run.handle.signal("answer", { id: parked.id, answer: "Gas" });
+  await run.finished();
+
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("investigate"), 4);
+  assert.match(run.store.notes(run.runId).at(-1)?.topic ?? "", /decided: "Gas"/);
+  assert.match(run.store.report(run.runId, "final") ?? "", /Report number 2/);
+  assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
+});
+
+test("finish closes a waiting run with its assumptions", async () => {
+  const run = await start(park);
+  await until(() => run.status() === "waiting", "the draft");
+  await run.handle.signal("finish");
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("report"), 1);
+  assert.ok(run.store.report(run.runId, "final"));
+});
+
+test("running out of credit fails the run with the reason and keeps the notes", async () => {
+  const run = await start({
+    fail: (_request, call) =>
+      call > 2 ? new ModelError("out-of-credit", "Your OpenRouter credit has run out.") : undefined,
+  });
+  await run.finished();
+  assert.equal(run.status(), "failed");
+  assert.equal(run.store.run(run.runId)?.failure, "out-of-credit");
+  assert.equal(run.store.notes(run.runId).length, 1);
+});
