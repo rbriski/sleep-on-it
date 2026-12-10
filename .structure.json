@@ -1,0 +1,49 @@
+{
+  "source": ["src/**"],
+  "ignore": ["*.d.ts", "*.test.*"],
+  "size_line": 600,
+  "manifest": "package.json",
+  "doc": "docs/architecture.md",
+  "entry": [],
+  "tooling": [],
+  "public": [],
+  "schema": [],
+  "fenced": [{ "package": "electron", "allowed": ["src/shell/*"] }],
+  "layers": {
+    "shell": {
+      "files": ["src/shell/*"],
+      "owns": "The Electron window, preload and IPC registration. Wiring only.",
+      "must_not": "Decide anything. No other layer imports Electron."
+    },
+    "host": {
+      "files": ["src/host/*"],
+      "owns": "Commands from the screens, the state sent back to them, and the sign-in flow.",
+      "must_not": "Import Electron or hold research logic."
+    },
+    "engine": {
+      "files": ["src/engine/*"],
+      "owns": "Starting and stopping the Temporal server and the worker process, ports, and the data folder. Meant to be extracted for later apps.",
+      "must_not": "Know anything about research, OpenRouter or the screens."
+    },
+    "research": {
+      "files": ["src/research/*"],
+      "owns": "The research workflow, its activities, prompts and budget rules, and the worker that runs them.",
+      "must_not": "Talk to OpenRouter except through providers, or put notes or keys into Temporal history."
+    },
+    "providers": {
+      "files": ["src/providers/*"],
+      "owns": "OpenRouter: chat with web search, sign-in, key information.",
+      "must_not": "Store anything or decide what to research."
+    },
+    "store": {
+      "files": ["src/store/*"],
+      "owns": "The app database: runs, steps, notes, parked questions, reports.",
+      "must_not": "Decide behaviour."
+    },
+    "ui": {
+      "files": ["src/ui/*"],
+      "owns": "The screens: rendering state and sending commands.",
+      "must_not": "Decide what is allowed or call anything but the preload bridge."
+    }
+  }
+}

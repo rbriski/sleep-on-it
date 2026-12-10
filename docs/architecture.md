@@ -1,0 +1,41 @@
+# Architecture
+
+How Sleep On It is put together and where new code goes.
+
+## What the app is
+
+An Electron desktop app that researches one question overnight. Electron's main
+process starts two child processes and stops them on quit:
+
+- the Temporal development server (a pinned `temporal` binary in `vendor/`),
+  with its state saved to a file in the app's data folder;
+- the worker, a plain Node process that runs the research workflow and its
+  activities.
+
+The app's own SQLite database is the record of every run: steps, notes, parked
+questions, reports and the receipt. Temporal's file only holds runs in flight
+and can be discarded between app versions. Temporal documents its development
+server as not meant for production, so nothing the owner needs to keep lives
+only there.
+
+Only short summaries and IDs pass through Temporal. Full notes stay in the app
+database, and the OpenRouter key reaches the worker as an environment variable,
+so neither ends up in workflow history.
+
+## Layers
+
+<!-- structure:layers:begin -->
+<!-- structure:layers:end -->
+
+Only `src/shell/` imports Electron. Everything else takes what it needs as
+arguments, so it runs under `node --test` with fakes.
+
+## Rules of thumb
+
+1. No decisions in the shell. An `if` about product behaviour belongs in the host.
+2. A research step is saved under its step ID before it returns. A retried step
+   returns the saved result, so nothing is paid for twice.
+3. The worker runs on real Node, never inside Electron: Temporal supports
+   nothing else.
+4. Every code file belongs to a layer in `.structure.json`. Run
+   `structure check` before calling work done.
