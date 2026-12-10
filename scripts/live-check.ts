@@ -1,6 +1,6 @@
 // One real research step through OpenCode on a ChatGPT subscription. It signs in first if
 // this folder has no saved sign-in, and shows whether web search works and how long a
-// step takes. Uses .data/app in the repo, separate from the installed app.s data.
+// step takes. Uses .data/app in the repo, separate from the installed app's data.
 //
 //   npm run live-check -- [model ...]
 import { randomBytes } from "node:crypto";
