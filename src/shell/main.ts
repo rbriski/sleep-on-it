@@ -11,6 +11,7 @@ import {
   shell,
 } from "electron";
 import { type Host, startHost } from "../host/host.ts";
+import { locations } from "./locations.ts";
 
 // Electron wiring only: the window, the bridge to the screens, sleep and wake. Anything that decides what the app does lives in the host.
 
@@ -76,19 +77,20 @@ if (!app.requestSingleInstanceLock()) {
     try {
       const dataDir = join(userData, "data");
       mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+      const found = locations({
+        packaged: app.isPackaged,
+        appPath: root,
+        resourcesPath: process.resourcesPath,
+        env: process.env,
+      });
       host = await startHost({
         dataDir,
         engine: {
-          temporalBinary: join(root, "vendor", "temporal"),
-          // Temporal's worker needs real Node. From source, that is the Node running npm.
-          nodeBinary: process.env.SLEEP_ON_IT_NODE ?? process.env.npm_node_execpath ?? "node",
-          workerArgs: [
-            "--experimental-strip-types",
-            "--disable-warning=ExperimentalWarning",
-            join(root, "src", "research", "worker.ts"),
-          ],
+          temporalBinary: found.temporalBinary,
+          nodeBinary: found.nodeBinary,
+          workerArgs: found.workerArgs,
         },
-        openCode: { command: join(root, "node_modules", "opencode-ai", "bin", "opencode.exe") },
+        openCode: { command: found.openCode },
         openExternal: (address) => shell.openExternal(address),
         async exportReport({ name, markdown }) {
           if (!window) return;

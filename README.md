@@ -11,7 +11,8 @@ laptop going to sleep, and leaves you three things in the morning:
 - a short list of decisions it parked for you, each with the assumption it used
   in the meantime. Answer them and it finishes the report.
 
-Status: early development. It runs from source on a Mac; there is no installer yet.
+Status: early development. It runs from source on a Mac. An installable app can be
+built (see [docs/packaging.md](docs/packaging.md)); there is no public download yet.
 
 ## How it works
 
@@ -50,6 +51,7 @@ npm test                 # about a minute; starts a real local Temporal server
 npm run check            # format and lint
 npm run typecheck
 npm run build            # builds the app into dist/
+npm run package:mac      # on a Mac: the installable app, into release/
 ```
 
 Tests never reach ChatGPT; a stand-in for OpenCode answers them.

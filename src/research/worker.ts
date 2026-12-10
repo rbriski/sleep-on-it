@@ -1,5 +1,6 @@
 // The worker process: runs the research workflow and its steps. Started by the engine
 // with real Node, never inside Electron.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NativeConnection, Worker } from "@temporalio/worker";
@@ -21,13 +22,18 @@ const model: ModelClient = openCode({
   model: env.SLEEP_ON_IT_MODEL || DEFAULT_MODEL,
 });
 
+// The installed app has the workflow bundled beside this file. From source it is built
+// from the TypeScript as the worker starts.
+const bundled = fileURLToPath(new URL("./workflows.js", import.meta.url));
 const store = new Store(join(env.SLEEP_ON_IT_DATA, "sleep-on-it.sqlite"));
 const connection = await NativeConnection.connect({ address: env.TEMPORAL_ADDRESS });
 const worker = await Worker.create({
   connection,
   namespace: env.TEMPORAL_NAMESPACE,
   taskQueue: TASK_QUEUE,
-  workflowsPath: fileURLToPath(new URL("./workflows.ts", import.meta.url)),
+  ...(existsSync(bundled)
+    ? { workflowBundle: { codePath: bundled } }
+    : { workflowsPath: fileURLToPath(new URL("./workflows.ts", import.meta.url)) }),
   activities: createActivities({ store, model }),
 });
 await worker.run();

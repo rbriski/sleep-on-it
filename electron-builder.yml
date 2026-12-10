@@ -1,0 +1,36 @@
+# The installed Mac app. `npm run package:mac` builds it; see docs/packaging.md.
+appId: com.signalandengine.sleep-on-it
+productName: Sleep On It
+copyright: Copyright © 2026 Signal & Engine
+directories:
+  output: release
+# The worker runs on the bundled Node, which cannot read an archive: keep plain files.
+asar: false
+files:
+  - dist/**
+  - package.json
+  # OpenCode is copied once into Resources/bin, below.
+  - "!node_modules/opencode-*/**"
+  # Temporal ships its native module for every platform; keep Apple silicon only.
+  - "!node_modules/@temporalio/core-bridge/releases/{aarch64-unknown-linux-gnu,x86_64-apple-darwin,x86_64-pc-windows-msvc,x86_64-unknown-linux-gnu}/**"
+extraResources:
+  - from: vendor/temporal
+    to: bin/temporal
+  - from: vendor/node
+    to: bin/node
+  - from: node_modules/opencode-ai/bin/opencode.exe
+    to: bin/opencode
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # scripts/package-mac.mjs sets the identity and whether Apple notarizes it.
+  notarize: false
+dmg:
+  title: Sleep On It
+npmRebuild: false

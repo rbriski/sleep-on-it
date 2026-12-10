@@ -13,3 +13,5 @@ vendor/
 *.db-wal
 *.tsbuildinfo
 .DS_Store
+release/
+builds/out/
