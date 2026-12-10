@@ -27,6 +27,7 @@ so neither ends up in workflow history.
 <!-- structure:layers:begin -->
 | Layer | Files | Owns | Must not |
 | --- | --- | --- | --- |
+| engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting and stopping the Temporal server and the worker process, ports, and the data folder. Meant to be extracted for later apps. | Know anything about research, OpenRouter or the screens. |
 <!-- structure:layers:end -->
 
 Only `src/shell/` imports Electron. Everything else takes what it needs as
