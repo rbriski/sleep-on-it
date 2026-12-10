@@ -27,9 +27,10 @@ so neither ends up in workflow history.
 <!-- structure:layers:begin -->
 | Layer | Files | Owns | Must not |
 | --- | --- | --- | --- |
+| host | `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts` | Commands from the screens, the state sent back to them, and the sign-in flow. | Import Electron or hold research logic. |
 | engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting and stopping the Temporal server and the worker process, ports, and the data folder. Meant to be extracted for later apps. | Know anything about research, OpenRouter or the screens. |
-| research | `src/research/activities.ts`, `src/research/budget.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to OpenRouter except through providers, or put notes or keys into Temporal history. |
-| providers | `src/providers/model.ts` | OpenRouter: chat with web search, sign-in, key information. | Store anything or decide what to research. |
+| research | `src/research/activities.ts`, `src/research/budget.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to OpenRouter except through providers, or put notes or keys into Temporal history. |
+| providers | `src/providers/model.ts`, `src/providers/openrouter.ts`, `src/providers/sign-in.ts` | OpenRouter: chat with web search, sign-in, key information. | Store anything or decide what to research. |
 | store | `src/store/store.ts` | The app database: runs, steps, notes, parked questions, reports. | Decide behaviour. |
 <!-- structure:layers:end -->
 
