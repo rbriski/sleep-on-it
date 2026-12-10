@@ -8,6 +8,6 @@
 - `npm run app` builds and opens the app. `docs/mac-run.md` is the checklist for the Mac.
 - `npm run fetch:temporal` must have been run once; tests start a real local
   Temporal server from `vendor/`.
-- Tests never call OpenRouter. Use the fake provider or the fake server.
+- Tests never reach ChatGPT. Use the fake model or `test/fixtures/fake-opencode.ts`.
 - The Mac build and real overnight runs happen on Bob's Mac, which the DGX
   cannot reach.

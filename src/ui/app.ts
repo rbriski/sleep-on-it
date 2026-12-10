@@ -32,9 +32,9 @@ const statusWords = {
 } as const;
 
 const failures: Record<string, string> = {
-  "out-of-credit":
-    "Your OpenRouter credit, or the spend limit on this app's key, ran out. Add credit or connect again, then ask once more. The notes I had gathered are below.",
-  "not-signed-in": "OpenRouter did not accept the key. Connect again, then ask once more.",
+  "usage-limit":
+    "ChatGPT's usage limit was still in the way when I ran out of time to wait. Ask again later.",
+  "not-signed-in": "ChatGPT did not accept the sign-in. Sign in again, then ask once more.",
   interrupted: "This run was interrupted before it could write anything up.",
 };
 
@@ -57,11 +57,10 @@ const connectScreen = `
     <div class="moon"></div>
     <h1>Sleep On It</h1>
     <p class="lede">Give it a question at night. Read the answer in the morning.</p>
-    <p>The thinking is done by a low-cost AI model, paid for from your own
-      <strong>OpenRouter</strong> account. A night usually costs well under a dollar.</p>
-    <p>Connecting opens OpenRouter in your browser. Sign in or create an account, add a few
-      dollars of credit if you have none, and approve. The key it creates for this app can
-      spend at most $10 unless you change that on the page.</p>
+    <p>The thinking is done by ChatGPT, on the account you already have. Nothing extra to
+      buy and no keys to copy.</p>
+    <p>Signing in opens ChatGPT's own page in your browser. This app never sees your
+      password, and everything it finds stays on this computer.</p>
     <div id="connect"></div>
     <p id="notice" class="notice"></p>
   </section>`;
@@ -78,14 +77,6 @@ const askScreen = `
     <div class="options">
       <label><input type="radio" name="mode" value="nap" checked /> A nap <small>15 minutes</small></label>
       <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 7am</small></label>
-      <label class="cap">Spend at most
-        <select id="budget">
-          <option value="0.5">$0.50</option>
-          <option value="1" selected>$1</option>
-          <option value="2">$2</option>
-          <option value="5">$5</option>
-        </select>
-      </label>
     </div>
     <button class="primary" data-action="start">Sleep on it</button>
     <p id="notice" class="notice"></p>
@@ -110,9 +101,9 @@ function statusHtml(run: RunView): string {
         <div class="moon"></div>
         <div>
           <p class="big">Thinking it over. Ready by ${h(clock(run.deadlineMs))}.</p>
-          <progress max="${run.budgetUsd}" value="${receipt.costUsd}"></progress>
-          <p>${money(receipt.costUsd)} of ${money(run.budgetUsd)} spent · ${plural(receipt.steps, "step")}
-            · ${receipt.searches} ${receipt.searches === 1 ? "search" : "searches"}</p>
+          <p>${plural(receipt.steps, "step")} so far
+            · ${receipt.searches} ${receipt.searches === 1 ? "search" : "searches"}
+            · ${plural(receipt.sources, "source")} read</p>
           <p class="quiet">You can close the lid. I'll pick up where I left off when it opens.</p>
           <button data-action="stop" ${stopping === run.id ? "disabled" : ""}>
             ${stopping === run.id ? "Writing up what I have…" : "Wake up early and write it up"}</button>
@@ -127,8 +118,9 @@ function statusHtml(run: RunView): string {
     ["Searches", String(receipt.searches)],
     ["Sources read", String(receipt.sources)],
     ["Took", took],
-    ["Cost", money(receipt.costUsd)],
   ];
+  // A ChatGPT subscription has no price per step, so cost only shows when there is one.
+  if (receipt.costUsd > 0) rows.push(["Cost", money(receipt.costUsd)]);
   const problem =
     run.status === "failed"
       ? `<p class="problem">${h(failures[run.failure ?? ""] ?? `Something went wrong: ${run.failure}`)}</p>`
@@ -210,13 +202,9 @@ function showAsk(current: AppState) {
           )
           .join("")}</ul>`,
   );
-  const left =
-    current.keyRemainingUsd === null
-      ? ""
-      : ` · ${money(current.keyRemainingUsd)} left on this app's limit`;
   set(
     "account",
-    `Connected to OpenRouter${left} · <button class="link" data-action="disconnect">Disconnect</button>`,
+    `Signed in with ChatGPT · <button class="link" data-action="disconnect">Sign out</button>`,
   );
 }
 
@@ -243,7 +231,7 @@ function render() {
       "connect",
       state.signingIn
         ? `<button class="primary" disabled>Waiting for you in the browser…</button>`
-        : `<button class="primary" data-action="connect">Connect OpenRouter</button>`,
+        : `<button class="primary" data-action="connect">Sign in with ChatGPT</button>`,
     );
   } else if (state.run) {
     showRun(state.run);
@@ -270,12 +258,10 @@ app.addEventListener("click", (event) => {
       const question = (document.getElementById("question") as HTMLTextAreaElement).value.trim();
       if (question.length < 3) return set("notice", "Type a question first.");
       const mode = document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value;
-      const budgetUsd = Number((document.getElementById("budget") as HTMLSelectElement).value);
       return send({
         type: "start",
         question,
         mode: mode === "overnight" ? "overnight" : "nap",
-        budgetUsd,
       });
     }
     case "show":

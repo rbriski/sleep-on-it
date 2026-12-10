@@ -112,7 +112,6 @@ small,
 }
 
 button,
-select,
 textarea {
   font: inherit;
   color: inherit;
@@ -197,15 +196,6 @@ textarea::placeholder {
   align-items: center;
   margin-bottom: 1.25rem;
 }
-.options .cap {
-  margin-left: auto;
-}
-select {
-  border: 1px solid var(--line);
-  border-radius: 0.4rem;
-  background: var(--card);
-  padding: 0.25rem 0.4rem;
-}
 
 .past {
   margin-top: 3rem;
@@ -257,12 +247,6 @@ nav {
 .thinking button {
   margin-top: 0.6rem;
 }
-progress {
-  width: 100%;
-  max-width: 22rem;
-  height: 0.6rem;
-  accent-color: var(--accent);
-}
 
 .receipt,
 .decisions,
@@ -292,10 +276,6 @@ progress {
 }
 .receipt dd {
   margin: 0;
-}
-.receipt dl div:last-child {
-  font-weight: 700;
-  border-bottom: 0;
 }
 .receipt button {
   font-family: system-ui, sans-serif;

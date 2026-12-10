@@ -3,8 +3,8 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NativeConnection, Worker } from "@temporalio/worker";
-import { type ModelClient, ModelError } from "../providers/model.ts";
-import { DEFAULT_MODEL, openRouter } from "../providers/openrouter.ts";
+import type { ModelClient } from "../providers/model.ts";
+import { DEFAULT_MODEL, openCode } from "../providers/opencode.ts";
 import { Store } from "../store/store.ts";
 import { createActivities } from "./activities.ts";
 import { TASK_QUEUE } from "./types.ts";
@@ -12,18 +12,14 @@ import { TASK_QUEUE } from "./types.ts";
 const env = process.env;
 if (!env.SLEEP_ON_IT_DATA) throw new Error("SLEEP_ON_IT_DATA is not set.");
 
-const signedOut: ModelClient = {
-  async complete() {
-    throw new ModelError("not-signed-in", "Sleep On It is not connected to OpenRouter.");
+const model: ModelClient = openCode({
+  server: {
+    url: env.OPENCODE_URL ?? "",
+    password: env.OPENCODE_PASSWORD ?? "",
+    directory: env.OPENCODE_DIRECTORY ?? "",
   },
-};
-const model = env.OPENROUTER_API_KEY
-  ? openRouter({
-      apiKey: env.OPENROUTER_API_KEY,
-      model: env.SLEEP_ON_IT_MODEL || DEFAULT_MODEL,
-      baseUrl: env.OPENROUTER_BASE_URL || undefined,
-    })
-  : signedOut;
+  model: env.SLEEP_ON_IT_MODEL || DEFAULT_MODEL,
+});
 
 const store = new Store(join(env.SLEEP_ON_IT_DATA, "sleep-on-it.sqlite"));
 const connection = await NativeConnection.connect({ address: env.TEMPORAL_ADDRESS });

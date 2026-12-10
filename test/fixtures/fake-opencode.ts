@@ -1,0 +1,105 @@
+// A stand-in for the OpenCode binary: `serve --hostname H --port P`, with the handful of
+// endpoints the app uses. It keeps its state in the data folder the app gives it, as the
+// real one does, and a test can leave instructions there in fake.json.
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+
+const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
+const data = process.env.XDG_DATA_HOME as string;
+const password = process.env.OPENCODE_SERVER_PASSWORD;
+const authFile = join(data, "auth.json");
+const instructions = existsSync(join(data, "fake.json"))
+  ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as { limitFirst?: number })
+  : {};
+let messages = 0;
+
+const reply = (prompt: string, searched: boolean) => {
+  if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
+  if (prompt.includes('{"follow_ups"')) return '{"follow_ups": [], "parked": []}';
+  if (searched)
+    return "Found [a page](https://example.com/a) and [another](https://example.com/b).\nSUMMARY: It is fine.";
+  return "## The short answer\nIt depends.";
+};
+
+createServer(async (request, response) => {
+  let text = "";
+  for await (const chunk of request) text += chunk;
+  const body = text ? JSON.parse(text) : {};
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const send = (value: unknown, status = 200) => {
+    response.writeHead(status, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(value));
+  };
+  const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+  if (request.headers.authorization !== expected) return send({}, 401);
+  const route = `${request.method} ${url.pathname}`;
+  appendFileSync(join(data, "fake-calls.jsonl"), `${JSON.stringify({ route, body })}\n`);
+
+  if (route === "GET /global/health") return send({ healthy: true, version: "1.19.5" });
+  const signedIn = () => existsSync(authFile) && readFileSync(authFile, "utf8") !== "";
+  if (route === "GET /provider") return send({ connected: signedIn() ? ["openai"] : [] });
+  if (route === "GET /provider/auth") {
+    return send({
+      openai: [
+        { type: "api", label: "API key" },
+        { type: "oauth", label: "ChatGPT Pro/Plus (browser)" },
+      ],
+    });
+  }
+  if (route === "POST /provider/openai/oauth/authorize") {
+    return send({ url: "https://auth.example/chatgpt", method: "auto" });
+  }
+  if (route === "POST /provider/openai/oauth/callback") {
+    writeFileSync(authFile, "{}");
+    return send(true);
+  }
+  if (route === "DELETE /auth/openai") {
+    writeFileSync(authFile, "");
+    return send(true);
+  }
+  if (route === "POST /session") return send({ id: `ses_${Date.now()}_${Math.random()}` });
+  if (request.method === "DELETE" && url.pathname.startsWith("/session/")) return send(true);
+  if (request.method === "POST" && url.pathname.endsWith("/message")) {
+    messages += 1;
+    if (!signedIn()) {
+      return send({
+        info: {
+          error: {
+            name: "ProviderAuthError",
+            data: { providerID: "openai", message: "Not signed in" },
+          },
+        },
+        parts: [],
+      });
+    }
+    if (messages <= (instructions.limitFirst ?? 0)) {
+      return send({
+        info: {
+          error: {
+            name: "APIError",
+            data: {
+              message: "You have hit your usage limit.",
+              statusCode: 429,
+              isRetryable: false,
+            },
+          },
+        },
+        parts: [],
+      });
+    }
+    const searched = body.agent === "researcher";
+    const search = { type: "tool", tool: "websearch", state: { status: "completed" } };
+    return send({
+      info: { cost: 0 },
+      parts: [
+        { type: "step-start" },
+        ...(searched
+          ? [search, search, { type: "tool", tool: "webfetch", state: { status: "completed" } }]
+          : []),
+        { type: "text", text: reply(body.parts[0].text, searched) },
+      ],
+    });
+  }
+  send({}, 404);
+}).listen(port, "127.0.0.1");

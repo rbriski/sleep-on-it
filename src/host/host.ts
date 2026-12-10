@@ -1,27 +1,32 @@
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Engine, type EngineOptions, startEngine } from "../engine/engine.ts";
-import { ModelError } from "../providers/model.ts";
-import { keyInfo } from "../providers/openrouter.ts";
-import { signIn } from "../providers/sign-in.ts";
+import { availablePort } from "../engine/ports.ts";
+import {
+  isConnected,
+  openCodeService,
+  signIn,
+  signOut,
+  waitForOpenCode,
+} from "../providers/opencode.ts";
 import { TASK_QUEUE } from "../research/types.ts";
 import { Store } from "../store/store.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
 import { schedule } from "./schedule.ts";
 
-/** Suggested lifetime spend limit for the key OpenRouter creates at sign-in. */
-const KEY_LIMIT_USD = 10;
+/** How long a run waits before trying again after ChatGPT's usage limit is reached. */
+const REST_MS = 20 * 60_000;
 
 export interface HostDeps {
   dataDir: string;
   engine: Pick<EngineOptions, "temporalBinary" | "nodeBinary" | "workerArgs">;
-  /** Where the OpenRouter key is kept between launches. */
-  secrets: { load(): string | undefined; save(key: string): void; clear(): void };
+  /** How to start OpenCode, which signs in to ChatGPT and talks to the model. */
+  openCode: { command: string; leadingArgs?: string[] };
   openExternal(address: string): void | Promise<void>;
   /** Offers the owner a report to save. */
   exportReport(report: { name: string; markdown: string }): void | Promise<void>;
   publish(state: AppState): void;
-  /** Extra settings for the worker and for OpenRouter calls, used by tests. */
-  openRouterBaseUrl?: string;
+  /** A model other than the default, as OpenCode names it. */
   model?: string;
   now?: () => number;
 }
@@ -38,26 +43,40 @@ export interface Host {
 
 export async function startHost(deps: HostDeps): Promise<Host> {
   const now = deps.now ?? Date.now;
-  let key = deps.secrets.load();
   let selected: string | null = null;
   let signingIn = false;
   let notice: string | null = null;
-  let keyRemainingUsd: number | null = null;
   let published = "";
 
-  const workerEnv = () => {
-    const env: Record<string, string> = { SLEEP_ON_IT_DATA: deps.dataDir };
-    if (key) env.OPENROUTER_API_KEY = key;
-    if (deps.model) env.SLEEP_ON_IT_MODEL = deps.model;
-    if (deps.openRouterBaseUrl) env.OPENROUTER_BASE_URL = deps.openRouterBaseUrl;
-    return env;
+  const { server, service } = openCodeService({
+    ...deps.openCode,
+    root: join(deps.dataDir, "opencode"),
+    port: await availablePort(),
+    password: randomBytes(24).toString("hex"),
+  });
+  const workerEnv: Record<string, string> = {
+    SLEEP_ON_IT_DATA: deps.dataDir,
+    OPENCODE_URL: server.url,
+    OPENCODE_PASSWORD: server.password,
+    OPENCODE_DIRECTORY: server.directory,
   };
+  if (deps.model) workerEnv.SLEEP_ON_IT_MODEL = deps.model;
   const engine: Engine = await startEngine({
     ...deps.engine,
     dataDir: deps.dataDir,
-    workerEnv: workerEnv(),
+    services: [service],
+    workerEnv,
   });
   const store = new Store(join(deps.dataDir, "sleep-on-it.sqlite"));
+  let connected = false;
+  try {
+    await waitForOpenCode(server);
+    connected = await isConnected(server);
+  } catch (error) {
+    store.close();
+    await engine.stop();
+    throw error;
+  }
 
   const view = (id: string): RunView | null => {
     const run = store.run(id);
@@ -70,7 +89,6 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       status: run.status,
       createdMs: run.createdMs,
       failure: run.failure,
-      budgetUsd: run.budgetUsd,
       deadlineMs: run.deadlineMs,
       steps: store
         .steps(id)
@@ -83,9 +101,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   };
 
   const state = (): AppState => ({
-    connected: key !== undefined,
+    connected,
     signingIn,
-    keyRemainingUsd,
     notice,
     runs: store
       .runs()
@@ -99,21 +116,6 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     if (text === published) return;
     published = text;
     deps.publish(next);
-  };
-
-  const readKey = async () => {
-    if (!key) {
-      keyRemainingUsd = null;
-      return;
-    }
-    try {
-      keyRemainingUsd = (await keyInfo({ apiKey: key, baseUrl: deps.openRouterBaseUrl }))
-        .remainingUsd;
-    } catch (error) {
-      if (error instanceof ModelError && error.failure === "not-signed-in") {
-        notice = "OpenRouter no longer accepts the saved key. Connect again.";
-      }
-    }
   };
 
   /**
@@ -159,14 +161,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       signingIn = true;
       refresh();
       try {
-        key = await signIn({
-          open: deps.openExternal,
-          limitUsd: KEY_LIMIT_USD,
-          baseUrl: deps.openRouterBaseUrl,
-        });
-        deps.secrets.save(key);
-        await engine.restartWorker(workerEnv());
-        await readKey();
+        await signIn(server, deps.openExternal);
+        connected = await isConnected(server);
       } catch (error) {
         notice = (error as Error).message;
       } finally {
@@ -174,24 +170,22 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       }
     },
     async disconnect() {
-      key = undefined;
-      keyRemainingUsd = null;
-      deps.secrets.clear();
-      await engine.restartWorker(workerEnv());
+      await signOut(server);
+      connected = false;
     },
-    async start({ question, mode, budgetUsd }) {
-      if (!key) {
-        notice = "Connect OpenRouter first.";
+    async start({ question, mode }) {
+      if (!connected) {
+        notice = "Sign in with ChatGPT first.";
         return;
       }
       const createdMs = now();
       const runId = `run-${createdMs.toString(36)}`;
       const { deadlineMs, reportMarginMs } = schedule(mode, createdMs);
-      store.createRun({ id: runId, question, budgetUsd, deadlineMs, createdMs });
+      store.createRun({ id: runId, question, deadlineMs, createdMs });
       await engine.client.workflow.start("researchRun", {
         taskQueue: TASK_QUEUE,
         workflowId: runId,
-        args: [{ runId, budgetUsd, deadlineMs, reportMarginMs }],
+        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS }],
       });
       selected = runId;
     },
@@ -227,7 +221,6 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   };
 
   await reconcile();
-  void readKey().then(refresh);
   const timer = setInterval(refresh, 1000);
   timer.unref();
 

@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { availablePort } from "../src/engine/ports.ts";
+import { ModelError } from "../src/providers/model.ts";
+import {
+  isConnected,
+  openCode,
+  openCodeService,
+  signIn,
+  signOut,
+  waitForOpenCode,
+} from "../src/providers/opencode.ts";
+
+const children: ChildProcess[] = [];
+const roots: string[] = [];
+after(() => {
+  for (const child of children) child.kill("SIGKILL");
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+/** Starts the fake OpenCode the same way the app starts the real one. */
+async function start(options: { signedIn?: boolean; limitFirst?: number } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "sleep-on-it-opencode-"));
+  roots.push(root);
+  const { server, service } = openCodeService({
+    command: process.execPath,
+    leadingArgs: [
+      "--experimental-strip-types",
+      "--disable-warning=ExperimentalWarning",
+      fileURLToPath(new URL("./fixtures/fake-opencode.ts", import.meta.url)),
+    ],
+    root,
+    port: await availablePort(),
+    password: "secret",
+  });
+  if (options.signedIn) writeFileSync(join(root, "data", "auth.json"), "{}");
+  writeFileSync(join(root, "data", "fake.json"), JSON.stringify(options));
+  children.push(spawn(service.command, service.args, { env: service.env, cwd: service.cwd }));
+  await waitForOpenCode(server);
+  const calls = () =>
+    readFileSync(join(root, "data", "fake-calls.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { route: string; body: Record<string, unknown> });
+  return { server, service, calls };
+}
+
+const request = { purpose: "investigate", system: "Be careful.", prompt: "Look it up." } as const;
+
+test("OpenCode is started shut in its own folder, allowed only to search and read the web", async () => {
+  const { service, server } = await start();
+  assert.deepEqual(service.args.slice(-6), [
+    "serve",
+    "--pure",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    new URL(server.url).port,
+  ]);
+  const config = JSON.parse(service.env.OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(config.permission, { "*": "deny" });
+  assert.deepEqual(config.agent.thinker.permission, { "*": "deny" });
+  assert.deepEqual(config.agent.researcher.permission, {
+    "*": "deny",
+    websearch: "allow",
+    webfetch: "allow",
+  });
+  assert.deepEqual(config.enabled_providers, ["openai"]);
+  assert.ok(service.env.XDG_DATA_HOME.startsWith(join(server.directory, "..")));
+});
+
+test("a research step uses the researcher, and counts its searches and linked sources", async () => {
+  const { server, calls } = await start({ signedIn: true });
+  const reply = await openCode({ server, model: "openai/some-model" }).complete({
+    ...request,
+    search: true,
+  });
+  assert.equal(reply.searches, 2);
+  assert.deepEqual(reply.sources, [
+    { url: "https://example.com/a", title: "a page" },
+    { url: "https://example.com/b", title: "another" },
+  ]);
+  assert.equal(reply.costUsd, 0);
+  const sent = calls().find((call) => call.route.endsWith("/message"));
+  assert.equal(sent?.body.agent, "researcher");
+  assert.equal(sent?.body.system, "Be careful.");
+  assert.deepEqual(sent?.body.model, { providerID: "openai", modelID: "some-model" });
+  assert.ok(
+    calls().some((call) => call.route.startsWith("DELETE /session/")),
+    "the conversation is removed",
+  );
+});
+
+test("a writing step uses the agent with no tools", async () => {
+  const { server, calls } = await start({ signedIn: true });
+  const reply = await openCode({ server, model: "openai/m" }).complete({
+    ...request,
+    purpose: "report",
+    search: false,
+  });
+  assert.match(reply.text, /The short answer/);
+  assert.equal(reply.searches, 0);
+  assert.equal(calls().find((call) => call.route.endsWith("/message"))?.body.agent, "thinker");
+});
+
+const fails = async (promise: Promise<unknown>, failure: string) =>
+  assert.rejects(promise, (error) => {
+    assert.ok(error instanceof ModelError);
+    assert.equal(error.failure, failure);
+    return true;
+  });
+
+test("a usage limit, a missing sign-in and a dead runtime are told apart", async () => {
+  const limited = await start({ signedIn: true, limitFirst: 1 });
+  const client = openCode({ server: limited.server, model: "openai/m" });
+  await fails(client.complete({ ...request, search: false }), "usage-limit");
+  assert.ok((await client.complete({ ...request, search: false })).text);
+
+  const signedOut = await start();
+  await fails(
+    openCode({ server: signedOut.server, model: "openai/m" }).complete({
+      ...request,
+      search: false,
+    }),
+    "not-signed-in",
+  );
+
+  const dead = { url: "http://127.0.0.1:1", password: "x", directory: "/tmp" };
+  await fails(
+    openCode({ server: dead, model: "openai/m" }).complete({ ...request, search: false }),
+    "temporary",
+  );
+});
+
+test("signing in opens the ChatGPT page and leaves the account connected; signing out undoes it", async () => {
+  const { server } = await start();
+  assert.equal(await isConnected(server), false);
+  let opened = "";
+  await signIn(server, (address) => {
+    opened = address;
+  });
+  assert.equal(opened, "https://auth.example/chatgpt");
+  assert.equal(await isConnected(server), true);
+  await signOut(server);
+  assert.equal(await isConnected(server), false);
+});

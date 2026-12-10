@@ -1,0 +1,273 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  type ModelClient,
+  ModelError,
+  type ModelFailure,
+  type ModelReply,
+  type Source,
+} from "./model.ts";
+
+/** The pinned OpenCode release. Its sign-in and message interfaces are relied on as they are. */
+export const OPENCODE_VERSION = "1.19.5";
+export const DEFAULT_MODEL = "openai/gpt-6.1-sol";
+
+/** A running OpenCode server on this computer. */
+export interface OpenCodeServer {
+  url: string;
+  password: string;
+  /** The empty folder OpenCode treats as its project. */
+  directory: string;
+}
+
+const config = {
+  permission: { "*": "deny" },
+  plugin: [],
+  enabled_providers: ["openai"],
+  autoupdate: false,
+  share: "disabled",
+  snapshot: false,
+  default_agent: "thinker",
+  agent: {
+    title: { disable: true },
+    thinker: {
+      description: "Thinks and writes, with no tools",
+      mode: "primary",
+      prompt: "You are a careful research assistant.",
+      permission: { "*": "deny" },
+    },
+    researcher: {
+      description: "Researches one question on the web",
+      mode: "primary",
+      prompt: "You are a careful research assistant. Search the web before you answer.",
+      permission: { "*": "deny", websearch: "allow", webfetch: "allow" },
+    },
+  },
+};
+
+/**
+ * How to start OpenCode so that everything it keeps (the ChatGPT sign-in included) stays
+ * in the app's own folder, and it can do nothing but answer, search and read web pages.
+ */
+export function openCodeService(options: {
+  command: string;
+  leadingArgs?: string[];
+  root: string;
+  port: number;
+  password: string;
+}) {
+  const { root, port, password } = options;
+  const directory = join(root, "workspace");
+  for (const name of ["config", "data", "cache", "state", "tmp", "workspace"]) {
+    mkdirSync(join(root, name), { recursive: true, mode: 0o700 });
+  }
+  const server: OpenCodeServer = { url: `http://127.0.0.1:${port}`, password, directory };
+  return {
+    server,
+    service: {
+      name: "opencode",
+      command: options.command,
+      args: [
+        ...(options.leadingArgs ?? []),
+        "serve",
+        "--pure",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        String(port),
+      ],
+      cwd: directory,
+      env: {
+        XDG_CONFIG_HOME: join(root, "config"),
+        XDG_DATA_HOME: join(root, "data"),
+        XDG_CACHE_HOME: join(root, "cache"),
+        XDG_STATE_HOME: join(root, "state"),
+        TMPDIR: join(root, "tmp"),
+        OPENCODE_DISABLE_AUTOUPDATE: "true",
+        OPENCODE_DISABLE_MODELS_FETCH: "true",
+        OPENCODE_DISABLE_PROJECT_CONFIG: "true",
+        OPENCODE_DISABLE_CLAUDE_CODE: "true",
+        OPENCODE_DISABLE_EXTERNAL_SKILLS: "true",
+        OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER: "true",
+        OPENCODE_ENABLE_EXA: "true",
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+        OPENCODE_SERVER_PASSWORD: password,
+      },
+    },
+  };
+}
+
+async function request(
+  server: OpenCodeServer,
+  path: string,
+  method = "GET",
+  body?: unknown,
+  timeoutMs = 20_000,
+): Promise<unknown> {
+  const url = new URL(path, server.url);
+  url.searchParams.set("directory", server.directory);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Basic ${Buffer.from(`opencode:${server.password}`).toString("base64")}`,
+        "Content-Type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new ModelError(
+      "temporary",
+      `The model runtime is not answering: ${(error as Error).message}`,
+    );
+  }
+  if (!response.ok) {
+    throw new ModelError("temporary", `The model runtime refused a request (${response.status}).`);
+  }
+  return response.json().catch(() => undefined);
+}
+
+export async function waitForOpenCode(server: OpenCodeServer, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const health = (await request(server, "/global/health").catch(() => undefined)) as
+      | { healthy?: boolean; version?: string }
+      | undefined;
+    if (health?.healthy) {
+      if (health.version === OPENCODE_VERSION) return;
+      throw new Error(
+        `OpenCode ${health.version} is installed; this app needs ${OPENCODE_VERSION}.`,
+      );
+    }
+    if (Date.now() > deadline) throw new Error("The model runtime did not start.");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+/** Whether a ChatGPT account is signed in. */
+export async function isConnected(server: OpenCodeServer): Promise<boolean> {
+  const providers = (await request(server, "/provider")) as { connected?: string[] };
+  return providers.connected?.includes("openai") ?? false;
+}
+
+/**
+ * Signs in to a ChatGPT subscription. OpenCode owns the browser login and keeps the
+ * tokens; this app never sees a password or a key.
+ */
+export async function signIn(
+  server: OpenCodeServer,
+  open: (address: string) => void | Promise<void>,
+): Promise<void> {
+  const methods = ((await request(server, "/provider/auth")) as Record<string, unknown>)?.openai;
+  const method = Array.isArray(methods)
+    ? methods.findIndex(
+        (item) => item?.type === "oauth" && item?.label === "ChatGPT Pro/Plus (browser)",
+      )
+    : -1;
+  if (method < 0) throw new Error("ChatGPT sign-in is not available in this version.");
+  const path = "/provider/openai/oauth";
+  const started = (await request(server, `${path}/authorize`, "POST", { method })) as {
+    url?: string;
+  };
+  if (!started?.url?.startsWith("https://")) throw new Error("ChatGPT sign-in could not start.");
+  await open(started.url);
+  // OpenCode waits up to five minutes for the browser to come back to it.
+  const done = await request(server, `${path}/callback`, "POST", { method }, 330_000);
+  if (done !== true) throw new Error("Sign-in did not finish. Nothing was connected.");
+}
+
+export async function signOut(server: OpenCodeServer): Promise<void> {
+  await request(server, "/auth/openai", "DELETE");
+}
+
+interface Part {
+  type: string;
+  text?: string;
+  synthetic?: boolean;
+  ignored?: boolean;
+  tool?: string;
+  state?: { status?: string };
+}
+
+interface Message {
+  info?: {
+    cost?: number;
+    error?: { name?: string; data?: { message?: string; statusCode?: number } };
+  };
+  parts?: Part[];
+}
+
+function failureOf(error: NonNullable<NonNullable<Message["info"]>["error"]>): ModelFailure {
+  const status = error.data?.statusCode;
+  const message = error.data?.message ?? "";
+  if (error.name === "ProviderAuthError" || status === 401) return "not-signed-in";
+  if (status === 429 || /usage limit|rate limit|quota/i.test(message)) return "usage-limit";
+  return "temporary";
+}
+
+/** The web pages a note links to, in the order they first appear. */
+function linkedSources(text: string): Source[] {
+  const sources = new Map<string, Source>();
+  for (const [, title, url] of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+    if (!sources.has(url)) sources.set(url, { url, title });
+  }
+  return [...sources.values()];
+}
+
+export function openCode(options: { server: OpenCodeServer; model: string }): ModelClient {
+  const { server } = options;
+  const [providerID, ...rest] = options.model.split("/");
+  const model = { providerID, modelID: rest.join("/") };
+  return {
+    async complete(request_): Promise<ModelReply> {
+      const session = (await request(server, "/session", "POST", { title: "Sleep On It" })) as {
+        id: string;
+      };
+      const path = `/session/${encodeURIComponent(session.id)}`;
+      try {
+        const message = (await request(
+          server,
+          `${path}/message`,
+          "POST",
+          {
+            model,
+            agent: request_.search ? "researcher" : "thinker",
+            system: request_.system,
+            parts: [{ type: "text", text: request_.prompt }],
+          },
+          300_000,
+        )) as Message;
+        const error = message.info?.error;
+        if (error) {
+          throw new ModelError(
+            failureOf(error),
+            error.data?.message ?? "The model reported an error.",
+          );
+        }
+        const parts = message.parts ?? [];
+        const text = parts
+          .filter((part) => part.type === "text" && !part.synthetic && !part.ignored)
+          .map((part) => part.text ?? "")
+          .join("");
+        if (!text.trim()) throw new ModelError("temporary", "The model sent an empty reply.");
+        return {
+          text,
+          costUsd: message.info?.cost ?? 0,
+          searches: parts.filter(
+            (part) =>
+              part.type === "tool" &&
+              part.tool === "websearch" &&
+              part.state?.status === "completed",
+          ).length,
+          sources: linkedSources(text),
+        };
+      } finally {
+        // Each step is its own conversation; nothing is kept in OpenCode afterwards.
+        await request(server, path, "DELETE").catch(() => undefined);
+      }
+    },
+  };
+}

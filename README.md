@@ -3,12 +3,11 @@
 Give it a question at night. Read the answer in the morning.
 
 Sleep On It is a small desktop app that researches one question while you
-sleep. You set a spend cap and a deadline. It works through the night on a
-low-cost model, survives your laptop going to sleep, and leaves you three
-things in the morning:
+sleep. It works through the night on your own ChatGPT account, survives your
+laptop going to sleep, and leaves you three things in the morning:
 
 - a report with its sources;
-- a receipt of the night: steps taken, retries, sleeps survived, what it cost;
+- a receipt of the night: steps taken, retries, sleeps survived, searches made;
 - a short list of decisions it parked for you, each with the assumption it used
   in the meantime. Answer them and it finishes the report.
 
@@ -18,14 +17,19 @@ Status: early development. It runs from source on a Mac; there is no installer y
 
 The app bundles a local [Temporal](https://temporal.io) server, which keeps
 track of every step so that a crash, a restart or a closed lid only pauses the
-work. The model is reached through [OpenRouter](https://openrouter.ai) with
-your own account, and everything else stays on your computer. See
+work. When ChatGPT's usage limit is reached, the run rests for twenty minutes
+and carries on.
+
+The model is reached through a bundled copy of
+[OpenCode](https://opencode.ai), which signs in to your ChatGPT subscription in
+your browser. There is no API key and nothing extra to buy. The app never sees
+your password, and what it finds stays on your computer. See
 [docs/architecture.md](docs/architecture.md).
 
 ## Run it
 
-Requires Node 22.22.1 (see `.nvmrc`) and an [OpenRouter](https://openrouter.ai)
-account with a few dollars of credit.
+Requires Node 22.22.1 (see `.nvmrc`) and a ChatGPT account. A paid plan gets
+the stronger model and higher limits.
 
 ```sh
 npm install
@@ -33,12 +37,11 @@ npm run fetch:temporal   # downloads the pinned Temporal binary into vendor/
 npm run app
 ```
 
-The app walks you through connecting OpenRouter in your browser. Then ask a
-question, choose a 15-minute nap or overnight (ready by 7am), and set the most
-it may spend. Closing the window leaves a run going; quitting the app pauses it
-until the next launch. A closed laptop lid always puts the computer to sleep, so
-the work continues when it wakes. [docs/mac-run.md](docs/mac-run.md) has a
-first-run checklist.
+The app asks you to sign in with ChatGPT. Then ask a question and choose a
+15-minute nap or overnight (ready by 7am). Closing the window leaves a run
+going; quitting the app pauses it until the next launch. A closed laptop lid
+always puts the computer to sleep, so the work continues when it wakes.
+[docs/mac-run.md](docs/mac-run.md) has a first-run checklist.
 
 ## Develop
 
@@ -49,5 +52,6 @@ npm run typecheck
 npm run build            # builds the app into dist/
 ```
 
-Tests never call OpenRouter. `npm run live-check` makes one real, paid research
-call (a few cents) with the key in `OPENROUTER_API_KEY`.
+Tests never reach ChatGPT; a stand-in for OpenCode answers them.
+`npm run live-check` runs one real research step on your ChatGPT account, and
+signs in first if it needs to.

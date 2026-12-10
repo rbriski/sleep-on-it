@@ -20,18 +20,27 @@ export interface EngineOptions {
   nodeBinary: string;
   /** Node arguments that start the worker, ending with its script. */
   workerArgs: string[];
-  /** Extra environment for the worker, such as an API key. */
+  /** Extra environment for the worker. */
   workerEnv?: Record<string, string>;
+  /** Other processes the app needs kept running, started before the worker. */
+  services?: Service[];
   namespace?: string;
+}
+
+export interface Service {
+  name: string;
+  command: string;
+  args: string[];
+  /** Added to the allowlisted environment every child gets. */
+  env?: Record<string, string>;
+  cwd?: string;
 }
 
 export interface Engine {
   address: string;
   namespace: string;
   client: Client;
-  pids(): { server: number; worker: number };
-  /** Restart the worker with different extra environment, for example after sign-in. */
-  restartWorker(env: Record<string, string>): Promise<void>;
+  pids(): { server: number; worker: number; services: Record<string, number> };
   stop(): Promise<void>;
 }
 
@@ -68,19 +77,24 @@ function supervise(start: () => RunningProcess, started: () => void): Supervised
 
 const record = (dataDir: string) => join(dataDir, "engine.json");
 
+interface Recorded {
+  pid: number;
+  /** Text that must appear in the process's command line for it to be ours. */
+  marker: string;
+}
+
 /**
- * If the app was killed, its server and worker are still running and still hold the state
+ * If the app was killed, its child processes are still running and still hold the state
  * file. End them before starting new ones. A recorded process is only ended when its
- * command line names this data folder, so a reused process ID is never touched.
+ * command line still carries its marker, so a reused process ID is never touched.
  */
 async function clearLeftovers(dataDir: string): Promise<void> {
   const text = await readFile(record(dataDir), "utf8").catch(() => undefined);
   if (!text) return;
-  const pids = Object.values(JSON.parse(text) as Record<string, number>);
-  for (const pid of pids) {
-    if (!Number.isInteger(pid) || pid <= 0) continue;
+  for (const { pid, marker } of JSON.parse(text) as Recorded[]) {
+    if (!Number.isInteger(pid) || pid <= 0 || !marker) continue;
     const ours = await promisify(execFile)("ps", ["-p", String(pid), "-o", "command="]).then(
-      ({ stdout }) => stdout.includes(dataDir),
+      ({ stdout }) => stdout.includes(marker),
       () => false,
     );
     if (!ours) continue;
@@ -136,10 +150,26 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   let server: Supervised | undefined;
   let worker: Supervised | undefined;
   let connection: Connection | undefined;
-  const save = () =>
-    writeFile(record(dataDir), JSON.stringify({ server: server?.pid(), worker: worker?.pid() }), {
-      mode: 0o600,
-    }).catch(() => undefined);
+  const services: { service: Service; running: Supervised }[] = [];
+  const save = () => {
+    const recorded: Recorded[] = [
+      { pid: server?.pid() ?? 0, marker: dataDir },
+      { pid: worker?.pid() ?? 0, marker: dataDir },
+      ...services.map(({ service, running }) => ({
+        pid: running.pid(),
+        marker: [service.command, ...service.args].join(" "),
+      })),
+    ];
+    return writeFile(record(dataDir), JSON.stringify(recorded), { mode: 0o600 }).catch(
+      () => undefined,
+    );
+  };
+  const stopAll = async () => {
+    await worker?.stop();
+    await connection?.close().catch(() => undefined);
+    await Promise.all(services.map(({ running }) => running.stop()));
+    await server?.stop();
+  };
   try {
     await clearLeftovers(dataDir);
     const port = await availablePort();
@@ -174,47 +204,49 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       () => serverProcess?.lastErrors() ?? "",
     );
 
-    const startWorker = (extra: Record<string, string>) =>
-      supervise(
-        () =>
-          // The trailing argument is ignored by the worker; it marks the process as ours.
-          startProcess(
-            nodeBinary,
-            [...workerArgs, `--engine-data=${dataDir}`],
-            childEnvironment(nodeBinary, {
-              ...extra,
-              TEMPORAL_ADDRESS: address,
-              TEMPORAL_NAMESPACE: namespace,
-            }),
-          ),
-        save,
-      );
-    worker = startWorker(options.workerEnv ?? {});
+    for (const service of options.services ?? []) {
+      const start = () =>
+        startProcess(
+          service.command,
+          service.args,
+          childEnvironment(service.command, service.env),
+          service.cwd,
+        );
+      services.push({ service, running: supervise(start, save) });
+    }
+    worker = supervise(
+      () =>
+        // The trailing argument is ignored by the worker; it marks the process as ours.
+        startProcess(
+          nodeBinary,
+          [...workerArgs, `--engine-data=${dataDir}`],
+          childEnvironment(nodeBinary, {
+            ...options.workerEnv,
+            TEMPORAL_ADDRESS: address,
+            TEMPORAL_NAMESPACE: namespace,
+          }),
+        ),
+      save,
+    );
     await save();
 
-    const open = connection;
     return {
       address,
       namespace,
-      client: new Client({ connection: open, namespace }),
-      pids: () => ({ server: server?.pid() ?? 0, worker: worker?.pid() ?? 0 }),
-      async restartWorker(env) {
-        await worker?.stop();
-        worker = startWorker(env);
-        await save();
-      },
+      client: new Client({ connection, namespace }),
+      pids: () => ({
+        server: server?.pid() ?? 0,
+        worker: worker?.pid() ?? 0,
+        services: Object.fromEntries(services.map((s) => [s.service.name, s.running.pid()])),
+      }),
       async stop() {
-        await worker?.stop();
-        await open.close().catch(() => undefined);
-        await server?.stop();
+        await stopAll();
         await rm(record(dataDir), { force: true });
         lease.release();
       },
     };
   } catch (error) {
-    await worker?.stop();
-    await connection?.close().catch(() => undefined);
-    await server?.stop();
+    await stopAll();
     lease.release();
     throw error;
   }

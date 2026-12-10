@@ -31,8 +31,9 @@ export function startProcess(
   command: string,
   args: string[],
   env: Record<string, string>,
+  cwd?: string,
 ): RunningProcess {
-  const child = spawn(command, args, { env, stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(command, args, { env, cwd, stdio: ["ignore", "ignore", "pipe"] });
   let tail = "";
   child.stderr?.on("data", (chunk: Buffer) => {
     tail = (tail + chunk.toString()).slice(-4000);

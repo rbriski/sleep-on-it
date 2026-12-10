@@ -7,7 +7,7 @@ import { type FakeScript, fakeModel } from "./fixtures/fake-model.ts";
 
 function setup(script: FakeScript = {}) {
   const store = new Store(":memory:");
-  store.createRun({ id: "r", question: "Why?", budgetUsd: 1, deadlineMs: 5000, createdMs: 1000 });
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1000 });
   const model = fakeModel(script);
   return { store, model, activities: createActivities({ store, model: model.client }) };
 }
@@ -44,13 +44,13 @@ test("an attempt that was paid for and then failed still counts toward the cost"
   assert.ok(Math.abs(result.costUsd - 0.08) < 1e-9);
 });
 
-test("running out of credit is not retried", async () => {
+test("a usage limit is reported at once, for the run to wait out", async () => {
   const { activities } = setup({
-    fail: () => new ModelError("out-of-credit", "Your OpenRouter credit has run out."),
+    fail: () => new ModelError("usage-limit", "You have hit your usage limit."),
   });
   await assert.rejects(activities.plan({ runId: "r", stepId: "r:s1" }), (error: Error) => {
     assert.equal((error as { nonRetryable?: boolean }).nonRetryable, true);
-    assert.equal((error as { type?: string }).type, "out-of-credit");
+    assert.equal((error as { type?: string }).type, "usage-limit");
     return true;
   });
 });

@@ -32,22 +32,22 @@
     },
     "host": {
       "files": ["src/host/*"],
-      "owns": "Commands from the screens, the state sent back to them, and the sign-in flow.",
+      "owns": "Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service.",
       "must_not": "Import Electron or hold research logic."
     },
     "engine": {
       "files": ["src/engine/*"],
-      "owns": "Starting and stopping the Temporal server and the worker process, ports, and the data folder. Meant to be extracted for later apps.",
-      "must_not": "Know anything about research, OpenRouter or the screens."
+      "owns": "Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps.",
+      "must_not": "Know anything about research, the model or the screens."
     },
     "research": {
       "files": ["src/research/*"],
       "owns": "The research workflow, its activities, prompts and budget rules, and the worker that runs them.",
-      "must_not": "Talk to OpenRouter except through providers, or put notes or keys into Temporal history."
+      "must_not": "Talk to the model except through providers, or put notes into Temporal history."
     },
     "providers": {
       "files": ["src/providers/*"],
-      "owns": "OpenRouter: chat with web search, sign-in, key information.",
+      "owns": "The model: OpenCode on a ChatGPT subscription. Starting it shut in its own folder, sign-in, and one request per research step.",
       "must_not": "Store anything or decide what to research."
     },
     "store": {

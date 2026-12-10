@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -8,46 +8,18 @@ import {
   ipcMain,
   powerMonitor,
   powerSaveBlocker,
-  safeStorage,
   shell,
 } from "electron";
 import { type Host, startHost } from "../host/host.ts";
 
-// Electron wiring only: the window, the bridge to the screens, the keychain, sleep and
-// wake. Anything that decides what the app does lives in the host.
+// Electron wiring only: the window, the bridge to the screens, sleep and wake. Anything that decides what the app does lives in the host.
 
 app.setName("Sleep On It");
 const root = app.getAppPath();
 const userData = app.getPath("userData");
-const keyFile = join(userData, "openrouter.key");
 let host: Host | undefined;
 let window: BrowserWindow | undefined;
 let quitting = false;
-let sessionKey: string | undefined;
-
-/** The OpenRouter key, encrypted with the system keychain when there is one. */
-const secrets = {
-  load(): string | undefined {
-    if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
-    if (sessionKey) return sessionKey;
-    if (!existsSync(keyFile) || !safeStorage.isEncryptionAvailable()) return undefined;
-    try {
-      return safeStorage.decryptString(readFileSync(keyFile));
-    } catch {
-      return undefined;
-    }
-  },
-  save(key: string) {
-    sessionKey = key;
-    // Without a keychain the key is kept for this session only, never written in the clear.
-    if (!safeStorage.isEncryptionAvailable()) return;
-    writeFileSync(keyFile, safeStorage.encryptString(key), { mode: 0o600 });
-  },
-  clear() {
-    sessionKey = undefined;
-    rmSync(keyFile, { force: true });
-  },
-};
 
 function openWindow() {
   window = new BrowserWindow({
@@ -116,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
             join(root, "src", "research", "worker.ts"),
           ],
         },
-        secrets,
+        openCode: { command: join(root, "node_modules", "opencode-ai", "bin", "opencode.exe") },
         openExternal: (address) => shell.openExternal(address),
         async exportReport({ name, markdown }) {
           if (!window) return;

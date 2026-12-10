@@ -1,68 +1,56 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Host, startHost } from "../src/host/host.ts";
 import type { AppState } from "../src/host/protocol.ts";
 import { Store } from "../src/store/store.ts";
-import { fakeOpenRouter } from "./fixtures/fake-openrouter.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-let server: Awaited<ReturnType<typeof fakeOpenRouter>>;
-before(async () => {
-  server = await fakeOpenRouter();
-});
-after(() => server.close());
+const node = ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"];
 
-/** The whole app without its window: host, engine, the real worker, a fake OpenRouter. */
-async function app(options: { key?: string; prepare?: (dataDir: string) => void } = {}) {
+/** The whole app without its window: host, engine, the real worker, a fake OpenCode. */
+async function app(options: { signedIn?: boolean; prepare?: (dataDir: string) => void } = {}) {
   const root = await mkdtemp(join(tmpdir(), "sleep-on-it-host-"));
   const dataDir = join(root, "data");
-  await mkdir(dataDir);
+  const fakeData = join(dataDir, "opencode", "data");
+  mkdirSync(fakeData, { recursive: true });
+  if (options.signedIn) writeFileSync(join(fakeData, "auth.json"), "{}");
   options.prepare?.(dataDir);
-  let key = options.key;
   let latest: AppState | undefined;
+  const opened: string[] = [];
   const exported: { name: string; markdown: string }[] = [];
   const host: Host = await startHost({
     dataDir,
     engine: {
       temporalBinary: here("../vendor/temporal"),
       nodeBinary: process.execPath,
-      workerArgs: [
-        "--experimental-strip-types",
-        "--disable-warning=ExperimentalWarning",
-        here("../src/research/worker.ts"),
-      ],
+      workerArgs: [...node, here("../src/research/worker.ts")],
     },
-    secrets: {
-      load: () => key,
-      save: (value) => {
-        key = value;
-      },
-      clear: () => {
-        key = undefined;
-      },
+    openCode: {
+      command: process.execPath,
+      leadingArgs: [...node, here("./fixtures/fake-opencode.ts")],
     },
-    // Plays the browser: approves at once and returns to the app's callback page.
-    openExternal: async (address) => {
-      const url = new URL(address);
-      server.state.challenge = url.searchParams.get("code_challenge") ?? "";
-      const callback = url.searchParams.get("callback_url");
-      await fetch(`${callback}?code=the-code&state=${url.searchParams.get("state")}`);
-    },
+    openExternal: (address) => void opened.push(address),
     exportReport: (report) => void exported.push(report),
     publish: (state) => {
       latest = state;
     },
-    openRouterBaseUrl: server.baseUrl,
   });
   return {
     host,
+    opened,
     exported,
-    savedKey: () => key,
     latest: () => latest,
+    modelCalls: () =>
+      readFileSync(join(fakeData, "fake-calls.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { route: string; body: { agent?: string } })
+        .filter((call) => call.route.endsWith("/message")),
     async until(condition: (state: AppState) => boolean, what: string) {
       const deadline = Date.now() + 90_000;
       while (!condition(host.state())) {
@@ -78,11 +66,12 @@ async function app(options: { key?: string; prepare?: (dataDir: string) => void 
   };
 }
 
-const ask = { type: "start", question: "Which heat pump should I buy?", mode: "nap", budgetUsd: 1 };
+const ask = { type: "start", question: "Which heat pump should I buy?", mode: "nap" };
 
 test("a question becomes a finished report with a receipt", async () => {
-  const it = await app({ key: "sk-or-test" });
+  const it = await app({ signedIn: true });
   try {
+    assert.equal(it.host.state().connected, true);
     await it.host.handle(ask);
     assert.equal(it.host.active(), true);
     const state = await it.until((s) => s.run?.status === "done", "the run to finish");
@@ -100,12 +89,14 @@ test("a question becomes a finished report with a receipt", async () => {
     assert.equal(run.receipt.steps, 5);
     assert.equal(run.receipt.searches, 4);
     assert.equal(run.receipt.sources, 2);
-    assert.ok(Math.abs(run.receipt.costUsd - 5 * 0.0123) < 1e-9);
-    assert.equal(state.keyRemainingUsd, 3.5);
+    assert.equal(run.receipt.costUsd, 0);
     assert.equal(it.host.active(), false);
     assert.deepEqual(
-      state.runs.map((r) => r.status),
-      ["done"],
+      it
+        .modelCalls()
+        .map((call) => call.body.agent)
+        .sort(),
+      ["researcher", "researcher", "thinker", "thinker", "thinker"],
     );
     // The screens are sent the same state within a second.
     await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -119,23 +110,22 @@ test("a question becomes a finished report with a receipt", async () => {
   }
 });
 
-test("without a key a question is refused, and connecting makes it work", async () => {
+test("without a sign-in a question is refused; signing in makes it work, signing out stops it", async () => {
   const it = await app();
   try {
+    assert.equal(it.host.state().connected, false);
     await it.host.handle(ask);
-    assert.equal(it.host.state().notice, "Connect OpenRouter first.");
+    assert.equal(it.host.state().notice, "Sign in with ChatGPT first.");
     assert.deepEqual(it.host.state().runs, []);
 
     await it.host.handle({ type: "connect" });
+    assert.deepEqual(it.opened, ["https://auth.example/chatgpt"]);
     assert.equal(it.host.state().connected, true);
-    assert.equal(it.savedKey(), "sk-or-fake");
     await it.host.handle(ask);
     await it.until((s) => s.run?.status === "done", "the run to finish");
-    assert.ok(server.seen.some((call) => call.authorization === "Bearer sk-or-fake"));
 
     await it.host.handle({ type: "disconnect" });
     assert.equal(it.host.state().connected, false);
-    assert.equal(it.savedKey(), undefined);
   } finally {
     await it.close();
   }
@@ -143,10 +133,10 @@ test("without a key a question is refused, and connecting makes it work", async 
 
 test("a run that Temporal no longer knows is closed at start-up", async () => {
   const it = await app({
-    key: "sk-or-test",
+    signedIn: true,
     prepare(dataDir) {
       const store = new Store(join(dataDir, "sleep-on-it.sqlite"));
-      const run = { question: "Lost?", budgetUsd: 1, deadlineMs: 2, createdMs: 1 };
+      const run = { question: "Lost?", deadlineMs: 2, createdMs: 1 };
       store.createRun({ ...run, id: "lost-early" });
       store.createRun({ ...run, id: "lost-with-draft" });
       store.saveReport("lost-with-draft", "draft", "What I had.", 1);
@@ -168,12 +158,10 @@ test("a run that Temporal no longer knows is closed at start-up", async () => {
 });
 
 test("a malformed command is rejected", async () => {
-  const it = await app({ key: "sk-or-test" });
+  const it = await app({ signedIn: true });
   try {
-    await assert.rejects(
-      it.host.handle({ type: "start", question: "", mode: "nap", budgetUsd: 1 }),
-    );
-    await assert.rejects(it.host.handle({ ...ask, budgetUsd: 1000 }));
+    await assert.rejects(it.host.handle({ ...ask, question: "" }));
+    await assert.rejects(it.host.handle({ ...ask, budgetUsd: 1 }));
     await assert.rejects(it.host.handle({ type: "launch-missiles" }));
   } finally {
     await it.close();

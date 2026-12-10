@@ -3,14 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import type { Source } from "../providers/model.ts";
 
 export type RunStatus = "running" | "waiting" | "done" | "failed";
-export type StepKind = "plan" | "investigate" | "reflect" | "report";
+export type StepKind = "plan" | "investigate" | "reflect" | "report" | "rest";
 export type StepStatus = "running" | "done" | "failed";
 export type ReportKind = "draft" | "final";
 
 export interface Run {
   id: string;
   question: string;
-  budgetUsd: number;
   deadlineMs: number;
   status: RunStatus;
   failure: string | null;
@@ -66,7 +65,7 @@ type Row = Record<string, string | number | null>;
 
 const schema = `
 CREATE TABLE IF NOT EXISTS runs (
-  id TEXT PRIMARY KEY, question TEXT NOT NULL, budget_usd REAL NOT NULL,
+  id TEXT PRIMARY KEY, question TEXT NOT NULL,
   deadline_ms INTEGER NOT NULL, status TEXT NOT NULL, failure TEXT,
   created_ms INTEGER NOT NULL, finished_ms INTEGER
 );
@@ -96,7 +95,6 @@ CREATE TABLE IF NOT EXISTS wakes (at_ms INTEGER NOT NULL);
 const toRun = (row: Row): Run => ({
   id: row.id as string,
   question: row.question as string,
-  budgetUsd: row.budget_usd as number,
   deadlineMs: row.deadline_ms as number,
   status: row.status as RunStatus,
   failure: row.failure as string | null,
@@ -146,12 +144,11 @@ export class Store {
     this.#db.prepare(sql).run(...values);
   }
 
-  createRun(run: Pick<Run, "id" | "question" | "budgetUsd" | "deadlineMs" | "createdMs">): void {
+  createRun(run: Pick<Run, "id" | "question" | "deadlineMs" | "createdMs">): void {
     this.#run(
-      "INSERT INTO runs (id, question, budget_usd, deadline_ms, status, created_ms) VALUES (?, ?, ?, ?, 'running', ?)",
+      "INSERT INTO runs (id, question, deadline_ms, status, created_ms) VALUES (?, ?, ?, 'running', ?)",
       run.id,
       run.question,
-      run.budgetUsd,
       run.deadlineMs,
       run.createdMs,
     );

@@ -25,7 +25,7 @@ export interface ModelClient {
   complete(request: ModelRequest): Promise<ModelReply>;
 }
 
-export type ModelFailure = "out-of-credit" | "not-signed-in" | "temporary";
+export type ModelFailure = "not-signed-in" | "usage-limit" | "temporary";
 
 export class ModelError extends Error {
   readonly failure: ModelFailure;

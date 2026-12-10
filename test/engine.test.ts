@@ -104,12 +104,36 @@ test("a second engine on the same data folder is refused", async () => {
   }
 });
 
-test("stop ends both processes", async () => {
+const sleeper = (seconds: number) => ({
+  name: "sleeper",
+  command: "/bin/sleep",
+  args: [String(seconds)],
+});
+
+test("stop ends every process, including an extra service", async () => {
   const { dataDir, remove } = await workspace();
-  const engine = await startEngine(engineOptions(dataDir));
+  const engine = await startEngine({ ...engineOptions(dataDir), services: [sleeper(3601)] });
   const pids = engine.pids();
+  assert.ok(alive(pids.services.sleeper));
   await engine.stop();
   await remove();
   assert.ok(!alive(pids.server));
   assert.ok(!alive(pids.worker));
+  assert.ok(!alive(pids.services.sleeper));
+});
+
+test("an extra service is started again when it dies", async () => {
+  const { dataDir, remove } = await workspace();
+  const engine = await startEngine({ ...engineOptions(dataDir), services: [sleeper(3602)] });
+  try {
+    const first = engine.pids().services.sleeper;
+    process.kill(first, "SIGKILL");
+    await until(() => {
+      const now = engine.pids().services.sleeper;
+      return now !== first && alive(now);
+    }, "the service to restart");
+  } finally {
+    await engine.stop();
+    await remove();
+  }
 });

@@ -4,7 +4,7 @@ import { Store } from "../src/store/store.ts";
 
 function storeWithRun() {
   const store = new Store(":memory:");
-  store.createRun({ id: "r", question: "Why?", budgetUsd: 1, deadlineMs: 5000, createdMs: 1000 });
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1000 });
   return store;
 }
 

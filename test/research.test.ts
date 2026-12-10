@@ -39,9 +39,8 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
   const runId = `run-${++runs}`;
   const taskQueue = `queue-${runs}`;
   const store = new Store(":memory:");
-  const budgetUsd = input.budgetUsd ?? 5;
   const deadlineMs = input.deadlineMs ?? Date.now() + 3_600_000;
-  store.createRun({ id: runId, question: "Why?", budgetUsd, deadlineMs, createdMs: Date.now() });
+  store.createRun({ id: runId, question: "Why?", deadlineMs, createdMs: Date.now() });
   const model = fakeModel(script);
   const worker = await Worker.create({
     connection: env.nativeConnection,
@@ -53,7 +52,7 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
   const handle = await env.client.workflow.start("researchRun", {
     taskQueue,
     workflowId: runId,
-    args: [{ runId, budgetUsd, deadlineMs, reportMarginMs: 0, ...input }],
+    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, ...input }],
   });
   const status = () => store.run(runId)?.status;
   return {
@@ -62,7 +61,6 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
     model,
     handle,
     status,
-    spent: () => store.receipt(runId, Date.now())?.costUsd ?? 0,
     async finished() {
       await handle.result();
       worker.shutdown();
@@ -99,21 +97,6 @@ test("follow-ups are researched, and a repeated topic is not researched twice", 
     ["first", "second", "third"],
   );
   assert.equal(run.model.count("reflect"), 2);
-});
-
-test("research that never runs dry stops inside the spend cap", async () => {
-  let next = 0;
-  const run = await start(
-    {
-      review: () => ({ follow_ups: [`more ${++next}`, `more ${++next}`, `more ${++next}`] }),
-      cost: { plan: 0.01, investigate: 0.1, reflect: 0.01, report: 0.15 },
-    },
-    { budgetUsd: 2 },
-  );
-  await run.finished();
-  assert.equal(run.status(), "done");
-  assert.ok(run.spent() <= 2, `spent ${run.spent()}`);
-  assert.ok(run.spent() > 1.4, `spent ${run.spent()}`);
 });
 
 test("research stops at the deadline and the report is still written", async () => {
@@ -192,13 +175,52 @@ test("finish closes a waiting run with its assumptions", async () => {
   assert.ok(run.store.report(run.runId, "final"));
 });
 
-test("running out of credit fails the run with the reason and keeps the notes", async () => {
+const limit = () => new ModelError("usage-limit", "You have hit your usage limit.");
+
+test("a usage limit is waited out and the same step tried again", async () => {
   const run = await start({
+    topics: ["only"],
+    fail: (_request, call) => (call === 2 ? limit() : undefined),
+  });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  const steps = run.store.steps(run.runId);
+  assert.deepEqual(steps.map((step) => step.kind).sort(), [
+    "investigate",
+    "plan",
+    "reflect",
+    "report",
+    "rest",
+  ]);
+  assert.match(steps.find((step) => step.kind === "rest")?.label ?? "", /usage limit/);
+  assert.equal(steps.find((step) => step.kind === "investigate")?.attempts, 2);
+  assert.equal(run.store.notes(run.runId).length, 1);
+});
+
+test("a usage limit that outlasts the deadline still ends in a report once it lifts", async () => {
+  const started = Date.now();
+  const run = await start(
+    {
+      topics: ["one", "two"],
+      fail: (request) =>
+        request.purpose !== "plan" && Date.now() - started < 2500 ? limit() : undefined,
+    },
+    { deadlineMs: started + 1500 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.store.notes(run.runId).length, 0);
+  assert.ok(run.store.report(run.runId, "final"));
+});
+
+test("a lost sign-in fails the run with the reason and keeps the notes", async () => {
+  const run = await start({
+    topics: ["one", "two", "three"],
     fail: (_request, call) =>
-      call > 2 ? new ModelError("out-of-credit", "Your OpenRouter credit has run out.") : undefined,
+      call > 3 ? new ModelError("not-signed-in", "ChatGPT did not accept the sign-in.") : undefined,
   });
   await run.finished();
   assert.equal(run.status(), "failed");
-  assert.equal(run.store.run(run.runId)?.failure, "out-of-credit");
-  assert.equal(run.store.notes(run.runId).length, 1);
+  assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
+  assert.equal(run.store.notes(run.runId).length, 2);
 });

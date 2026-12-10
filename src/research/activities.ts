@@ -159,6 +159,13 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       });
     },
 
+    /** Noted in the step log: the account's usage limit was reached and the run is waiting. */
+    async rest(args: StepArgs & { minutes: number }): Promise<void> {
+      const label = `ChatGPT's usage limit was reached. Resting for ${args.minutes} minutes.`;
+      store.beginStep({ id: args.stepId, runId: args.runId, kind: "rest", label }, now());
+      store.finishStep(args.stepId, {}, now());
+    },
+
     /** A step that ran out of attempts. The run carries on without it. */
     async giveUp(args: { stepId: string }): Promise<void> {
       store.failStep(args.stepId, now());

@@ -1,34 +1,74 @@
-// A real call to OpenRouter that costs a few cents. It shows whether a model can do one
-// research step, and whether the cost the app records matches what OpenRouter charges.
+// One real research step through OpenCode on a ChatGPT subscription. It signs in first if
+// this folder has no saved sign-in, and shows whether web search works and how long a
+// step takes. Uses .data/live in the repo, separate from the app's own data.
 //
-//   OPENROUTER_API_KEY=... npm run live-check -- [model ...]
-import { DEFAULT_MODEL, keyInfo, openRouter } from "../src/providers/openrouter.ts";
+//   npm run live-check -- [model ...]
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { availablePort } from "../src/engine/ports.ts";
+import { childEnvironment, startProcess } from "../src/engine/process.ts";
+import {
+  DEFAULT_MODEL,
+  isConnected,
+  openCode,
+  openCodeService,
+  signIn,
+  waitForOpenCode,
+} from "../src/providers/opencode.ts";
 import { investigatePrompt, system } from "../src/research/prompts.ts";
 
-const apiKey = process.env.OPENROUTER_API_KEY;
-if (!apiKey)
-  throw new Error("Set OPENROUTER_API_KEY to a key you are happy to spend a few cents on.");
-const models = process.argv.slice(2).length ? process.argv.slice(2) : [DEFAULT_MODEL];
-const question = "Which heat pump should I buy for a 1,900 sq ft house in a cold climate?";
-const topic = "Which air-source heat pump models are rated to keep full output at -15°C or below?";
-
-for (const model of models) {
-  const before = (await keyInfo({ apiKey })).usedUsd;
-  const started = Date.now();
-  const reply = await openRouter({ apiKey, model }).complete({
-    purpose: "investigate",
-    system,
-    prompt: investigatePrompt(question, topic),
-    search: true,
-  });
-  // OpenRouter settles a request's cost a moment after it finishes.
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-  const charged = (await keyInfo({ apiKey })).usedUsd - before;
-  console.log(`\n=== ${model}`);
-  console.log(`took ${Math.round((Date.now() - started) / 1000)} s`);
-  console.log(`cost reported with the reply: $${reply.costUsd.toFixed(4)}`);
-  console.log(`charged to the key:           $${charged.toFixed(4)}`);
-  console.log(`searches ${reply.searches}, sources ${reply.sources.length}`);
-  console.log(`has a SUMMARY line: ${reply.text.includes("SUMMARY:")}`);
-  console.log(`\n${reply.text.slice(0, 1200)}`);
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const { server, service } = openCodeService({
+  command: here("../node_modules/opencode-ai/bin/opencode.exe"),
+  root: here("../.data/live"),
+  port: await availablePort(),
+  password: randomBytes(24).toString("hex"),
+});
+const running = startProcess(
+  service.command,
+  service.args,
+  childEnvironment(service.command, service.env),
+  service.cwd,
+);
+// Interrupting the check must not leave OpenCode running.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => void running.stop().then(() => process.exit(1)));
+}
+try {
+  await waitForOpenCode(server);
+  console.log("OpenCode started.");
+  if (!(await isConnected(server))) {
+    await signIn(server, (address) => {
+      console.log("\nOpen this in your browser and sign in to ChatGPT:\n");
+      console.log(address);
+      console.log(
+        "\nThe browser finishes on localhost port 1455. From another computer, forward it first:\n  ssh -L 1455:localhost:1455 dgx\n\nWaiting up to five minutes…",
+      );
+    });
+  }
+  console.log("Signed in with ChatGPT.");
+  const question = "Which heat pump should I buy for a 1,900 sq ft house in a cold climate?";
+  const topic = "Which air-source heat pump models keep full output at -15°C or below?";
+  const models = process.argv.slice(2).length ? process.argv.slice(2) : [DEFAULT_MODEL];
+  for (const model of models) {
+    const started = Date.now();
+    console.log(`\n=== ${model}`);
+    try {
+      const reply = await openCode({ server, model }).complete({
+        purpose: "investigate",
+        system,
+        prompt: investigatePrompt(question, topic),
+        search: true,
+      });
+      console.log(`took ${Math.round((Date.now() - started) / 1000)} s`);
+      console.log(`searches ${reply.searches}, linked sources ${reply.sources.length}`);
+      console.log(`cost reported: $${reply.costUsd.toFixed(4)}`);
+      console.log(`has a SUMMARY line: ${reply.text.includes("SUMMARY:")}`);
+      console.log(`\n${reply.text.slice(0, 1500)}`);
+    } catch (error) {
+      console.log(`failed after ${Math.round((Date.now() - started) / 1000)} s: ${error}`);
+    }
+  }
+} finally {
+  await running.stop();
 }

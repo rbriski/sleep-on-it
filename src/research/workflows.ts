@@ -5,9 +5,9 @@ import {
   defineSignal,
   proxyActivities,
   setHandler,
+  sleep,
 } from "@temporalio/workflow";
 import type { Activities } from "./activities.ts";
-import { affordable, RESEARCH_SHARE, REWORK_SHARE } from "./budget.ts";
 import type { ParkedRef, RunInput } from "./types.ts";
 
 export const answerSignal = defineSignal<[{ id: string; answer: string }]>("answer");
@@ -16,9 +16,11 @@ export const stopSignal = defineSignal("stop");
 /** Close the run with the assumptions it made, without waiting for more answers. */
 export const finishSignal = defineSignal("finish");
 
-const AT_ONCE = 3;
+const AT_ONCE = 2;
 const MOST_TOPICS = 150;
 const MOST_PARKED = 3;
+/** How many times the report may wait out a usage limit before the run gives up. */
+const MOST_REPORT_RESTS = 30;
 
 // A sleeping computer uses up one attempt per sleep: the step times out while the lid is
 // closed and is tried again on waking. Model and network errors use the rest.
@@ -31,18 +33,14 @@ const model = proxyActivities<Activities>({ startToCloseTimeout: "6 minutes", re
 const writing = proxyActivities<Activities>({ startToCloseTimeout: "12 minutes", retry });
 const local = proxyActivities<Activities>({ startToCloseTimeout: "30 seconds" });
 
-/** Why a step failed for good, when the reason means no later step can succeed either. */
-function fatalReason(error: unknown): string | undefined {
+/** The reason a step failed for good, when the model gave one. */
+function failureOf(error: unknown): string | undefined {
   const cause = error instanceof ActivityFailure ? error.cause : undefined;
-  if (!(cause instanceof ApplicationFailure)) return undefined;
-  if (cause.type === "out-of-credit" || cause.type === "not-signed-in") return cause.type;
-  return undefined;
+  return cause instanceof ApplicationFailure ? (cause.type ?? undefined) : undefined;
 }
 
 export async function researchRun(input: RunInput): Promise<void> {
-  const { runId, budgetUsd } = input;
-  let spent = 0;
-  let dearest = 0;
+  const { runId } = input;
   let sequence = 0;
   let stopped = false;
   let finish = false;
@@ -56,11 +54,25 @@ export async function researchRun(input: RunInput): Promise<void> {
   });
 
   const nextStep = () => `${runId}:s${++sequence}`;
-  const charge = (costUsd: number) => {
-    spent += costUsd;
-    dearest = Math.max(dearest, costUsd);
-  };
-  const timeLeft = () => Date.now() < input.deadlineMs - input.reportMarginMs;
+  const researching = () => !stopped && Date.now() < input.deadlineMs - input.reportMarginMs;
+
+  /**
+   * Runs a step, and when the account's usage limit stops it, waits and tries the same
+   * step again for as long as `mayRest` allows. The wait is a Temporal timer, so it
+   * survives the app closing and the computer sleeping.
+   */
+  async function patiently<T>(step: () => Promise<T>, mayRest: () => boolean): Promise<T> {
+    for (;;) {
+      try {
+        return await step();
+      } catch (error) {
+        if (failureOf(error) !== "usage-limit" || !mayRest()) throw error;
+        const minutes = Math.max(1, Math.round(input.restMs / 60_000));
+        await local.rest({ runId, stepId: nextStep(), minutes });
+        await sleep(input.restMs);
+      }
+    }
+  }
 
   const queue: string[] = [];
   const seen = new Set<string>();
@@ -77,50 +89,60 @@ export async function researchRun(input: RunInput): Promise<void> {
   const investigate = async (topic: string, label?: string) => {
     const stepId = nextStep();
     try {
-      charge((await model.investigate({ runId, stepId, topic, label })).costUsd);
+      await patiently(() => model.investigate({ runId, stepId, topic, label }), researching);
     } catch (error) {
       if (!(error instanceof ActivityFailure)) throw error;
       await local.giveUp({ stepId });
-      if (fatalReason(error)) throw error;
+      if (failureOf(error) === "not-signed-in") throw error;
     }
   };
 
+  let reportRests = 0;
+  const report = (kind: "draft" | "final") => {
+    const stepId = nextStep();
+    return patiently(
+      () => writing.report({ runId, stepId, kind }),
+      () => ++reportRests <= MOST_REPORT_RESTS,
+    );
+  };
+
   try {
-    const plan = await model.plan({ runId, stepId: nextStep() });
-    charge(plan.costUsd);
-    enqueue(plan.topics);
+    const planId = nextStep();
+    enqueue((await patiently(() => model.plan({ runId, stepId: planId }), researching)).topics);
 
     const parked: ParkedRef[] = [];
     let investigated = 0;
-    while (!stopped && timeLeft()) {
+    while (researching()) {
       if (queue.length === 0) {
-        if (affordable(budgetUsd, RESEARCH_SHARE, spent, dearest, 1) === 0) break;
-        const review = await model.reflect({
-          runId,
-          stepId: nextStep(),
-          parkedLeft: MOST_PARKED - parked.length,
-        });
-        charge(review.costUsd);
+        const stepId = nextStep();
+        const parkedLeft = MOST_PARKED - parked.length;
+        let review: Awaited<ReturnType<Activities["reflect"]>>;
+        try {
+          review = await patiently(() => model.reflect({ runId, stepId, parkedLeft }), researching);
+        } catch (error) {
+          // Out of time while waiting on the usage limit: write up what there is.
+          if (failureOf(error) !== "usage-limit") throw error;
+          await local.giveUp({ stepId });
+          break;
+        }
         parked.push(...review.parked);
         enqueue(review.followUps);
         if (queue.length === 0) break;
         continue;
       }
-      const wanted = Math.min(AT_ONCE, queue.length, MOST_TOPICS - investigated);
-      const count = affordable(budgetUsd, RESEARCH_SHARE, spent, dearest, wanted);
+      const count = Math.min(AT_ONCE, queue.length, MOST_TOPICS - investigated);
       if (count === 0) break;
       investigated += count;
       await Promise.all(queue.splice(0, count).map((topic) => investigate(topic)));
     }
 
-    charge((await writing.report({ runId, stepId: nextStep(), kind: "draft" })).costUsd);
+    await report("draft");
     if (parked.length > 0) {
       await local.wait({ runId });
       await condition(() => finish || parked.every((p) => answers.has(p.id)), "7 days");
       const changed = parked.filter((p) => answers.has(p.id) && answers.get(p.id) !== p.assumption);
-      const count = affordable(budgetUsd, REWORK_SHARE, spent, dearest, changed.length);
       await Promise.all(
-        changed.slice(0, count).map((p) => {
+        changed.map((p) => {
           const answer = answers.get(p.id);
           return investigate(
             `The owner was asked "${p.question}" and decided: "${answer}". The research so far assumed "${p.assumption}". Find what changes because of this decision.`,
@@ -128,13 +150,11 @@ export async function researchRun(input: RunInput): Promise<void> {
           );
         }),
       );
-      if (changed.length > 0) {
-        charge((await writing.report({ runId, stepId: nextStep(), kind: "final" })).costUsd);
-      }
+      if (changed.length > 0) await report("final");
     }
     await local.finalize({ runId });
   } catch (error) {
-    const reason = fatalReason(error) ?? (error instanceof Error ? error.message : "unknown");
+    const reason = failureOf(error) ?? (error instanceof Error ? error.message : "unknown");
     await local.fail({ runId, reason });
   }
 }
