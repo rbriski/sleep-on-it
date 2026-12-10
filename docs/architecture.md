@@ -25,6 +25,8 @@ so neither ends up in workflow history.
 ## Layers
 
 <!-- structure:layers:begin -->
+| Layer | Files | Owns | Must not |
+| --- | --- | --- | --- |
 <!-- structure:layers:end -->
 
 Only `src/shell/` imports Electron. Everything else takes what it needs as
