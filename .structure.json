@@ -4,11 +4,20 @@
   "size_line": 600,
   "manifest": "package.json",
   "doc": "docs/architecture.md",
-  "entry": [],
+  "entry": ["src/research/worker.ts"],
   "tooling": [],
   "public": [],
   "schema": [],
-  "fenced": [{ "package": "electron", "allowed": ["src/shell/*"] }],
+  "fenced": [
+    {
+      "package": "electron",
+      "allowed": ["src/shell/*"]
+    },
+    {
+      "package": "@temporalio/worker",
+      "allowed": ["src/research/*"]
+    }
+  ],
   "layers": {
     "shell": {
       "files": ["src/shell/*"],
