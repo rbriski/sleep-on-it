@@ -32,10 +32,10 @@ app never holds a password or a key.
 | Layer | Files | Owns | Must not |
 | --- | --- | --- | --- |
 | shell | `src/shell/main.ts`, `src/shell/preload.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
-| host | `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts` | Commands from the screens, the state sent back to them, and the sign-in flow. | Import Electron or hold research logic. |
-| engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting and stopping the Temporal server and the worker process, ports, and the data folder. Meant to be extracted for later apps. | Know anything about research, OpenRouter or the screens. |
-| research | `src/research/activities.ts`, `src/research/budget.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to OpenRouter except through providers, or put notes or keys into Temporal history. |
-| providers | `src/providers/model.ts`, `src/providers/openrouter.ts`, `src/providers/sign-in.ts` | OpenRouter: chat with web search, sign-in, key information. | Store anything or decide what to research. |
+| host | `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
+| engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps. | Know anything about research, the model or the screens. |
+| research | `src/research/activities.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to the model except through providers, or put notes into Temporal history. |
+| providers | `src/providers/model.ts`, `src/providers/opencode.ts` | The model: OpenCode on a ChatGPT subscription. Starting it shut in its own folder, sign-in, and one request per research step. | Store anything or decide what to research. |
 | store | `src/store/store.ts` | The app database: runs, steps, notes, parked questions, reports. | Decide behaviour. |
 | ui | `src/ui/app.ts`, `src/ui/format.ts`, `src/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
 <!-- structure:layers:end -->
