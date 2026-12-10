@@ -5,6 +5,7 @@
 - Issues are tracked with `bd` (embedded Dolt, stealth mode) in this repo.
 - Before calling work done: `npm run check`, `npm run typecheck`, `npm test`,
   and `structure check`.
+- `npm run app` builds and opens the app. `docs/mac-run.md` is the checklist for the Mac.
 - `npm run fetch:temporal` must have been run once; tests start a real local
   Temporal server from `vendor/`.
 - Tests never call OpenRouter. Use the fake provider or the fake server.

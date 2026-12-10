@@ -22,14 +22,32 @@ work. The model is reached through [OpenRouter](https://openrouter.ai) with
 your own account, and everything else stays on your computer. See
 [docs/architecture.md](docs/architecture.md).
 
-## Develop
+## Run it
 
-Requires Node 22.22.1 (see `.nvmrc`).
+Requires Node 22.22.1 (see `.nvmrc`) and an [OpenRouter](https://openrouter.ai)
+account with a few dollars of credit.
 
 ```sh
 npm install
 npm run fetch:temporal   # downloads the pinned Temporal binary into vendor/
-npm test
+npm run app
+```
+
+The app walks you through connecting OpenRouter in your browser. Then ask a
+question, choose a 15-minute nap or overnight (ready by 7am), and set the most
+it may spend. Closing the window leaves a run going; quitting the app pauses it
+until the next launch. A closed laptop lid always puts the computer to sleep, so
+the work continues when it wakes. [docs/mac-run.md](docs/mac-run.md) has a
+first-run checklist.
+
+## Develop
+
+```sh
+npm test                 # about a minute; starts a real local Temporal server
 npm run check            # format and lint
 npm run typecheck
+npm run build            # builds the app into dist/
 ```
+
+Tests never call OpenRouter. `npm run live-check` makes one real, paid research
+call (a few cents) with the key in `OPENROUTER_API_KEY`.
