@@ -1,6 +1,6 @@
 // One real research step through OpenCode on a ChatGPT subscription. It signs in first if
 // this folder has no saved sign-in, and shows whether web search works and how long a
-// step takes. Uses .data/live in the repo, separate from the app's own data.
+// step takes. Uses .data/app in the repo, separate from the installed app.s data.
 //
 //   npm run live-check -- [model ...]
 import { randomBytes } from "node:crypto";
@@ -20,7 +20,7 @@ import { investigatePrompt, system } from "../src/research/prompts.ts";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const { server, service } = openCodeService({
   command: here("../node_modules/opencode-ai/bin/opencode.exe"),
-  root: here("../.data/live"),
+  root: here("../.data/app/opencode"),
   port: await availablePort(),
   password: randomBytes(24).toString("hex"),
 });

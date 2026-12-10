@@ -16,7 +16,8 @@
     "fix": "biome check --write .",
     "live-check": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-check.ts",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "live-run": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-run.ts"
   },
   "dependencies": {
     "@temporalio/activity": "1.28.0",

@@ -13,6 +13,7 @@ const instructions = existsSync(join(data, "fake.json"))
   ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as { limitFirst?: number })
   : {};
 let messages = 0;
+let conversation: unknown[] = [];
 
 const reply = (prompt: string, searched: boolean) => {
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
@@ -60,6 +61,7 @@ createServer(async (request, response) => {
   }
   if (route === "POST /session") return send({ id: `ses_${Date.now()}_${Math.random()}` });
   if (request.method === "DELETE" && url.pathname.startsWith("/session/")) return send(true);
+  if (request.method === "GET" && url.pathname.endsWith("/message")) return send(conversation);
   if (request.method === "POST" && url.pathname.endsWith("/message")) {
     messages += 1;
     if (!signedIn()) {
@@ -88,18 +90,20 @@ createServer(async (request, response) => {
         parts: [],
       });
     }
+    // As in the real one, tool use is in earlier messages and the reply is the last.
     const searched = body.agent === "researcher";
     const search = { type: "tool", tool: "websearch", state: { status: "completed" } };
-    return send({
+    const fetched = { type: "tool", tool: "webfetch", state: { status: "completed" } };
+    const last = {
       info: { cost: 0 },
-      parts: [
-        { type: "step-start" },
-        ...(searched
-          ? [search, search, { type: "tool", tool: "webfetch", state: { status: "completed" } }]
-          : []),
-        { type: "text", text: reply(body.parts[0].text, searched) },
-      ],
-    });
+      parts: [{ type: "step-start" }, { type: "text", text: reply(body.parts[0].text, searched) }],
+    };
+    conversation = [
+      { info: {}, parts: [{ type: "text", text: body.parts[0].text }] },
+      ...(searched ? [{ info: {}, parts: [search, search, fetched] }] : []),
+      last,
+    ];
+    return send(last);
   }
   send({}, 404);
 }).listen(port, "127.0.0.1");

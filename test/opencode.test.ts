@@ -86,7 +86,9 @@ test("a research step uses the researcher, and counts its searches and linked so
     { url: "https://example.com/b", title: "another" },
   ]);
   assert.equal(reply.costUsd, 0);
-  const sent = calls().find((call) => call.route.endsWith("/message"));
+  const sent = calls().find(
+    (call) => call.route.startsWith("POST") && call.route.endsWith("/message"),
+  );
   assert.equal(sent?.body.agent, "researcher");
   assert.equal(sent?.body.system, "Be careful.");
   assert.deepEqual(sent?.body.model, { providerID: "openai", modelID: "some-model" });
@@ -105,7 +107,11 @@ test("a writing step uses the agent with no tools", async () => {
   });
   assert.match(reply.text, /The short answer/);
   assert.equal(reply.searches, 0);
-  assert.equal(calls().find((call) => call.route.endsWith("/message"))?.body.agent, "thinker");
+  assert.equal(
+    calls().find((call) => call.route.startsWith("POST") && call.route.endsWith("/message"))?.body
+      .agent,
+    "thinker",
+  );
 });
 
 const fails = async (promise: Promise<unknown>, failure: string) =>

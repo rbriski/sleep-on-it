@@ -177,6 +177,11 @@ export async function signIn(
   // OpenCode waits up to five minutes for the browser to come back to it.
   const done = await request(server, `${path}/callback`, "POST", { method }, 330_000);
   if (done !== true) throw new Error("Sign-in did not finish. Nothing was connected.");
+  // OpenCode takes a moment to start using a new sign-in; a request sent at once can fail.
+  for (let tries = 0; tries < 20 && !(await isConnected(server).catch(() => false)); tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1500));
 }
 
 export async function signOut(server: OpenCodeServer): Promise<void> {
@@ -253,17 +258,20 @@ export function openCode(options: { server: OpenCodeServer; model: string }): Mo
           .map((part) => part.text ?? "")
           .join("");
         if (!text.trim()) throw new ModelError("temporary", "The model sent an empty reply.");
-        return {
-          text,
-          costUsd: message.info?.cost ?? 0,
-          searches: parts.filter(
+        // The reply is the last message of the conversation. The searches behind it are
+        // in the messages before it, so count them across the whole conversation.
+        const all = request_.search
+          ? ((await request(server, `${path}/message`).catch(() => [])) as Message[])
+          : [];
+        const searches = all
+          .flatMap((earlier) => earlier.parts ?? [])
+          .filter(
             (part) =>
               part.type === "tool" &&
               part.tool === "websearch" &&
               part.state?.status === "completed",
-          ).length,
-          sources: linkedSources(text),
-        };
+          ).length;
+        return { text, costUsd: message.info?.cost ?? 0, searches, sources: linkedSources(text) };
       } finally {
         // Each step is its own conversation; nothing is kept in OpenCode afterwards.
         await request(server, path, "DELETE").catch(() => undefined);

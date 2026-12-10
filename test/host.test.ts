@@ -50,7 +50,7 @@ async function app(options: { signedIn?: boolean; prepare?: (dataDir: string) =>
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line) as { route: string; body: { agent?: string } })
-        .filter((call) => call.route.endsWith("/message")),
+        .filter((call) => call.route.startsWith("POST") && call.route.endsWith("/message")),
     async until(condition: (state: AppState) => boolean, what: string) {
       const deadline = Date.now() + 90_000;
       while (!condition(host.state())) {
