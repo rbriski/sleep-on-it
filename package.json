@@ -9,11 +9,13 @@
     "node": ">=22.22.1 <23"
   },
   "scripts": {
+    "app": "npm run build && electron .",
+    "build": "node scripts/build.mjs",
     "check": "biome check --error-on-warnings .",
+    "fetch:temporal": "node scripts/fetch-temporal.mjs",
     "fix": "biome check --write .",
-    "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
-    "fetch:temporal": "node scripts/fetch-temporal.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@temporalio/activity": "1.28.0",
@@ -30,5 +32,6 @@
     "electron": "45.7.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
-  }
+  },
+  "main": "dist/main.cjs"
 }

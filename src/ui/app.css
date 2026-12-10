@@ -1,0 +1,389 @@
+:root {
+  --ink: #1d2233;
+  --paper: #fbf7ef;
+  --card: #ffffff;
+  --line: #e4dccb;
+  --quiet: #6f6a5d;
+  --accent: #c9742b;
+  --accent-ink: #ffffff;
+  font:
+    16px / 1.55 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  transition:
+    background 0.6s,
+    color 0.6s;
+}
+
+/* Evening, while asking: the sky is getting dark. */
+body.dusk {
+  --ink: #f3ecdf;
+  --paper: #232a48;
+  --card: #2d3559;
+  --line: #414a73;
+  --quiet: #b3b0c4;
+  --accent: #f0b35a;
+  --accent-ink: #232a48;
+  background: linear-gradient(#1c2240, #3a3a66 70%, #6b4f6e);
+  background-attachment: fixed;
+}
+
+/* Night, while it works. */
+body.night {
+  --ink: #e9e6dc;
+  --paper: #0d1326;
+  --card: #161d36;
+  --line: #2a3357;
+  --quiet: #9a9bb3;
+  --accent: #f0d58a;
+  --accent-ink: #0d1326;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 31% 62%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 55% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 44%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 88% 23%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 93% 71%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 6% 83%, #fff 50%, transparent 51%), #0d1326;
+  background-attachment: fixed;
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+}
+
+h1,
+h2,
+h3 {
+  font-family: "Iowan Old Style", Palatino, Georgia, serif;
+  font-weight: 600;
+  line-height: 1.2;
+}
+h1 {
+  font-size: 2.1rem;
+  margin: 0 0 0.5rem;
+}
+h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+h3 {
+  font-size: 1.05rem;
+  margin: 0 0 0.4rem;
+}
+small,
+.quiet,
+.eyebrow {
+  color: var(--quiet);
+}
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.lede {
+  font-size: 1.15rem;
+  margin-top: 0;
+}
+.boot {
+  text-align: center;
+  margin-top: 30vh;
+  color: var(--quiet);
+}
+.notice:empty {
+  display: none;
+}
+.notice,
+.problem {
+  border-left: 3px solid var(--accent);
+  padding: 0.5rem 0.9rem;
+  background: var(--card);
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  padding: 0.5rem 0.9rem;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: 1.1rem;
+  padding: 0.7rem 1.5rem;
+}
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.moon {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset -1.1rem -0.5rem 0 0 var(--accent);
+  transform: rotate(-20deg);
+}
+.connect {
+  text-align: center;
+  padding-top: 8vh;
+}
+.connect .moon {
+  margin: 0 auto 1.5rem;
+}
+.connect p {
+  max-width: 32rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--card);
+  font-size: 1.05rem;
+  resize: vertical;
+}
+textarea::placeholder {
+  color: var(--quiet);
+}
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1.25rem;
+}
+.chips button {
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--quiet);
+  background: none;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+.options .cap {
+  margin-left: auto;
+}
+select {
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--card);
+  padding: 0.25rem 0.4rem;
+}
+
+.past {
+  margin-top: 3rem;
+}
+.past ul,
+.log ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.past li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  margin-bottom: 0.4rem;
+  text-align: left;
+}
+.past li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.past li small {
+  flex: none;
+}
+footer {
+  margin-top: 2.5rem;
+  font-size: 0.85rem;
+  color: var(--quiet);
+}
+nav {
+  margin-bottom: 1.5rem;
+}
+
+.thinking {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  margin: 1.5rem 0;
+}
+.thinking .big {
+  font-size: 1.2rem;
+  margin: 0 0 0.6rem;
+}
+.thinking p {
+  margin: 0.4rem 0;
+}
+.thinking button {
+  margin-top: 0.6rem;
+}
+progress {
+  width: 100%;
+  max-width: 22rem;
+  height: 0.6rem;
+  accent-color: var(--accent);
+}
+
+.receipt,
+.decisions,
+.later {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  padding: 1.1rem 1.25rem;
+  margin: 1.25rem 0;
+}
+.receipt {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.92rem;
+  border-style: dashed;
+}
+.receipt h2 {
+  font-size: 1.05rem;
+}
+.receipt dl {
+  margin: 0 0 1rem;
+}
+.receipt dl div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px dotted var(--line);
+  padding: 0.15rem 0;
+}
+.receipt dd {
+  margin: 0;
+}
+.receipt dl div:last-child {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.receipt button {
+  font-family: system-ui, sans-serif;
+}
+.later ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.decision {
+  border-top: 1px solid var(--line);
+  padding: 0.9rem 0;
+}
+.decision p {
+  margin: 0 0 0.6rem;
+  color: var(--quiet);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.choices button.chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.report {
+  margin-top: 2rem;
+}
+.report:empty {
+  display: none;
+}
+.report h2 {
+  margin-top: 1.75rem;
+}
+.report a {
+  color: var(--accent);
+}
+.report table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92rem;
+}
+.report th,
+.report td {
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.report pre {
+  overflow-x: auto;
+}
+.draft {
+  display: inline-block;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.85rem;
+}
+
+.log {
+  margin-top: 2.5rem;
+  color: var(--quiet);
+}
+.log summary {
+  cursor: pointer;
+}
+.log li {
+  padding: 0.2rem 0 0.2rem 1.5rem;
+  position: relative;
+}
+.log li::before {
+  position: absolute;
+  left: 0;
+  content: "✓";
+}
+.log li.running::before {
+  content: "…";
+}
+.log li.failed::before {
+  content: "×";
+}
+body.night .log {
+  color: var(--ink);
+}

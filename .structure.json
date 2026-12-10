@@ -4,7 +4,13 @@
   "size_line": 600,
   "manifest": "package.json",
   "doc": "docs/architecture.md",
-  "entry": ["src/research/worker.ts"],
+  "entry": [
+    "src/shell/main.ts",
+    "src/shell/preload.ts",
+    "src/ui/app.ts",
+    "src/research/worker.ts",
+    "src/research/workflows.ts"
+  ],
   "tooling": [],
   "public": [],
   "schema": [],
