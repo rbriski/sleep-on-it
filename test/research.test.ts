@@ -165,16 +165,6 @@ test("an answer that contradicts the assumption is followed up and the report re
   assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
 });
 
-test("finish closes a waiting run with its assumptions", async () => {
-  const run = await start(park);
-  await until(() => run.status() === "waiting", "the draft");
-  await run.handle.signal("finish");
-  await run.finished();
-  assert.equal(run.status(), "done");
-  assert.equal(run.model.count("report"), 1);
-  assert.ok(run.store.report(run.runId, "final"));
-});
-
 const limit = () => new ModelError("usage-limit", "You have hit your usage limit.");
 
 test("a usage limit is waited out and the same step tried again", async () => {

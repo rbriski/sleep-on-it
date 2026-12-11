@@ -13,12 +13,15 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const node = ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"];
 
 /** The whole app without its window: host, engine, the real worker, a fake OpenCode. */
-async function app(options: { signedIn?: boolean; prepare?: (dataDir: string) => void } = {}) {
+async function app(
+  options: { signedIn?: boolean; park?: boolean; prepare?: (dataDir: string) => void } = {},
+) {
   const root = await mkdtemp(join(tmpdir(), "sleep-on-it-host-"));
   const dataDir = join(root, "data");
   const fakeData = join(dataDir, "opencode", "data");
   mkdirSync(fakeData, { recursive: true });
   if (options.signedIn) writeFileSync(join(fakeData, "auth.json"), "{}");
+  if (options.park) writeFileSync(join(fakeData, "fake.json"), JSON.stringify({ park: true }));
   options.prepare?.(dataDir);
   let latest: AppState | undefined;
   const opened: string[] = [];
@@ -164,6 +167,53 @@ test("a malformed command is rejected", async () => {
     await assert.rejects(it.host.handle({ ...ask, question: "" }));
     await assert.rejects(it.host.handle({ ...ask, budgetUsd: 1 }));
     await assert.rejects(it.host.handle({ type: "launch-missiles" }));
+    await assert.rejects(it.host.handle({ type: "finish", runId: "r" }));
+  } finally {
+    await it.close();
+  }
+});
+
+test("decisions are sent together: a changed one is followed up and the report rewritten", async () => {
+  const it = await app({ signedIn: true, park: true });
+  try {
+    await it.host.handle(ask);
+    const waiting = await it.until((s) => s.run?.status === "waiting", "the draft");
+    const run = waiting.run;
+    assert.ok(run);
+    assert.equal(run.reportIsFinal, false);
+    assert.equal(run.parked[0].answer, null);
+
+    await it.host.handle({
+      type: "decide",
+      runId: run.id,
+      answers: [{ parkedId: run.parked[0].id, answer: "Gas" }],
+    });
+    assert.equal(it.host.state().run?.parked[0].answer, "Gas");
+    const done = await it.until((s) => s.run?.status === "done", "the final report");
+    assert.equal(done.run?.reportIsFinal, true);
+    assert.match(done.run?.report ?? "", /Go with gas/);
+    assert.ok(done.run?.steps.some((step) => step.label === "Following up on your decision: Gas"));
+  } finally {
+    await it.close();
+  }
+});
+
+test("a decision left alone, or answered with something not offered, goes ahead as assumed", async () => {
+  const it = await app({ signedIn: true, park: true });
+  try {
+    await it.host.handle(ask);
+    const waiting = await it.until((s) => s.run?.status === "waiting", "the draft");
+    const run = waiting.run;
+    assert.ok(run);
+    await it.host.handle({
+      type: "decide",
+      runId: run.id,
+      answers: [{ parkedId: run.parked[0].id, answer: "Coal" }],
+    });
+    const done = await it.until((s) => s.run?.status === "done", "the run to finish");
+    assert.equal(done.run?.parked[0].answer, "Electric");
+    assert.equal(done.run?.report, run.report);
+    assert.equal(done.run?.reportIsFinal, true);
   } finally {
     await it.close();
   }

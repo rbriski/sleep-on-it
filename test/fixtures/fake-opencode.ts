@@ -13,6 +13,7 @@ const instructions = existsSync(join(data, "fake.json"))
   ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as {
       limitFirst?: number;
       refuseModel?: string;
+      park?: boolean;
     })
   : {};
 let messages = 0;
@@ -21,7 +22,20 @@ let conversation: unknown[] = [];
 
 const reply = (prompt: string, searched: boolean) => {
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
-  if (prompt.includes('{"follow_ups"')) return '{"follow_ups": [], "parked": []}';
+  if (prompt.includes('{"follow_ups"')) {
+    const parked = instructions.park
+      ? [
+          {
+            question: "Gas or electric?",
+            options: ["Gas", "Electric"],
+            assumption: "Electric",
+            why: "Cost.",
+          },
+        ]
+      : [];
+    return JSON.stringify({ follow_ups: [], parked });
+  }
+  if (prompt.includes("The owner decided: Gas")) return "## The short answer\nGo with gas.";
   if (prompt.includes('{"questions"')) return '{"questions": []}';
   if (searched)
     return "Found [a page](https://example.com/a) and [another](https://example.com/b).\nSUMMARY: It is fine.";
