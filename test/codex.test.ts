@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { codexSearch, searchingWith } from "../src/providers/codex.ts";
-import { type ModelClient, ModelError, type ModelRequest } from "../src/providers/model.ts";
+import {
+  type ModelClient,
+  ModelError,
+  type ModelRequest,
+  retryAt,
+} from "../src/providers/model.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -101,4 +106,21 @@ test("a token past its time is waited out, for OpenCode to renew, not taken for 
     assert.equal(error.failure, "temporary");
     return true;
   });
+});
+
+test("a usage limit's own words say when it lifts", () => {
+  const now = new Date(2026, 11, 11, 10, 0).getTime();
+  assert.equal(
+    retryAt(
+      "You’ve hit your usage limit. To continue, start a free trial of Plus today (https://chatgpt.com/explore/plus), or try again at Jan 10th, 2027 10:08 AM.",
+      now,
+    ),
+    new Date(2027, 0, 10, 10, 8).getTime(),
+  );
+  assert.equal(
+    retryAt("Rate limit reached. Try again in 3 hours 20 minutes.", now),
+    now + 12_000_000,
+  );
+  assert.equal(retryAt("Try again in 45 seconds", now), now + 45_000);
+  assert.equal(retryAt("You have hit your usage limit.", now), undefined);
 });

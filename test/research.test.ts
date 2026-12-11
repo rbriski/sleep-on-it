@@ -407,3 +407,52 @@ test("a decision changed after the night's deadline is still researched", async 
   assert.equal(run.store.sections(run.runId).length, 2);
   assert.ok(run.store.claims(run.runId).length > 2);
 });
+
+test("a usage limit that says it lifts after the morning is not waited for: the run writes up what it has", async () => {
+  const run = await start(
+    {
+      topics: ["one", "two"],
+      fail: (request) =>
+        request.purpose === "find" && request.prompt.includes("two")
+          ? new ModelError(
+              "usage-limit",
+              "You’ve hit your usage limit. Upgrade, or try again at Jan 10th, 2099 10:08 AM.",
+            )
+          : undefined,
+    },
+    // A rest of the usual length would outlast the test.
+    { restMs: 600_000, deadlineMs: Date.now() + 60_000 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  const steps = run.store.steps(run.runId);
+  const rests = steps.filter((step) => step.kind === "rest");
+  assert.equal(rests.length, 1);
+  assert.match(rests[0].label, /does not lift before morning/);
+  // The part that could search was researched; the other was written up with nothing.
+  assert.equal(run.store.pages(run.runId).length, 2);
+  assert.equal(run.store.sections(run.runId).length, 2);
+  assert.ok(run.store.report(run.runId, "final"));
+});
+
+test("a usage limit that says when it lifts is waited out for exactly that long", async () => {
+  let refused = false;
+  const run = await start(
+    {
+      topics: ["only"],
+      fail: (request) => {
+        if (request.purpose !== "find" || refused) return undefined;
+        refused = true;
+        return new ModelError("usage-limit", "Usage limit reached. Try again in 1 second.");
+      },
+    },
+    { restMs: 600_000 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.store.pages(run.runId).length, 2);
+  assert.match(
+    run.store.steps(run.runId).find((step) => step.kind === "rest")?.label ?? "",
+    /Resting for 1 minutes/,
+  );
+});
