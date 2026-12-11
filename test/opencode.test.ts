@@ -11,6 +11,7 @@ import {
   isConnected,
   openCode,
   openCodeService,
+  planOf,
   signIn,
   signOut,
   waitForOpenCode,
@@ -206,4 +207,23 @@ test("a small job goes to the smaller model when there is one", async () => {
     .filter((call) => call.route.startsWith("POST") && call.route.endsWith("/message"))
     .map((call) => (call.body.model as { modelID: string }).modelID);
   assert.deepEqual(asked, ["small", "big", "big", "big"]);
+});
+
+test("the saved sign-in says which plan the account is on, and nothing else is taken from it", () => {
+  const root = mkdtempSync(join(tmpdir(), "sleep-on-it-plan-"));
+  try {
+    const token = (plan: unknown) =>
+      `h.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_plan_type: plan } })).toString("base64url")}.s`;
+    const file = join(root, "auth.json");
+    const save = (access: string) => writeFileSync(file, JSON.stringify({ openai: { access } }));
+    save(token("free"));
+    assert.equal(planOf(file), "free");
+    save(token("pro"));
+    assert.equal(planOf(file), "pro");
+    save("not-a-token");
+    assert.equal(planOf(file), undefined);
+    assert.equal(planOf(join(root, "missing.json")), undefined);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 });

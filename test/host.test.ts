@@ -85,6 +85,7 @@ test("a question becomes a finished report with a receipt", async () => {
   const it = await app({ signedIn: true });
   try {
     assert.equal(it.host.state().connected, true);
+    assert.equal(it.host.state().freeAccount, false);
     await it.host.handle(ask);
     assert.equal(it.host.active(), true);
     const state = await it.until((s) => s.run?.status === "done", "the run to finish");
@@ -248,6 +249,25 @@ test("a decision left alone, or answered with something not offered, goes ahead 
     assert.equal(done.run?.parked[0].answer, "Electric");
     assert.equal(done.run?.report, run.report);
     assert.equal(done.run?.reportIsFinal, true);
+  } finally {
+    await it.close();
+  }
+});
+
+test("a free ChatGPT account is said to be one, so the owner can be warned before asking", async () => {
+  const claims = { "https://api.openai.com/auth": { chatgpt_plan_type: "free" } };
+  const access = `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+  const it = await app({
+    prepare(dataDir) {
+      writeFileSync(
+        join(dataDir, "opencode", "data", "opencode", "auth.json"),
+        JSON.stringify({ openai: { type: "oauth", access, accountId: "acct" } }),
+      );
+    },
+  });
+  try {
+    assert.equal(it.host.state().connected, true);
+    assert.equal(it.host.state().freeAccount, true);
   } finally {
     await it.close();
   }
