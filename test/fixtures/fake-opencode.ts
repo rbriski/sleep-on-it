@@ -20,7 +20,8 @@ const instructions = existsSync(join(data, "fake.json"))
   : {};
 let messages = 0;
 const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !== "";
-let conversation: unknown[] = [];
+// One conversation per session, as in the real one: jobs run side by side.
+const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
@@ -94,7 +95,8 @@ createServer(async (request, response) => {
   }
   if (route === "POST /session") return send({ id: `ses_${Date.now()}_${Math.random()}` });
   if (request.method === "DELETE" && url.pathname.startsWith("/session/")) return send(true);
-  if (request.method === "GET" && url.pathname.endsWith("/message")) return send(conversation);
+  if (request.method === "GET" && url.pathname.endsWith("/message"))
+    return send(conversations.get(url.pathname) ?? []);
   if (request.method === "POST" && url.pathname.endsWith("/message")) {
     messages += 1;
     // The real one only uses a sign-in it had when it started. Until it is restarted it
@@ -160,11 +162,11 @@ createServer(async (request, response) => {
       info: { cost: 0 },
       parts: [{ type: "step-start" }, { type: "text", text: reply(body.parts[0].text) }],
     };
-    conversation = [
+    conversations.set(url.pathname, [
       { info: {}, parts: [{ type: "text", text: body.parts[0].text }] },
       ...(body.agent === "reader" ? [{ info: {}, parts: [read] }] : []),
       last,
-    ];
+    ]);
     return send(last);
   }
   send({}, 404);
