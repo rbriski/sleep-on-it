@@ -139,38 +139,55 @@ function statusHtml(run: RunView): string {
     </div>`;
 }
 
+/** What the owner has picked on this screen and not yet sent, by decision. */
+const picks = new Map<string, string>();
+
 function decisionsHtml(run: RunView): string {
   if (run.parked.length === 0) return "";
   if (run.status === "running") {
     return `<div class="later"><h2>I'll ask you about this in the morning</h2>
       <ul>${run.parked.map((p) => `<li>${h(p.question)}</li>`).join("")}</ul></div>`;
   }
-  const open = run.status === "waiting";
-  const unanswered = run.parked.filter((p) => p.answer === null).length;
+  // Still to decide: the choices can be changed freely until they are sent together.
+  const deciding = run.status === "waiting" && run.parked.some((p) => p.answer === null);
+  const choice = (p: RunView["parked"][number]) => p.answer ?? picks.get(p.id) ?? p.assumption;
+  const changed = run.parked.filter((p) => choice(p) !== p.assumption);
   const cards = run.parked
     .map((p) => {
       const options = p.options
         .map((option) => {
-          const chosen =
-            p.answer === option || (!open && p.answer === null && option === p.assumption);
           const assumed = option === p.assumption ? `<small>what I assumed</small>` : "";
-          return `<button data-action="answer" data-parked="${h(p.id)}" data-answer="${h(option)}"
-            class="${chosen ? "chosen" : ""}" ${open && p.answer === null ? "" : "disabled"}>${h(option)} ${assumed}</button>`;
+          return `<button data-action="pick" data-parked="${h(p.id)}" data-answer="${h(option)}"
+            class="${choice(p) === option ? "chosen" : ""}" aria-pressed="${choice(p) === option}"
+            ${deciding ? "" : "disabled"}>${h(option)} ${assumed}</button>`;
         })
         .join("");
+      const outcome =
+        run.status !== "done"
+          ? ""
+          : choice(p) === p.assumption
+            ? `<p class="outcome">You went with what I had assumed, so nothing changed.</p>`
+            : `<p class="outcome">I had assumed “${h(p.assumption)}”. You chose “${h(choice(p))}”, so I looked into what that changes and rewrote the report.</p>`;
       return `<div class="decision"><h3>${h(p.question)}</h3>
-        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div></div>`;
+        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div>${outcome}</div>`;
     })
     .join("");
-  let heading = "Decisions in this report";
-  let foot = "";
-  if (open && unanswered > 0) {
-    heading = `${plural(unanswered, "thing")} I need you to decide`;
-    foot = `<button class="link" data-action="finish">Go with what you assumed</button>`;
-  } else if (open) {
-    heading = "Finishing the report with your decisions…";
+  if (deciding) {
+    const count = run.parked.length;
+    const plan =
+      changed.length === 0
+        ? "The highlighted choices are what I assumed. Change any that are wrong for you. If they are all right, the report stands as it is."
+        : `You changed ${plural(changed.length, "choice")}. I'll look into what that changes and rewrite the report, which takes a few minutes.`;
+    return `<div class="decisions"><h2>${plural(count, "thing")} I need you to decide</h2>${cards}
+      <div class="send"><p>${plan}</p>
+      <button class="primary" data-action="decide">${changed.length === 0 ? "These are right" : "Rewrite the report"}</button></div></div>`;
   }
-  return `<div class="decisions"><h2>${heading}</h2>${cards}${foot}</div>`;
+  const working = run.status === "waiting";
+  const heading = working ? "Rewriting the report with your decisions…" : "Your decisions";
+  const note = working
+    ? `<p class="quiet">This takes a few minutes. You can leave this screen; the report below is still the draft.</p>`
+    : "";
+  return `<div class="decisions"><h2>${heading}</h2>${note}${cards}</div>`;
 }
 
 /** A failure with no wording of its own: say what the last failed step reported. */
@@ -236,6 +253,7 @@ function render() {
   if (next !== screen) {
     screen = next;
     shown.clear();
+    picks.clear();
     app.innerHTML = next === "connect" ? connectScreen : next === "ask" ? askScreen : runScreen;
     document.body.className = "";
     window.scrollTo(0, 0);
@@ -294,15 +312,15 @@ app.addEventListener("click", (event) => {
       stopping = runId;
       render();
       return send({ type: "stop", runId });
-    case "answer":
+    case "pick":
+      picks.set(button.dataset.parked ?? "", button.dataset.answer ?? "");
+      return render();
+    case "decide":
       return send({
-        type: "answer",
+        type: "decide",
         runId,
-        parkedId: button.dataset.parked ?? "",
-        answer: button.dataset.answer ?? "",
+        answers: [...picks].map(([parkedId, answer]) => ({ parkedId, answer })),
       });
-    case "finish":
-      return send({ type: "finish", runId });
     case "export":
       return send({ type: "export", runId });
   }

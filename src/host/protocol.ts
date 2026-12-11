@@ -12,13 +12,14 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("show"), runId: z.string().nullable() }),
   z.strictObject({ type: z.literal("stop"), runId: z.string() }),
+  // The owner's decisions, sent together. One left out goes ahead as the run assumed.
   z.strictObject({
-    type: z.literal("answer"),
+    type: z.literal("decide"),
     runId: z.string(),
-    parkedId: z.string(),
-    answer: z.string().trim().min(1).max(500),
+    answers: z
+      .array(z.strictObject({ parkedId: z.string(), answer: z.string().trim().min(1).max(500) }))
+      .max(10),
   }),
-  z.strictObject({ type: z.literal("finish"), runId: z.string() }),
   z.strictObject({ type: z.literal("export"), runId: z.string() }),
 ]);
 

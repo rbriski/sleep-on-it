@@ -208,16 +208,20 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     async stop({ runId }) {
       await signal(runId, "stop");
     },
-    async answer({ runId, parkedId, answer }) {
+    async decide({ runId, answers }) {
       if (store.run(runId)?.status !== "waiting") {
         notice = "That run is not waiting for a decision.";
         return;
       }
-      store.answerParked(parkedId, answer);
-      await signal(runId, "answer", { id: parkedId, answer });
-    },
-    async finish({ runId }) {
-      await signal(runId, "finish");
+      const given = new Map(answers.map(({ parkedId, answer }) => [parkedId, answer]));
+      for (const parked of store.parked(runId)) {
+        if (parked.answer !== null) continue;
+        const chosen = given.get(parked.id);
+        // Only an option that was offered counts; anything else goes ahead as assumed.
+        const answer = chosen && parked.options.includes(chosen) ? chosen : parked.assumption;
+        store.answerParked(parked.id, answer);
+        await signal(runId, "answer", { id: parked.id, answer });
+      }
     },
     async export({ runId }) {
       const run = view(runId);

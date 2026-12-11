@@ -13,8 +13,6 @@ import type { ParkedRef, RunInput } from "./types.ts";
 export const answerSignal = defineSignal<[{ id: string; answer: string }]>("answer");
 /** Stop researching and write up what there is. */
 export const stopSignal = defineSignal("stop");
-/** Close the run with the assumptions it made, without waiting for more answers. */
-export const finishSignal = defineSignal("finish");
 
 const AT_ONCE = 2;
 const MOST_TOPICS = 150;
@@ -43,14 +41,10 @@ export async function researchRun(input: RunInput): Promise<void> {
   const { runId } = input;
   let sequence = 0;
   let stopped = false;
-  let finish = false;
   const answers = new Map<string, string>();
   setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
   setHandler(stopSignal, () => {
     stopped = true;
-  });
-  setHandler(finishSignal, () => {
-    finish = true;
   });
 
   const nextStep = () => `${runId}:s${++sequence}`;
@@ -159,7 +153,7 @@ export async function researchRun(input: RunInput): Promise<void> {
     await report("draft");
     if (parked.length > 0) {
       await local.wait({ runId });
-      await condition(() => finish || parked.every((p) => answers.has(p.id)), "7 days");
+      await condition(() => parked.every((p) => answers.has(p.id)), "7 days");
       const changed = parked.filter((p) => answers.has(p.id) && answers.get(p.id) !== p.assumption);
       await Promise.all(
         changed.map((p) => {

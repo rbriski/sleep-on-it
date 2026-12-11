@@ -427,3 +427,14 @@ body.night .log {
     animation: none;
   }
 }
+
+.decisions .send {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+}
+.decisions .send p {
+  margin: 0 0 0.75rem;
+}
+.decision .outcome {
+  margin: 0.6rem 0 0;
+}
