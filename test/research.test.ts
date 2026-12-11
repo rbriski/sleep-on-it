@@ -52,7 +52,7 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
   const handle = await env.client.workflow.start("researchRun", {
     taskQueue,
     workflowId: runId,
-    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, ...input }],
+    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, checks: 0, ...input }],
   });
   const status = () => store.run(runId)?.status;
   return {
@@ -223,4 +223,72 @@ test("a lost sign-in fails the run with the reason and keeps the notes", async (
   assert.equal(run.status(), "failed");
   assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
   assert.equal(run.store.notes(run.runId).length, 2);
+});
+
+const kinds = (run: Awaited<ReturnType<typeof start>>) =>
+  run.store.steps(run.runId).map((step) => step.kind);
+
+test("with time left, a finished review leads to double-checking instead of the report", async () => {
+  const run = await start(
+    { topics: ["first"], checks: (pass) => (pass === 1 ? ["Is the first claim right?"] : []) },
+    { checks: 5 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // Research, review, a checking pass that finds one claim, that claim researched and
+  // reviewed, then a checking pass that finds nothing: time to write.
+  assert.deepEqual(kinds(run), [
+    "plan",
+    "investigate",
+    "reflect",
+    "check",
+    "investigate",
+    "reflect",
+    "check",
+    "report",
+  ]);
+  const checked = run.store.steps(run.runId)[4];
+  assert.equal(checked.label, "Double-checking: Is the first claim right?");
+  assert.deepEqual(
+    run.store.notes(run.runId).map((note) => note.topic),
+    ["first", "Is the first claim right?"],
+  );
+});
+
+test("a run is allowed only so many checking passes", async () => {
+  let next = 0;
+  const run = await start({ topics: ["first"], checks: () => [`claim ${++next}`] }, { checks: 2 });
+  await run.finished();
+  assert.equal(run.model.count("check"), 2);
+  assert.equal(run.store.notes(run.runId).length, 3);
+  assert.equal(kinds(run).at(-1), "report");
+});
+
+test("a checking pass that cannot be done does not cost the report", async () => {
+  const run = await start(
+    {
+      topics: ["first"],
+      fail: (request) =>
+        request.purpose === "check"
+          ? new ModelError("not-signed-in", "ChatGPT is not signed in.")
+          : undefined,
+    },
+    { checks: 3 },
+  );
+  await run.finished();
+  // A lost sign-in still fails the run; this shows the reason is passed on, not swallowed.
+  assert.equal(run.status(), "failed");
+  assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
+
+  const limited = await start(
+    {
+      topics: ["first"],
+      fail: (request) =>
+        request.purpose === "check" ? new ModelError("usage-limit", "Limit reached.") : undefined,
+    },
+    { checks: 3, deadlineMs: Date.now() + 1500 },
+  );
+  await limited.finished();
+  assert.equal(limited.status(), "done");
+  assert.ok(limited.store.report(limited.runId, "final"));
 });

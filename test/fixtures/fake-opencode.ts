@@ -22,6 +22,7 @@ let conversation: unknown[] = [];
 const reply = (prompt: string, searched: boolean) => {
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
   if (prompt.includes('{"follow_ups"')) return '{"follow_ups": [], "parked": []}';
+  if (prompt.includes('{"questions"')) return '{"questions": []}';
   if (searched)
     return "Found [a page](https://example.com/a) and [another](https://example.com/b).\nSUMMARY: It is fine.";
   return "## The short answer\nIt depends.";

@@ -98,3 +98,28 @@ test("the drawing has one mark per step, joined stage to stage, with text kept s
   assert.match(svg, /&lt;b&gt;&quot;heat&quot; &amp; pumps/);
   assert.equal(graphSvg([]), "");
 });
+
+test("double-checking is its own stage, and what it sends out is named for it", () => {
+  const run = {
+    steps: [
+      step("p", "plan"),
+      step("a", "investigate"),
+      step("r1", "reflect"),
+      step("k", "check"),
+      step("b", "investigate"),
+      step("c", "investigate"),
+      step("r2", "reflect"),
+      step("d", "report"),
+    ],
+    parked: [],
+  };
+  assert.deepEqual(shape(run), [
+    "Plan:1",
+    "Research:1",
+    "Review:1",
+    "Double-check:1",
+    "Checking:2",
+    "Review:1",
+    "Report:1",
+  ]);
+});

@@ -9,6 +9,8 @@ export interface FakeScript {
   topics?: string[];
   /** Called once per review, with the review's number starting at 1. */
   review?: (round: number) => FakeReview;
+  /** Called once per checking pass, with the pass's number starting at 1. */
+  checks?: (pass: number) => string[];
   cost?: Partial<Record<Purpose, number>>;
   delayMs?: number;
   /** Return an error to make a request fail. */
@@ -18,6 +20,7 @@ export interface FakeScript {
 export function fakeModel(script: FakeScript = {}) {
   const calls: ModelRequest[] = [];
   let reviews = 0;
+  let passes = 0;
   const client: ModelClient = {
     async complete(request): Promise<ModelReply> {
       calls.push(request);
@@ -37,6 +40,8 @@ export function fakeModel(script: FakeScript = {}) {
           return reply("What I found.\nSUMMARY: The short version.", 1);
         case "reflect":
           return reply(`Here you go: ${JSON.stringify(script.review?.(++reviews) ?? {})}`);
+        case "check":
+          return reply(JSON.stringify({ questions: script.checks?.(++passes) ?? [] }));
         case "report":
           return reply(`## The short answer\nReport number ${count("report")}.`);
       }

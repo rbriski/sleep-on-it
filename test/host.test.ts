@@ -80,13 +80,14 @@ test("a question becomes a finished report with a receipt", async () => {
     assert.equal(run.reportIsFinal, true);
     assert.match(run.report ?? "", /The short answer/);
     assert.deepEqual(run.steps.map((step) => step.kind).sort(), [
+      "check",
       "investigate",
       "investigate",
       "plan",
       "reflect",
       "report",
     ]);
-    assert.equal(run.receipt.steps, 5);
+    assert.equal(run.receipt.steps, 6);
     assert.equal(run.receipt.searches, 4);
     assert.equal(run.receipt.sources, 2);
     assert.equal(run.receipt.costUsd, 0);
@@ -96,7 +97,7 @@ test("a question becomes a finished report with a receipt", async () => {
         .modelCalls()
         .map((call) => call.body.agent)
         .sort(),
-      ["researcher", "researcher", "thinker", "thinker", "thinker"],
+      ["researcher", "researcher", "thinker", "thinker", "thinker", "thinker"],
     );
     // The screens are sent the same state within a second.
     await new Promise((resolve) => setTimeout(resolve, 1200));

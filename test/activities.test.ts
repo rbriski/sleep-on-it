@@ -79,3 +79,39 @@ test("a failed attempt leaves its reason on the step", async () => {
   await assert.rejects(activities.plan({ runId: "r", stepId: "plan" }));
   assert.equal(store.step("plan")?.error, "The model runtime refused a request (500): Nope.");
 });
+
+test("a step that fails the same way four times is stopped for good", async () => {
+  const { activities, store } = setup({
+    fail: () => new ModelError("temporary", "The model runtime refused a request (500): Nope."),
+  });
+  const attempt = () =>
+    activities.plan({ runId: "r", stepId: "plan" }).then(
+      () => undefined,
+      (error: { nonRetryable?: boolean; type?: string }) => error,
+    );
+  for (let tries = 1; tries <= 3; tries++) assert.ok(!(await attempt())?.nonRetryable);
+  const last = await attempt();
+  assert.equal(last?.nonRetryable, true);
+  assert.equal(last?.type, "keeps-failing");
+  assert.equal(store.step("plan")?.attempts, 4);
+});
+
+test("failures that differ are not counted together", async () => {
+  let call = 0;
+  const { activities } = setup({
+    fail: () => new ModelError("temporary", `Fault number ${++call}`),
+  });
+  for (let tries = 1; tries <= 6; tries++) {
+    const error = await activities.plan({ runId: "r", stepId: "plan" }).then(
+      () => undefined,
+      (failure: { nonRetryable?: boolean }) => failure,
+    );
+    assert.ok(!error?.nonRetryable);
+  }
+});
+
+test("a checking pass asks for at most six claims to verify", async () => {
+  const { activities } = setup({ checks: () => ["a", "b", "c", "d", "e", "f", "g", "h"] });
+  const result = await activities.check({ runId: "r", stepId: "check" });
+  assert.deepEqual(result.questions, ["a", "b", "c", "d", "e", "f"]);
+});

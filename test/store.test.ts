@@ -107,3 +107,15 @@ test("a database from before errors were recorded is brought up to date", async 
   store.close();
   rmSync(dir, { recursive: true });
 });
+
+test("the same failure in a row is counted, and the count starts over when it changes", () => {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1 });
+  store.beginStep({ id: "s", runId: "r", kind: "plan", label: "Planning" }, 2);
+  assert.equal(store.noteStepError("s", "same"), 1);
+  assert.equal(store.noteStepError("s", "same"), 2);
+  assert.equal(store.noteStepError("s", "other"), 1);
+  assert.equal(store.noteStepError("s", "other"), 2);
+  store.finishStep("s", {}, 3);
+  assert.equal(store.noteStepError("s", "other"), 1);
+});
