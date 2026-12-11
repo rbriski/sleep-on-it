@@ -77,3 +77,16 @@ test("the owner is told when a run needs them, is ready, was rewritten or stoppe
   );
   assert.equal(announcement(undefined, { status: "done", work: null }, q, 0), null);
 });
+
+test("the owner is told when the night was cut short to spare their allowance", () => {
+  const running = { status: "running", work: "researching" } as const;
+  const done = { status: "done", work: null } as const;
+  assert.deepEqual(announcement(running, done, "Why?", 0, "allowance"), {
+    title: "Your report is ready",
+    body: "I stopped early to keep within your ChatGPT allowance. Why?",
+  });
+  assert.match(
+    announcement(running, done, "Why?", 0, "limit")?.body ?? "",
+    /ChatGPT's usage limit ran out/,
+  );
+});

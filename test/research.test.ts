@@ -35,14 +35,18 @@ async function until(condition: () => boolean, what: string, timeoutMs = 30_000)
 }
 
 /** Starts one run against a fake model and hands the test what it needs to steer it. */
-async function start(script: FakeScript, input: Partial<RunInput> = {}) {
+async function start(
+  script: FakeScript,
+  input: Partial<RunInput> = {},
+  usedPercent?: () => Promise<number | undefined>,
+) {
   const runId = `run-${++runs}`;
   const taskQueue = `queue-${runs}`;
   const store = new Store(":memory:");
   const deadlineMs = input.deadlineMs ?? Date.now() + 3_600_000;
   store.createRun({ id: runId, question: "Why?", deadlineMs, createdMs: Date.now(), version: 2 });
   const model = fakeModel(script);
-  const activities = createActivities({ store, model: model.client });
+  const activities = createActivities({ store, model: model.client, usedPercent });
   const workers = await Promise.all(
     Object.values(queues(taskQueue)).map((queue) =>
       Worker.create({
@@ -455,4 +459,45 @@ test("a usage limit that says when it lifts is waited out for exactly that long"
     run.store.steps(run.runId).find((step) => step.kind === "rest")?.label ?? "",
     /Resting for 1 minutes/,
   );
+});
+
+test("a run stops researching once it has used its share of the account's allowance", async () => {
+  // The account stood at 30% when the run began; each look further costs it 12 more.
+  let asked = 0;
+  let used = 30;
+  const run = await start(
+    {
+      topics: ["only"],
+      next: () => {
+        used += 12;
+        return [`Another angle ${++asked}?`];
+      },
+    },
+    { cycles: 10 },
+    async () => used,
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // Two looks took it from 30% to 54%: past a fifth of the allowance, so no third.
+  assert.equal(run.model.count("next"), 2);
+  assert.equal(run.store.run(run.runId)?.stoppedEarly, "allowance");
+  assert.equal(run.store.receipt(run.runId, Date.now())?.allowanceUsed, 24);
+  assert.match(
+    run.store.steps(run.runId).find((step) => step.kind === "rest")?.label ?? "",
+    /used its share of your ChatGPT allowance/,
+  );
+  assert.ok(run.store.report(run.runId, "final"));
+});
+
+test("when ChatGPT does not say how much is used, the run carries on without a cap", async () => {
+  const run = await start(
+    { topics: ["only"], next: (call) => (call === 1 ? ["More?"] : []) },
+    { cycles: 5 },
+    async () => undefined,
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("report"), 2);
+  assert.equal(run.store.run(run.runId)?.stoppedEarly, null);
+  assert.equal(run.store.receipt(run.runId, Date.now())?.allowanceUsed, null);
 });
