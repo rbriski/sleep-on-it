@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Replace HOME_DIR with the home folder, copy to ~/Library/LaunchAgents/, then:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.builder.watch.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.builder.watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>HOME_DIR/dev/builds/watch.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>BUILD_REPOS</key>
+    <string>sleep-on-it</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>HOME_DIR/Library/Logs/builder-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>HOME_DIR/Library/Logs/builder-watch.log</string>
+</dict>
+</plist>
