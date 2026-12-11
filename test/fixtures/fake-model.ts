@@ -67,7 +67,10 @@ export function fakeModel(script: FakeScript = {}) {
           );
         }
         case "read": {
-          const url = /nothing else:\n(\S+)/.exec(request.prompt)?.[1] ?? "";
+          const url =
+            /nothing else:\n(\S+)/.exec(request.prompt)?.[1] ??
+            /web page at (\S+),/.exec(request.prompt)?.[1] ??
+            "";
           const text = script.pageText ? script.pageText(url) : `Intro. ${pageSays(url)}. End.`;
           const claims = script.claims?.(url) ?? [
             { text: `Fact from ${url}`, quote: pageSays(url) },

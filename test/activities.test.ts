@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { PageReader } from "../src/providers/browser.ts";
 import { ModelError } from "../src/providers/model.ts";
 import { createActivities } from "../src/research/activities.ts";
 import { policy } from "../src/research/policy.ts";
 import { Store } from "../src/store/store.ts";
 import { type FakeScript, fakeModel, pageSays } from "./fixtures/fake-model.ts";
 
-function setup(script: FakeScript = {}) {
+function setup(script: FakeScript = {}, pages?: PageReader) {
   const store = new Store(":memory:");
   store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1000, version: 2 });
   const model = fakeModel(script);
-  return { store, model, activities: createActivities({ store, model: model.client }) };
+  return { store, model, activities: createActivities({ store, model: model.client, pages }) };
 }
 
 /** A run that has planned one part and found its pages. */
-async function searched(script: FakeScript = {}) {
-  const made = setup({ topics: ["What does it cost?"], ...script });
+async function searched(script: FakeScript = {}, pages?: PageReader) {
+  const made = setup({ topics: ["What does it cost?"], ...script }, pages);
   const { subIds } = await made.activities.plan({ runId: "r", stepId: "r:plan" });
   const found = await made.activities.find({ runId: "r", stepId: "find1", subId: subIds[0] });
   return { ...made, subId: subIds[0], pageIds: found.pageIds };
@@ -113,6 +114,37 @@ test("the reader keeps only claims whose passage is really on the page", async (
     [["True.", "found"]],
   );
   assert.equal(store.page(pageIds[0])?.status, "read");
+});
+
+test("a page the app's browser read is given to the reader as text, and quotes are held to it", async () => {
+  const browser = "What the browser saw: the ferry takes two hours and costs forty euros each way.";
+  const { activities, store, model, pageIds } = await searched(
+    {
+      // The model's own fetch would have got nothing from this site.
+      pageText: () => null,
+      claims: () => [
+        {
+          text: "The ferry takes two hours.",
+          quote: "the ferry takes two hours and costs forty euros",
+        },
+        { text: "Invented.", quote: "children travel free on every single sailing" },
+      ],
+    },
+    async (url) => (url.endsWith("/a") ? { url, text: browser } : null),
+  );
+  const first = await activities.read({ runId: "r", stepId: "read1", pageId: pageIds[0] });
+  assert.equal(first.claimIds.length, 1);
+  assert.equal(store.page(pageIds[0])?.status, "read");
+  const sent = model.calls.at(-1);
+  assert.equal(sent?.read, false);
+  assert.ok(sent?.prompt.includes(`----------\n${browser}\n----------`));
+  assert.doesNotMatch(sent?.prompt ?? "", /Fetch this one page/);
+
+  // Where the browser gets nothing, the model fetches the page itself.
+  await activities.read({ runId: "r", stepId: "read2", pageId: pageIds[1] });
+  assert.equal(model.calls.at(-1)?.read, true);
+  assert.match(model.calls.at(-1)?.prompt ?? "", /Fetch this one page/);
+  assert.equal(store.page(pageIds[1])?.status, "failed");
 });
 
 test("a page that will not load, or says nothing useful, is marked and gives no claims", async () => {
