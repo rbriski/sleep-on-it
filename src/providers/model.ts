@@ -1,5 +1,5 @@
 /** What the research steps need from a model, whoever provides it. */
-export type Purpose = "plan" | "investigate" | "reflect" | "report";
+export type Purpose = "plan" | "investigate" | "reflect" | "check" | "report";
 
 export interface ModelRequest {
   purpose: Purpose;

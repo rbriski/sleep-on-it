@@ -22,6 +22,7 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
   let research: Stage | undefined;
   let reports = 0;
   let reviewed = false;
+  let checking = false;
   const alone = (name: string, node: GraphNode) => {
     research = undefined;
     found.push({ name, nodes: [node] });
@@ -30,7 +31,8 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
     const node: GraphNode = { title: step.label, status: step.status, kind: "step" };
     if (step.kind === "investigate" || (step.kind === "rest" && research)) {
       if (!research) {
-        const name = reports > 0 ? "Rework" : reviewed ? "More research" : "Research";
+        const name =
+          reports > 0 ? "Rework" : checking ? "Checking" : reviewed ? "More research" : "Research";
         research = { name, nodes: [] };
         found.push(research);
       }
@@ -39,8 +41,12 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
       alone("Rest", { ...node, kind: "rest" });
     } else if (step.kind === "plan") {
       alone("Plan", node);
+    } else if (step.kind === "check") {
+      checking = true;
+      alone("Double-check", node);
     } else if (step.kind === "reflect") {
       reviewed = true;
+      checking = false;
       alone("Review", node);
     } else {
       reports += 1;

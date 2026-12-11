@@ -21,6 +21,11 @@ const reflectReply = z.object({
     .default([]),
 });
 
+const checkReply = z.object({ questions: z.array(z.string()).default([]) });
+
+/** How many times in a row a step may fail with the very same reason. */
+const SAME_FAILURES = 4;
+
 /** Models wrap JSON in prose or code fences often enough to plan for it. */
 function parseJson<T>(text: string, shape: z.ZodType<T>): T {
   const start = text.indexOf("{");
@@ -81,7 +86,13 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       result = await work(ask);
     } catch (error) {
       // Kept on the step, so the owner can see why it is being tried again.
-      store.noteStepError(args.stepId, (error as Error).message);
+      const message = (error as Error).message;
+      const repeats = store.noteStepError(args.stepId, message);
+      // The same fault again and again will not clear by itself. A sleeping computer
+      // does not come through here (the step times out instead), so it keeps its retries.
+      if (repeats >= SAME_FAILURES && !(error instanceof ApplicationFailure)) {
+        throw ApplicationFailure.nonRetryable(message, "keeps-failing");
+      }
       throw error;
     }
     // The cost includes any earlier attempts at this step that were paid for and failed.
@@ -145,6 +156,18 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
             return { id, question: p.question, assumption };
           });
           return { followUps: reply.follow_ups.slice(0, 6), parked };
+        },
+      );
+    },
+
+    /** With time left and nothing new to research: which claims deserve a second source. */
+    async check(args: StepArgs): Promise<{ questions: string[] } & StepCost> {
+      return step(
+        { ...args, kind: "check", label: "Deciding what to double-check" },
+        async (ask) => {
+          const prompt = prompts.checkPrompt(question(args.runId), store.notes(args.runId));
+          const reply = parseJson((await ask("check", prompt)).text, checkReply);
+          return { questions: reply.questions.slice(0, 6) };
         },
       );
     },

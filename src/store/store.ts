@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Source } from "../providers/model.ts";
 
 export type RunStatus = "running" | "waiting" | "done" | "failed";
-export type StepKind = "plan" | "investigate" | "reflect" | "report" | "rest";
+export type StepKind = "plan" | "investigate" | "reflect" | "check" | "report" | "rest";
 export type StepStatus = "running" | "done" | "failed";
 export type ReportKind = "draft" | "final";
 
@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS steps (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL,
   label TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL,
   cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
-  started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT, error TEXT
+  started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT, error TEXT,
+  error_repeats INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
 CREATE TABLE IF NOT EXISTS notes (
@@ -135,9 +136,12 @@ export class Store {
     this.#db.exec(schema);
     // Databases made before a column existed get it added here.
     const columns = this.#db.prepare("PRAGMA table_info(steps)").all() as { name: string }[];
-    if (!columns.some((column) => column.name === "error")) {
-      this.#db.exec("ALTER TABLE steps ADD COLUMN error TEXT");
-    }
+    const add = (name: string, definition: string) => {
+      if (columns.some((column) => column.name === name)) return;
+      this.#db.exec(`ALTER TABLE steps ADD COLUMN ${name} ${definition}`);
+    };
+    add("error", "TEXT");
+    add("error_repeats", "INTEGER NOT NULL DEFAULT 0");
   }
 
   close(): void {
@@ -219,16 +223,28 @@ export class Store {
 
   finishStep(id: string, result: unknown, nowMs: number): void {
     this.#run(
-      "UPDATE steps SET status = 'done', result = ?, error = NULL, finished_ms = ? WHERE id = ?",
+      "UPDATE steps SET status = 'done', result = ?, error = NULL, error_repeats = 0, finished_ms = ? WHERE id = ?",
       JSON.stringify(result ?? null),
       nowMs,
       id,
     );
   }
 
-  /** Keeps why an attempt failed, so the owner can see it while the step is retried. */
-  noteStepError(id: string, message: string): void {
-    this.#run("UPDATE steps SET error = ? WHERE id = ?", message.slice(0, 1000), id);
+  /**
+   * Keeps why an attempt failed, so the owner can see it while the step is retried.
+   * Returns how many times in a row the step has now failed with this same reason.
+   */
+  noteStepError(id: string, message: string): number {
+    const error = message.slice(0, 1000);
+    this.#run(
+      `UPDATE steps SET error_repeats = CASE WHEN error = ? THEN error_repeats + 1 ELSE 1 END,
+         error = ? WHERE id = ?`,
+      error,
+      error,
+      id,
+    );
+    const row = this.#all("SELECT error_repeats FROM steps WHERE id = ?", id)[0];
+    return (row?.error_repeats as number | undefined) ?? 0;
   }
 
   failStep(id: string, nowMs: number): void {

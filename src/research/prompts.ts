@@ -54,6 +54,24 @@ Reply with JSON only:
 {"follow_ups": ["..."], "parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
 }
 
+export function checkPrompt(question: string, notes: Note[]): string {
+  const found = notes.map((note, i) => `${i + 1}. ${note.topic}\n   ${note.summary}`).join("\n");
+  return `The owner's question:
+"""${question}"""
+
+What you have researched so far:
+${found || "(nothing yet)"}
+
+There is time left before the report is due. Use it to make the answer more trustworthy, not longer.
+
+Pick up to 6 claims the answer will rest on that most deserve a second look: a figure or fact from a single source, a claim from a seller or other interested party, a point where two notes disagree, or something likely to be out of date. Skip anything already confirmed by independent sources, and anything that would not change the answer.
+
+Write each as a question that stands on its own and can be settled by finding an independent source (name the subject and the claim; never write "it" or "the above"). If nothing deserves a second look, give none.
+
+Reply with JSON only:
+{"questions": ["...", "..."]}`;
+}
+
 export function reportPrompt(question: string, notes: Note[], parked: Parked[]): string {
   const material = notes.map((note) => `### ${note.topic}\n${note.body}`).join("\n\n");
   const decisions = parked

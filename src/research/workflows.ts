@@ -74,14 +74,14 @@ export async function researchRun(input: RunInput): Promise<void> {
     }
   }
 
-  const queue: string[] = [];
+  const queue: { topic: string; label?: string }[] = [];
   const seen = new Set<string>();
-  const enqueue = (topics: string[]) => {
+  const enqueue = (topics: string[], label?: (topic: string) => string) => {
     for (const topic of topics.map((t) => t.trim())) {
       const key = topic.toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
-      queue.push(topic);
+      queue.push({ topic, label: label?.(topic) });
     }
   };
 
@@ -112,6 +112,7 @@ export async function researchRun(input: RunInput): Promise<void> {
 
     const parked: ParkedRef[] = [];
     let investigated = 0;
+    let checked = 0;
     while (researching()) {
       if (queue.length === 0) {
         const stepId = nextStep();
@@ -127,13 +128,32 @@ export async function researchRun(input: RunInput): Promise<void> {
         }
         parked.push(...review.parked);
         enqueue(review.followUps);
+        if (queue.length > 0) continue;
+        // Nothing new to research. With time left, look again at what the answer rests on.
+        if (checked >= input.checks || !researching()) break;
+        checked += 1;
+        const checkId = nextStep();
+        try {
+          const { questions } = await patiently(
+            () => model.check({ runId, stepId: checkId }),
+            researching,
+          );
+          enqueue(questions, (claim) => `Double-checking: ${claim}`);
+        } catch (error) {
+          // Double-checking is extra. If it cannot be done, write up what there is.
+          if (!(error instanceof ActivityFailure)) throw error;
+          await local.giveUp({ stepId: checkId });
+          if (failureOf(error) === "not-signed-in") throw error;
+        }
         if (queue.length === 0) break;
         continue;
       }
       const count = Math.min(AT_ONCE, queue.length, MOST_TOPICS - investigated);
       if (count === 0) break;
       investigated += count;
-      await Promise.all(queue.splice(0, count).map((topic) => investigate(topic)));
+      await Promise.all(
+        queue.splice(0, count).map(({ topic, label }) => investigate(topic, label)),
+      );
     }
 
     await report("draft");

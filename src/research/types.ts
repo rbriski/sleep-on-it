@@ -8,6 +8,8 @@ export interface RunInput {
   reportMarginMs: number;
   /** How long to wait before trying again after the account's usage limit is reached. */
   restMs: number;
+  /** The most passes of double-checking, done when research runs dry with time left. */
+  checks: number;
 }
 
 /** A judgment call left for the owner, as much of it as the workflow needs to keep. */

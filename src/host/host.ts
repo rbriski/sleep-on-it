@@ -193,12 +193,12 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       }
       const createdMs = now();
       const runId = `run-${createdMs.toString(36)}`;
-      const { deadlineMs, reportMarginMs } = schedule(mode, createdMs);
+      const { deadlineMs, reportMarginMs, checks } = schedule(mode, createdMs);
       store.createRun({ id: runId, question, deadlineMs, createdMs });
       await engine.client.workflow.start("researchRun", {
         taskQueue: TASK_QUEUE,
         workflowId: runId,
-        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS }],
+        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS, checks }],
       });
       selected = runId;
     },
