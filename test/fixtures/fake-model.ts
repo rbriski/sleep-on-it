@@ -19,6 +19,8 @@ export interface FakeScript {
   /** New searches the gap-finder asks for. `call` counts its calls, from 1. */
   gaps?: (subquestion: string, call: number) => string[];
   parked?: FakeParked[];
+  /** New parts the director asks for. `call` counts its calls, from 1. */
+  next?: (call: number) => string[];
   cost?: Partial<Record<Purpose, number>>;
   delayMs?: number;
   /** Return an error to make a request fail. */
@@ -73,13 +75,25 @@ export function fakeModel(script: FakeScript = {}) {
         case "gap":
           return reply({ searches: script.gaps?.(quoted[1], count("gap")) ?? [] });
         case "write":
-          return reply(`### About ${quoted[1]}\nSection number ${count("write")}.`);
+          return reply(
+            `### About ${quoted[1]}\nSection number ${count("write")}. ${(request.prompt.match(/\[[^\]]*\]\(https:[^)]+\)/g) ?? []).join(" ")}`.trim(),
+          );
         case "decide":
           return reply({ parked: script.parked ?? [] });
-        case "report":
-          return reply(
-            `## The short answer\nReport number ${count("report")}.\n=====\n## What I could not confirm\nNothing.`,
-          );
+        case "next":
+          return reply({ parts: (script.next?.(count("next")) ?? []).map((text) => ({ text })) });
+        case "report": {
+          // Each finding names every page the sections cite, as a careful writer would.
+          const urls = [
+            ...new Set(request.prompt.match(/https:\/\/example\.com\/[\w/.-]+/g) ?? []),
+          ];
+          return reply({
+            answer: `Report number ${count("report")}.`,
+            findings: [{ text: "It holds.", urls: [...urls, "https://not-read.example/x"] }],
+            assumed: [],
+            unconfirmed: ["The price on your dates."],
+          });
+        }
       }
     },
   };

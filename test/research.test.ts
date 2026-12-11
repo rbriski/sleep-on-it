@@ -57,7 +57,7 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
   const handle = await env.client.workflow.start("researchRun", {
     taskQueue,
     workflowId: runId,
-    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, rounds: 1, ...input }],
+    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, rounds: 1, cycles: 1, ...input }],
   });
   const status = () => store.run(runId)?.status;
   return {
@@ -273,4 +273,68 @@ test("a lost sign-in fails the run with the reason and keeps what was found", as
   assert.equal(run.status(), "failed");
   assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
   assert.equal(run.store.claims(run.runId).length, 2);
+});
+
+test("with the night not over, the run reads its draft, looks further and rewrites it", async () => {
+  const run = await start(
+    { topics: ["only"], next: (call) => (call === 1 ? ["A rival worth a look?"] : []) },
+    { cycles: 5 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // Written, looked further once, rewritten; the second look found nothing more to ask.
+  assert.equal(run.model.count("next"), 2);
+  assert.equal(run.model.count("report"), 2);
+  assert.equal(run.model.count("find"), 2);
+  assert.deepEqual(
+    run.store.subquestions(run.runId).map((part) => part.text),
+    ["only", "A rival worth a look?"],
+  );
+  assert.match(run.store.report(run.runId, "final") ?? "", /Report number 2/);
+  assert.deepEqual(
+    run.store
+      .cycles(run.runId)
+      .map((cycle) => [cycle.n, cycle.parts, cycle.pagesRead, cycle.supported]),
+    [
+      [1, 1, 2, 2],
+      [2, 2, 4, 4],
+    ],
+  );
+});
+
+test("looking further stops when a look adds nothing that holds up", async () => {
+  let asked = 0;
+  const run = await start(
+    {
+      topics: ["only"],
+      next: () => [`Another angle ${++asked}?`],
+      // Only what the first search found holds up.
+      supported: (claim) => claim.includes("example.com/1/"),
+    },
+    { cycles: 10 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("next"), 1);
+  assert.equal(run.model.count("report"), 2);
+});
+
+test("every answer the owner might give is worked out overnight, so choosing one needs no more research", async () => {
+  const run = await start(park, { cycles: 2 });
+  await until(() => run.status() === "waiting", "the draft");
+  const parts = run.store.subquestions(run.runId);
+  assert.equal(parts.length, 2);
+  assert.match(parts[1].text, /answers "Gas or electric\?" with "Gas"/);
+  const searches = run.model.count("find");
+  assert.equal(searches, 2);
+
+  const [parked] = run.store.parked(run.runId);
+  run.store.answerParked(parked.id, "Gas");
+  await run.handle.signal("answer", { id: parked.id, answer: "Gas" });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("find"), searches);
+  assert.equal(run.store.subquestions(run.runId).length, 2);
+  assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
+  assert.match(run.store.report(run.runId, "final") ?? "", /Report number 3/);
 });

@@ -45,8 +45,14 @@ const reply = (prompt: string) => {
   if (prompt.includes("Write the section")) {
     return "### What was found\nIt is fine, says [a page](https://example.com/a).";
   }
-  if (prompt.includes("The owner decided: Gas")) return "## The short answer\nGo with gas.";
-  return "## The short answer\nIt depends.";
+  if (prompt.includes('{"parts"')) return '{"parts": []}';
+  const answer = prompt.includes("The owner decided: Gas") ? "Go with gas." : "It depends.";
+  return JSON.stringify({
+    answer,
+    findings: [{ text: "It is fine.", urls: ["https://example.com/a"] }],
+    assumed: [],
+    unconfirmed: [],
+  });
 };
 
 createServer(async (request, response) => {

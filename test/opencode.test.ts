@@ -85,7 +85,7 @@ test("a writing step uses the agent with no tools", async () => {
     purpose: "report",
     search: false,
   });
-  assert.match(reply.text, /The short answer/);
+  assert.match(reply.text, /It depends/);
   assert.equal(reply.searches, 0);
   assert.equal(
     calls().find((call) => call.route.startsWith("POST") && call.route.endsWith("/message"))?.body

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Host, startHost } from "../src/host/host.ts";
 import type { AppState } from "../src/host/protocol.ts";
+import { WORKFLOW_VERSION } from "../src/research/types.ts";
 import { Store } from "../src/store/store.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -156,7 +157,7 @@ test("a run that Temporal no longer knows is closed at start-up", async () => {
     signedIn: true,
     prepare(dataDir) {
       const store = new Store(join(dataDir, "sleep-on-it.sqlite"));
-      const run = { question: "Lost?", deadlineMs: 2, createdMs: 1, version: 2 };
+      const run = { question: "Lost?", deadlineMs: 2, createdMs: 1, version: WORKFLOW_VERSION };
       store.createRun({ ...run, id: "lost-early" });
       store.createRun({ ...run, id: "lost-with-draft" });
       store.createRun({ ...run, id: "from-an-older-app", version: 1 });

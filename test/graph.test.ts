@@ -39,7 +39,7 @@ test("jobs of one kind done side by side are one stage, in the order the work fl
   assert.deepEqual(shape(run), ["Plan:1", "Search:2", "Read:2", "Check:2"]);
 });
 
-test("a whole night: rounds, a rest, the draft, the owner's decisions, rework and the final report", () => {
+test("a whole night: rounds, a rest, drafts rewritten, the owner's decisions and the final report", () => {
   const run = {
     steps: [
       step("plan", "plan"),
@@ -53,10 +53,13 @@ test("a whole night: rounds, a rest, the draft, the owner's decisions, rework an
       step("check again", "check"),
       step("write", "write"),
       step("decide", "decide"),
-      step("draft", "report"),
+      step("r:report:c1", "report"),
+      step("next", "next"),
+      step("find deeper", "find"),
+      step("write deeper", "write"),
+      step("r:report:c2", "report"),
       step("find for decision", "find"),
-      step("write for decision", "write"),
-      step("final", "report"),
+      step("r:report:final", "report"),
     ],
     parked: [decision("p1", "b"), decision("p2", null)],
   };
@@ -73,9 +76,13 @@ test("a whole night: rounds, a rest, the draft, the owner's decisions, rework an
     "Write sections:1",
     "Find your decisions:1",
     "Draft report:1",
+    "Deeper: Read the draft for what to look into:1",
+    "Deeper: Search:1",
+    "Deeper: Write sections:1",
+    "Draft rewritten:1",
+    // The owner is asked after the last draft, however many there were.
     "Your decisions:2",
-    "Rework: Search:1",
-    "Rework: write:1",
+    "Deeper: Search:1",
     "Final report:1",
   ]);
   const decisions = stages(run).find((stage) => stage.name === "Your decisions");

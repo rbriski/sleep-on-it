@@ -166,19 +166,83 @@ test("at most the allowed number of decisions is set aside, and a bad assumption
   assert.equal(store.parked("r")[0].assumption, "Yes");
 });
 
-test("the report is the model's opening and closing with the checked sections between", async () => {
-  const { activities, store, subId } = await searched();
+test("the report is short findings, each with its pages counted, then the research as support", async () => {
+  const { activities, store, subId, pageIds } = await searched({
+    pages: () => ["https://example.com/a", "https://example.com/b", "https://other.example/c"],
+  });
+  for (const pageId of pageIds.slice(0, 2)) {
+    const { claimIds } = await activities.read({ runId: "r", stepId: `read:${pageId}`, pageId });
+    await activities.check({ runId: "r", stepId: `check:${pageId}`, claimId: claimIds[0] });
+  }
   await activities.write({ runId: "r", stepId: "write1", subId });
-  await activities.report({ runId: "r", stepId: "report1", kind: "draft" });
+  const result = await activities.report({
+    runId: "r",
+    stepId: "report1",
+    kind: "draft",
+    cycle: 1,
+  });
+  assert.equal(result.supported, 2);
+  const report = store.report("r", "draft") ?? "";
+  const [findings, support] = report.split("---\n\n## Supporting material");
+  // Two pages on one site are one source, and a page that was never read backs nothing.
   assert.equal(
-    store.report("r", "draft"),
-    "## The short answer\nReport number 1.\n\n### About What does it cost?\nSection number 1.\n\n## What I could not confirm\nNothing.",
+    findings.trim(),
+    "## The short answer\nReport number 1.\n\n## Findings\n- It holds. [Page https://example.com/a](https://example.com/a) · [Page https://example.com/b](https://example.com/b) · *one source*\n\n## What I could not confirm\n- The price on your dates.",
   );
+  assert.match(support, /### About What does it cost\?/);
+  assert.deepEqual(store.cycles("r"), [
+    {
+      n: 1,
+      atMs: store.cycles("r")[0].atMs,
+      parts: 1,
+      pagesRead: 2,
+      supported: 2,
+      findings: 1,
+      wellBacked: 0,
+    },
+  ]);
+});
+
+test("one part is added for each answer the owner might give, other than the one assumed", async () => {
+  const parked = [
+    { question: "Gas or electric?", options: ["Gas", "Electric", "Both"], assumption: "Electric" },
+  ];
+  const { activities, store } = setup({ parked });
+  await activities.decide({ runId: "r", stepId: "r:decide", parkedLeft: 3 });
+  const first = await activities.branches({ runId: "r" });
+  const again = await activities.branches({ runId: "r" });
+  assert.deepEqual(again, first);
+  assert.deepEqual(
+    first.branches.map((branch) => [branch.subId, branch.option]),
+    [
+      ["r:decide:p1:o1", "Gas"],
+      ["r:decide:p1:o3", "Both"],
+    ],
+  );
+  assert.equal(store.subquestions("r").length, 2);
+  assert.match(
+    store.subquestions("r")[0].text,
+    /with "Gas", where the research assumed "Electric"/,
+  );
+});
+
+test("the director adds only parts not already researched, and no more than allowed", async () => {
+  const { activities, store, model } = await searched({
+    next: () => ["what does it cost?", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `New angle ${n}?`)],
+  });
+  await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
+  const { subIds } = await activities.direct({ runId: "r", stepId: "next2", cycle: 2 });
+  assert.deepEqual(subIds, ["r:c2.1", "r:c2.2", "r:c2.3", "r:c2.4", "r:c2.5", "r:c2.6"]);
+  assert.equal(store.subquestion("r:c2.1")?.text, "New angle 1?");
+  const prompt = model.calls.at(-1)?.prompt ?? "";
+  // It is shown the findings, not the pages of supporting material.
+  assert.match(prompt, /Report number 1\./);
+  assert.doesNotMatch(prompt, /Supporting material/);
 });
 
 test("finalize lets the draft stand when no final report was written", async () => {
   const { activities, store } = setup();
-  await activities.report({ runId: "r", stepId: "r:report", kind: "draft" });
+  await activities.report({ runId: "r", stepId: "r:report", kind: "draft", cycle: 1 });
   await activities.finalize({ runId: "r" });
   assert.equal(store.report("r", "final"), store.report("r", "draft"));
   assert.equal(store.run("r")?.status, "done");
