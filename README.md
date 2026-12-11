@@ -6,8 +6,8 @@ Sleep On It is a small desktop app that researches one question while you
 sleep. It works through the night on your own ChatGPT account, survives your
 laptop going to sleep, and leaves you three things in the morning:
 
-- a report with its sources;
-- a receipt of the night: steps taken, retries, sleeps survived, searches made;
+- a report in which every fact links to the page it came from;
+- a receipt of the night: pages read, claims checked, retries, sleeps survived;
 - a short list of decisions it parked for you, each with the assumption it used
   in the meantime. Answer them and it finishes the report.
 
@@ -21,9 +21,19 @@ track of every step so that a crash, a restart or a closed lid only pauses the
 work. When ChatGPT's usage limit is reached, the run rests for twenty minutes
 and carries on.
 
-The model is reached through a bundled copy of
-[OpenCode](https://opencode.ai), which signs in to your ChatGPT subscription in
-your browser. There is no API key and nothing extra to buy. The app never sees
+The research is done as many small jobs, each one model call that remembers
+nothing of the others: search for pages on one part of the question, read one
+page and list what it says with the exact passage, check that one passage
+really supports one claim. The app's own code, not a model, keeps the ledger of
+pages and claims and decides what runs next, so no job is ever done twice. A
+quote that is not on its page is thrown away by code. Which model does which
+job is decided by measurement (`npm run eval`): the smaller model reads and
+checks, the larger one plans and writes.
+
+The model is reached through bundled copies of
+[OpenCode](https://opencode.ai), which reads and thinks, and OpenAI's Codex,
+which does the web searches. You sign in to your ChatGPT subscription once, in
+your browser, and both use it. There is no API key and nothing extra to buy. The app never sees
 your password, and what it finds stays on your computer. See
 [docs/architecture.md](docs/architecture.md).
 
@@ -56,5 +66,6 @@ npm run package:mac      # on a Mac: the installable app, into release/
 ```
 
 Tests never reach ChatGPT; a stand-in for OpenCode answers them.
-`npm run live-check` runs one real research step on your ChatGPT account, and
-signs in first if it needs to.
+`npm run live-check` runs one real planning step on your ChatGPT account, and
+signs in first if it needs to. `npm run live-run` runs a whole 15-minute
+question for real.

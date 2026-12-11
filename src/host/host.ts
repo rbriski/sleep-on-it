@@ -9,7 +9,7 @@ import {
   signOut,
   waitForOpenCode,
 } from "../providers/opencode.ts";
-import { TASK_QUEUE } from "../research/types.ts";
+import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
@@ -23,6 +23,8 @@ export interface HostDeps {
   engine: Pick<EngineOptions, "temporalBinary" | "nodeBinary" | "workerArgs">;
   /** How to start OpenCode, which signs in to ChatGPT and talks to the model. */
   openCode: { command: string; leadingArgs?: string[] };
+  /** Codex, which does the web searches. */
+  codex: { command: string; leadingArgs?: string[] };
   openExternal(address: string): void | Promise<void>;
   /** Offers the owner a report to save. */
   exportReport(report: { name: string; markdown: string }): void | Promise<void>;
@@ -64,6 +66,11 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     OPENCODE_URL: server.url,
     OPENCODE_PASSWORD: server.password,
     OPENCODE_DIRECTORY: server.directory,
+    // Codex borrows the sign-in OpenCode keeps here; see providers/codex.ts.
+    OPENCODE_SIGN_IN: join(deps.dataDir, "opencode", "data", "opencode", "auth.json"),
+    CODEX_COMMAND: deps.codex.command,
+    CODEX_LEADING_ARGS: JSON.stringify(deps.codex.leadingArgs ?? []),
+    CODEX_HOME: join(deps.dataDir, "codex"),
   };
   if (deps.model) workerEnv.SLEEP_ON_IT_MODEL = deps.model;
   const engine: Engine = await startEngine({
@@ -161,6 +168,13 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   const reconcile = async () => {
     for (const run of store.runs()) {
       if (run.status !== "running" && run.status !== "waiting") continue;
+      // A run begun by an older version of the app cannot be carried on by this one.
+      if (run.version < WORKFLOW_VERSION) {
+        await engine.client.workflow
+          .getHandle(run.id)
+          .terminate("The app was updated.")
+          .catch(() => undefined);
+      }
       const alive = await engine.client.workflow
         .getHandle(run.id)
         .describe()
@@ -171,7 +185,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       if (alive) continue;
       const draft = store.report(run.id, "draft");
       if (draft === undefined) {
-        store.setRunStatus(run.id, "failed", now(), "interrupted");
+        const reason = run.version < WORKFLOW_VERSION ? "updated" : "interrupted";
+        store.setRunStatus(run.id, "failed", now(), reason);
       } else {
         if (store.report(run.id, "final") === undefined) {
           store.saveReport(run.id, "final", draft, now());
@@ -218,12 +233,12 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       }
       const createdMs = now();
       const runId = `run-${createdMs.toString(36)}`;
-      const { deadlineMs, reportMarginMs, checks } = schedule(mode, createdMs);
-      store.createRun({ id: runId, question, deadlineMs, createdMs });
+      const { deadlineMs, reportMarginMs, rounds } = schedule(mode, createdMs);
+      store.createRun({ id: runId, question, deadlineMs, createdMs, version: WORKFLOW_VERSION });
       await engine.client.workflow.start("researchRun", {
         taskQueue: TASK_QUEUE,
         workflowId: runId,
-        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS, checks }],
+        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS, rounds }],
       });
       selected = runId;
     },

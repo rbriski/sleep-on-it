@@ -1,6 +1,5 @@
-// One real research step through OpenCode on a ChatGPT subscription. It signs in first if
-// this folder has no saved sign-in, and shows whether web search works and how long a
-// step takes. Uses .data/app in the repo, separate from the installed app's data.
+// One real planning step through OpenCode on a ChatGPT subscription. It signs in first if
+// this folder has no saved sign-in, and shows that the model answers and how long it takes. Uses .data/app in the repo, separate from the installed app's data.
 //
 //   npm run live-check -- [model ...]
 import { randomBytes } from "node:crypto";
@@ -15,7 +14,7 @@ import {
   signIn,
   waitForOpenCode,
 } from "../src/providers/opencode.ts";
-import { investigatePrompt, system } from "../src/research/prompts.ts";
+import { planPrompt, system } from "../src/research/prompts.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const { server, service } = openCodeService({
@@ -48,22 +47,18 @@ try {
   }
   console.log("Signed in with ChatGPT.");
   const question = "Which heat pump should I buy for a 1,900 sq ft house in a cold climate?";
-  const topic = "Which air-source heat pump models keep full output at -15°C or below?";
   const models = process.argv.slice(2).length ? process.argv.slice(2) : [DEFAULT_MODEL];
   for (const model of models) {
     const started = Date.now();
     console.log(`\n=== ${model}`);
     try {
       const reply = await openCode({ server, model }).complete({
-        purpose: "investigate",
+        purpose: "plan",
         system,
-        prompt: investigatePrompt(question, topic),
-        search: true,
+        prompt: planPrompt(question),
+        search: false,
       });
       console.log(`took ${Math.round((Date.now() - started) / 1000)} s`);
-      console.log(`searches ${reply.searches}, linked sources ${reply.sources.length}`);
-      console.log(`cost reported: $${reply.costUsd.toFixed(4)}`);
-      console.log(`has a SUMMARY line: ${reply.text.includes("SUMMARY:")}`);
       console.log(`\n${reply.text.slice(0, 1500)}`);
     } catch (error) {
       console.log(`failed after ${Math.round((Date.now() - started) / 1000)} s: ${error}`);

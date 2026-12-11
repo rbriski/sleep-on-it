@@ -11,18 +11,41 @@ process starts three child processes and stops them on quit:
   with its state saved to a file in the app's data folder;
 - OpenCode (the pinned `opencode-ai` package), which holds the ChatGPT sign-in
   and talks to the model. It is shut in its own folder under the app's data and
-  may do nothing but answer, search the web and read web pages;
-- the worker, a plain Node process that runs the research workflow and its
-  activities. Each research step is one short conversation with OpenCode over
-  local HTTP, removed when the step ends.
+  may do nothing but answer and read web pages it is given;
+- the worker, a plain Node process that runs the research workflows and their
+  activities. Each job is one short conversation with OpenCode over local HTTP,
+  removed when the job ends.
 
-The app's own SQLite database is the record of every run: steps, notes, parked
-questions, reports and the receipt. Temporal's file only holds runs in flight
-and can be discarded between app versions. Temporal documents its development
-server as not meant for production, so nothing the owner needs to keep lives
-only there.
+Web searches are the exception: the worker runs Codex (the pinned
+`@openai/codex` package) once per search, because OpenCode's own search is a
+free shared service that refuses heavy use. Codex is given only the short-lived
+token from OpenCode's sign-in, never the one that renews it, so the owner signs
+in once and the two cannot lock each other out.
 
-Only short summaries and IDs pass through Temporal; full notes stay in the app
+## How a run works
+
+A run is one parent workflow and one child workflow for each part of the
+question. The parent plans the parts, starts the children, then finds the
+decisions that are the owner's, writes the report around the children's
+sections, and waits for the owner's answers. Each child searches, reads every
+new page, checks every claim, asks what is still missing, and repeats for a
+bounded number of rounds before writing its section.
+
+Every job is one model call with no memory of any other, and its step ID names
+its input (`read:<page>`, `check:<claim>`), so the same job cannot be issued
+twice. Three task queues pace the work against the account's usage limit: one
+for searches, one for the many small reading and checking jobs, one for
+workflows and the larger model. `src/research/policy.ts` records which model
+does each job and the measurement behind it.
+
+The app's own SQLite database is the record of every run: steps, the ledger of
+sub-questions, pages, claims and sections, decisions, reports and the receipt.
+Temporal's file only holds runs in flight and can be discarded between app
+versions. Temporal documents its development server as not meant for
+production, so nothing the owner needs to keep lives only there. A run started
+by an older version of the workflow is closed when the app starts.
+
+Only IDs and counts pass through Temporal; pages and claims stay in the app
 database. The ChatGPT sign-in is kept by OpenCode in its own folder, and the
 app never holds a password or a key.
 
@@ -34,11 +57,10 @@ app never holds a password or a key.
 | shell | `src/shell/locations.ts`, `src/shell/main.ts`, `src/shell/preload.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
 | host | `src/host/activity.ts`, `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
 | engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps. | Know anything about research, the model or the screens. |
-| research | `src/research/activities.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to the model except through providers, or put notes into Temporal history. |
-| providers | `src/providers/model.ts`, `src/providers/opencode.ts` | The model: OpenCode on a ChatGPT subscription. Starting it shut in its own folder, sign-in, and one request per research step. | Store anything or decide what to research. |
-| store | `src/store/store.ts` | The app database: runs, steps, notes, parked questions, reports. | Decide behaviour. |
+| research | `src/research/activities.ts`, `src/research/clerks.ts`, `src/research/policy.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
+| providers | `src/providers/codex.ts`, `src/providers/model.ts`, `src/providers/opencode.ts` | The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job. | Store anything or decide what to research. |
+| store | `src/store/store.ts` | The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports. | Decide behaviour. |
 | ui | `src/ui/app.ts`, `src/ui/format.ts`, `src/ui/graph.ts`, `src/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
-| Tooling | `src/providers/codex.ts`, `src/research/clerks.ts`, `src/research/policy.ts` | Code that only scripts use. Outside the app's layers. | Be imported by the app |
 <!-- structure:layers:end -->
 
 Only `src/shell/` imports Electron. Everything else takes what it needs as
@@ -47,8 +69,9 @@ arguments, so it runs under `node --test` with fakes.
 ## Rules of thumb
 
 1. No decisions in the shell. An `if` about product behaviour belongs in the host.
-2. A research step is saved under its step ID before it returns. A retried step
-   returns the saved result, so nothing is paid for twice.
+2. A job is saved under its step ID before it returns. A retried job returns the
+   saved result, so nothing is paid for twice. Code, not a model, decides what
+   runs next.
 3. The worker runs on real Node, never inside Electron: Temporal supports
    nothing else.
 4. Every code file belongs to a layer in `.structure.json`. Run

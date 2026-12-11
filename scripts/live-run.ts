@@ -26,6 +26,11 @@ const host = await startHost({
     ],
   },
   openCode: { command: here("../node_modules/opencode-ai/bin/opencode.exe") },
+  codex: {
+    command: here(
+      "../node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex",
+    ),
+  },
   openExternal: () => {},
   exportReport: () => {},
   publish: () => {},

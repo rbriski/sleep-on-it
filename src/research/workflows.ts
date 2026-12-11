@@ -1,24 +1,25 @@
 import {
   ActivityFailure,
   ApplicationFailure,
+  ChildWorkflowFailure,
   condition,
   defineSignal,
   proxyActivities,
   setHandler,
   sleep,
+  startChild,
+  workflowInfo,
 } from "@temporalio/workflow";
 import type { Activities } from "./activities.ts";
-import type { ParkedRef, RunInput } from "./types.ts";
+import { type ParkedRef, type PartInput, queues, type RunInput } from "./types.ts";
 
 export const answerSignal = defineSignal<[{ id: string; answer: string }]>("answer");
 /** Stop researching and write up what there is. */
 export const stopSignal = defineSignal("stop");
 
-const AT_ONCE = 2;
-const MOST_TOPICS = 150;
 const MOST_PARKED = 3;
-/** How many times the report may wait out a usage limit before the run gives up. */
-const MOST_REPORT_RESTS = 30;
+/** How many times writing may wait out a usage limit before the run gives up. */
+const MOST_WRITING_RESTS = 30;
 
 // A sleeping computer uses up one attempt per sleep: the step times out while the lid is
 // closed and is tried again on waking. Model and network errors use the rest.
@@ -27,34 +28,49 @@ const retry = {
   maximumInterval: "1 minute",
   maximumAttempts: 20,
 } as const;
-const model = proxyActivities<Activities>({ startToCloseTimeout: "6 minutes", retry });
-const writing = proxyActivities<Activities>({ startToCloseTimeout: "12 minutes", retry });
-const local = proxyActivities<Activities>({ startToCloseTimeout: "30 seconds" });
 
-/** The reason a step failed for good, when the model gave one. */
+/** The steps, each sent to the queue that paces its kind of work. */
+function steps() {
+  const queue = queues(workflowInfo().taskQueue);
+  // A step that stops reporting in (the computer slept, the worker died) is tried again
+  // without waiting out its whole time limit.
+  const watched = { retry, heartbeatTimeout: "40 seconds" } as const;
+  return {
+    large: proxyActivities<Activities>({ startToCloseTimeout: "12 minutes", ...watched }),
+    small: proxyActivities<Activities>({
+      taskQueue: queue.small,
+      startToCloseTimeout: "6 minutes",
+      ...watched,
+    }),
+    search: proxyActivities<Activities>({
+      taskQueue: queue.search,
+      startToCloseTimeout: "6 minutes",
+      ...watched,
+    }),
+    local: proxyActivities<Activities>({ startToCloseTimeout: "30 seconds" }),
+  };
+}
+
+/** The reason a step or a part of the run failed for good, when it gave one. */
 function failureOf(error: unknown): string | undefined {
-  const cause = error instanceof ActivityFailure ? error.cause : undefined;
+  const cause =
+    error instanceof ActivityFailure || error instanceof ChildWorkflowFailure ? error.cause : error;
   return cause instanceof ApplicationFailure ? (cause.type ?? undefined) : undefined;
 }
 
-export async function researchRun(input: RunInput): Promise<void> {
-  const { runId } = input;
-  let sequence = 0;
+/**
+ * What a run and each of its parts share: the clock, the stop signal, and waiting out
+ * the account's usage limit. The wait is a Temporal timer, so it survives the app
+ * closing and the computer sleeping.
+ */
+function pacing(input: RunInput, scope: string) {
+  const { local } = steps();
   let stopped = false;
-  const answers = new Map<string, string>();
-  setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
+  let rests = 0;
   setHandler(stopSignal, () => {
     stopped = true;
   });
-
-  const nextStep = () => `${runId}:s${++sequence}`;
   const researching = () => !stopped && Date.now() < input.deadlineMs - input.reportMarginMs;
-
-  /**
-   * Runs a step, and when the account's usage limit stops it, waits and tries the same
-   * step again for as long as `mayRest` allows. The wait is a Temporal timer, so it
-   * survives the app closing and the computer sleeping.
-   */
   async function patiently<T>(step: () => Promise<T>, mayRest: () => boolean): Promise<T> {
     for (;;) {
       try {
@@ -62,120 +78,149 @@ export async function researchRun(input: RunInput): Promise<void> {
       } catch (error) {
         if (failureOf(error) !== "usage-limit" || !mayRest()) throw error;
         const minutes = Math.max(1, Math.round(input.restMs / 60_000));
-        await local.rest({ runId, stepId: nextStep(), minutes });
+        await local.rest({ runId: input.runId, stepId: `${scope}:rest${++rests}`, minutes });
         await sleep(input.restMs);
       }
     }
   }
-
-  const queue: { topic: string; label?: string; verify: boolean }[] = [];
-  const seen = new Set<string>();
-  const enqueue = (topics: string[], label?: (topic: string) => string, verify = false) => {
-    for (const topic of topics.map((t) => t.trim())) {
-      const key = topic.toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      queue.push({ topic, label: label?.(topic), verify });
-    }
-  };
-
-  /** One research step. A step that cannot be completed is dropped; the run goes on. */
-  /** Double-checks in the current round that confirmed or corrected something. */
-  let settled = 0;
-
-  /** One research step. A step that cannot be completed is dropped; the run goes on. */
-  const investigate = async (topic: string, label?: string, verify = false) => {
-    const stepId = nextStep();
+  /** A step the run can do without. If it cannot be completed it is dropped. */
+  async function optional<T>(stepId: string, step: () => Promise<T>): Promise<T | undefined> {
     try {
-      const { verdict } = await patiently(
-        () => model.investigate({ runId, stepId, topic, label, verify }),
-        researching,
-      );
-      if (verdict === "confirmed" || verdict === "contradicted") settled += 1;
+      return await patiently(step, researching);
     } catch (error) {
       if (!(error instanceof ActivityFailure)) throw error;
       await local.giveUp({ stepId });
-      if (failureOf(error) === "not-signed-in") throw error;
+      // Without a sign-in nothing else will work either.
+      if (failureOf(error) === "not-signed-in") {
+        throw ApplicationFailure.nonRetryable("ChatGPT is not signed in.", "not-signed-in");
+      }
+      return undefined;
+    }
+  }
+  return { researching, patiently, optional, stopped: () => stopped };
+}
+
+/**
+ * One part of the question: search, read every new page, check every claim, then ask
+ * what is still missing, for a bounded number of rounds. Code decides what runs next;
+ * each job's ID names its input, so no job is ever issued twice.
+ */
+export async function partRun(input: PartInput): Promise<void> {
+  const { runId, subId } = input;
+  const { large, small, search } = steps();
+  const { researching, optional, patiently } = pacing(input, subId);
+  const searched: string[] = [];
+  let next: (string | undefined)[] = [undefined];
+
+  for (let round = 1; round <= input.rounds && next.length > 0 && researching(); round++) {
+    const found = await Promise.all(
+      next.map((query, index) => {
+        const stepId = `${subId}:find:r${round}.${index + 1}`;
+        return optional(stepId, () => search.find({ runId, stepId, subId, search: query }));
+      }),
+    );
+    const pageIds = found.flatMap((result) => result?.pageIds ?? []);
+    const read = await Promise.all(
+      pageIds.map((pageId) => {
+        const stepId = `read:${pageId}`;
+        return optional(stepId, () => small.read({ runId, stepId, pageId }));
+      }),
+    );
+    const claimIds = read.flatMap((result) => result?.claimIds ?? []);
+    const checked = await Promise.all(
+      claimIds.map((claimId) => {
+        const stepId = `check:${claimId}`;
+        return optional(stepId, () => small.check({ runId, stepId, claimId }));
+      }),
+    );
+    // A round that established nothing new means more of the same would not either.
+    if (!checked.some((result) => result?.supported)) break;
+    if (round === input.rounds || !researching()) break;
+    const stepId = `${subId}:gap:r${round}`;
+    const gaps = await optional(stepId, () => large.gap({ runId, stepId, subId, searched }));
+    const searches = gaps?.searches ?? [];
+    searched.push(...searches);
+    next = searches;
+  }
+
+  let rests = 0;
+  const stepId = `${subId}:write`;
+  await patiently(
+    () => large.write({ runId, stepId, subId }),
+    () => ++rests <= MOST_WRITING_RESTS,
+  );
+}
+
+export async function researchRun(input: RunInput): Promise<void> {
+  const { runId } = input;
+  const { large, local } = steps();
+  const { researching, patiently, stopped } = pacing(input, runId);
+  const answers = new Map<string, string>();
+  setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
+
+  /** Researches parts of the question side by side, each as its own workflow. */
+  const research = async (subIds: string[]) => {
+    const parts = await Promise.all(
+      subIds.map((subId) =>
+        startChild(partRun, { workflowId: subId, args: [{ ...input, subId }] }),
+      ),
+    );
+    // A stop asked of the run is passed on to every part still at work.
+    let done = false;
+    const passOn = condition(() => stopped() || done).then(async () => {
+      if (!done) await Promise.all(parts.map((part) => part.signal(stopSignal).catch(() => {})));
+    });
+    try {
+      await Promise.all(parts.map((part) => part.result()));
+    } finally {
+      done = true;
+      await passOn;
     }
   };
 
-  let reportRests = 0;
-  const report = (kind: "draft" | "final") => {
-    const stepId = nextStep();
-    return patiently(
-      () => writing.report({ runId, stepId, kind }),
-      () => ++reportRests <= MOST_REPORT_RESTS,
-    );
-  };
+  let writingRests = 0;
+  const writing = <T>(step: () => Promise<T>) =>
+    patiently(step, () => ++writingRests <= MOST_WRITING_RESTS);
 
   try {
-    const planId = nextStep();
-    enqueue((await patiently(() => model.plan({ runId, stepId: planId }), researching)).topics);
+    const planId = `${runId}:plan`;
+    const { subIds } = await patiently(() => large.plan({ runId, stepId: planId }), researching);
+    await research(subIds);
 
-    const parked: ParkedRef[] = [];
-    let investigated = 0;
-    let checked = 0;
-    while (researching()) {
-      if (queue.length === 0) {
-        const stepId = nextStep();
-        const parkedLeft = MOST_PARKED - parked.length;
-        let review: Awaited<ReturnType<Activities["reflect"]>>;
-        try {
-          review = await patiently(() => model.reflect({ runId, stepId, parkedLeft }), researching);
-        } catch (error) {
-          // Out of time while waiting on the usage limit: write up what there is.
-          if (failureOf(error) !== "usage-limit") throw error;
-          await local.giveUp({ stepId });
-          break;
-        }
-        parked.push(...review.parked);
-        enqueue(review.followUps);
-        if (queue.length > 0) continue;
-        // Nothing new to research. With time left, look again at what the answer rests on.
-        if (checked >= input.checks || !researching()) break;
-        // A round that settled nothing means what is left cannot be found online.
-        if (checked > 0 && settled === 0) break;
-        checked += 1;
-        settled = 0;
-        const checkId = nextStep();
-        try {
-          const { questions } = await patiently(
-            () => model.check({ runId, stepId: checkId }),
-            researching,
-          );
-          enqueue(questions, (claim) => `Double-checking: ${claim}`, true);
-        } catch (error) {
-          // Double-checking is extra. If it cannot be done, write up what there is.
-          if (!(error instanceof ActivityFailure)) throw error;
-          await local.giveUp({ stepId: checkId });
-          if (failureOf(error) === "not-signed-in") throw error;
-        }
-        if (queue.length === 0) break;
-        continue;
-      }
-      const count = Math.min(AT_ONCE, queue.length, MOST_TOPICS - investigated);
-      if (count === 0) break;
-      investigated += count;
-      await Promise.all(
-        queue.splice(0, count).map((next) => investigate(next.topic, next.label, next.verify)),
+    const decideId = `${runId}:decide`;
+    let parked: ParkedRef[] = [];
+    try {
+      const decided = await patiently(
+        () => large.decide({ runId, stepId: decideId, parkedLeft: MOST_PARKED }),
+        researching,
       );
+      parked = decided.parked;
+    } catch (error) {
+      // Decisions are extra. Without them the report states what it assumed.
+      if (!(error instanceof ActivityFailure) || failureOf(error) === "not-signed-in") throw error;
+      await local.giveUp({ stepId: decideId });
     }
 
-    await report("draft");
+    await writing(() => large.report({ runId, stepId: `${runId}:report:draft`, kind: "draft" }));
     if (parked.length > 0) {
       await local.wait({ runId });
       await condition(() => parked.every((p) => answers.has(p.id)), "7 days");
       const changed = parked.filter((p) => answers.has(p.id) && answers.get(p.id) !== p.assumption);
-      await Promise.all(
-        changed.map((p) => {
-          const answer = answers.get(p.id);
-          return investigate(
-            `The owner was asked "${p.question}" and decided: "${answer}". The research so far assumed "${p.assumption}". Find what changes because of this decision.`,
-            `Following up on your decision: ${answer}`,
-          );
-        }),
-      );
-      if (changed.length > 0) await report("final");
+      if (changed.length > 0) {
+        const added = await Promise.all(
+          changed.map(async (p, index) => {
+            const subId = `${runId}:d${index + 1}`;
+            const text = `The owner was asked "${p.question}" and decided "${answers.get(p.id)}", where the research had assumed "${p.assumption}". What changes because of this decision?`;
+            await local.addPart({ runId, subId, text });
+            return subId;
+          }),
+        );
+        // The owner has answered; this work is no longer bound by the night's deadline.
+        await research(added);
+        await writing(() =>
+          large.report({ runId, stepId: `${runId}:report:final`, kind: "final" }),
+        );
+      }
     }
     await local.finalize({ runId });
   } catch (error) {

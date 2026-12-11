@@ -137,7 +137,7 @@ export function codexSearch(options: CodexOptions): ModelClient {
     const searches = items.filter(
       (item) => item.type === "web_search" && item.action?.type === "search",
     ).length;
-    return { text, costUsd: 0, searches, sources: [], pages: [] };
+    return { text, costUsd: 0, searches, pages: [] };
   };
   return { complete };
 }

@@ -11,7 +11,7 @@
     "src/research/worker.ts",
     "src/research/workflows.ts"
   ],
-  "tooling": ["src/research/clerks.ts", "src/research/policy.ts", "src/providers/codex.ts"],
+  "tooling": [],
   "public": [],
   "schema": [],
   "fenced": [
@@ -42,17 +42,17 @@
     },
     "research": {
       "files": ["src/research/*"],
-      "owns": "The research workflow, its activities, prompts and budget rules, and the worker that runs them.",
-      "must_not": "Talk to the model except through providers, or put notes into Temporal history."
+      "owns": "The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them.",
+      "must_not": "Talk to the model except through providers, or put what was found into Temporal history."
     },
     "providers": {
       "files": ["src/providers/*"],
-      "owns": "The model: OpenCode on a ChatGPT subscription. Starting it shut in its own folder, sign-in, and one request per research step.",
+      "owns": "The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job.",
       "must_not": "Store anything or decide what to research."
     },
     "store": {
       "files": ["src/store/*"],
-      "owns": "The app database: runs, steps, notes, parked questions, reports.",
+      "owns": "The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports.",
       "must_not": "Decide behaviour."
     },
     "ui": {

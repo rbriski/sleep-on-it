@@ -5,6 +5,7 @@
 //   npm run eval:collect
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { codexSearch } from "../src/providers/codex.ts";
 import type { ModelClient, ModelRequest } from "../src/providers/model.ts";
 import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
 import { findPages, readPage } from "../src/research/clerks.ts";
@@ -83,11 +84,23 @@ await signedIn(async (server) => {
   mkdirSync(`${work}pages`, { recursive: true });
   const sizes = { large: DEFAULT_MODEL, small: FALLBACK_MODEL };
   const targets: { id: string; question: string; subquestion: string; url: string }[] = [];
-  const searcher = openCode({ server, model: DEFAULT_MODEL });
+  // Searches go through Codex, on the sign-in OpenCode keeps.
+  const data = fileURLToPath(new URL("../.data/app/", import.meta.url));
+  const searcher = codexSearch({
+    command: fileURLToPath(
+      new URL(
+        "../node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex",
+        import.meta.url,
+      ),
+    ),
+    home: `${data}codex`,
+    signIn: `${data}opencode/data/opencode/auth.json`,
+    model: FALLBACK_MODEL,
+  });
   for (const [q, { question, parts }] of questions.entries()) {
     for (const [p, subquestion] of parts.entries()) {
       const started = Date.now();
-      const found = await findPages(searcher, "large", { question, subquestion }).catch((error) => {
+      const found = await findPages(searcher, "small", { question, subquestion }).catch((error) => {
         console.log(`search failed: ${error}`);
         return { pages: [], searches: 0 };
       });

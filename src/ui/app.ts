@@ -37,6 +37,8 @@ const failures: Record<string, string> = {
     "ChatGPT's usage limit was still in the way when I ran out of time to wait. Ask again later.",
   "not-signed-in": "ChatGPT did not accept the sign-in. Sign in again, then ask once more.",
   interrupted: "This run was interrupted before it could write anything up.",
+  updated:
+    "The app was updated while this run was under way, and the new version could not carry it on. Ask again to start it afresh.",
 };
 
 /** Replaces one region of the screen, and only when its content has changed. */

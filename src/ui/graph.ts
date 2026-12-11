@@ -1,9 +1,9 @@
 import type { RunView } from "../host/protocol.ts";
 import { h } from "./format.ts";
 
-// The run drawn as a graph. The workflow itself is a loop (research, review, research
+// The run drawn as a graph. The workflow loops (search, read, check, look for gaps, search
 // again), but what one run actually did never loops back: unrolled, it is a graph that
-// only moves forward, fanning out where steps ran side by side and joining at each review.
+// only moves forward, fanning out where jobs ran side by side.
 
 export interface GraphNode {
   title: string;
@@ -15,43 +15,44 @@ export interface GraphNode {
 export interface Stage {
   name: string;
   nodes: GraphNode[];
+  /** How many steps the stage really has, when more than are drawn. */
+  total?: number;
 }
 
+const names: Record<string, string> = {
+  plan: "Plan",
+  find: "Search",
+  read: "Read",
+  check: "Check",
+  gap: "Look for gaps",
+  write: "Write sections",
+  decide: "Find your decisions",
+};
+
+/** The most dots drawn for one stage; a night reads far more pages than fit. */
+const MOST_NODES = 14;
+
+/**
+ * Consecutive steps of one kind form a stage. Parts of the question are researched side
+ * by side, so their steps interleave in time; steps are grouped by kind in the order each
+ * kind first appears after a review, which is the order the work flows in.
+ */
 export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
   const found: Stage[] = [];
-  let research: Stage | undefined;
+  let open = new Map<string, Stage>();
   let reports = 0;
-  let reviewed = false;
-  let checking = false;
-  const alone = (name: string, node: GraphNode) => {
-    research = undefined;
-    found.push({ name, nodes: [node] });
-  };
   for (const step of run.steps) {
     const node: GraphNode = { title: step.label, status: step.status, kind: "step" };
-    if (step.kind === "investigate" || (step.kind === "rest" && research)) {
-      if (!research) {
-        const name =
-          reports > 0 ? "Rework" : checking ? "Checking" : reviewed ? "More research" : "Research";
-        research = { name, nodes: [] };
-        found.push(research);
-      }
-      research.nodes.push(step.kind === "rest" ? { ...node, kind: "rest" } : node);
-    } else if (step.kind === "rest") {
-      alone("Rest", { ...node, kind: "rest" });
-    } else if (step.kind === "plan") {
-      alone("Plan", node);
-    } else if (step.kind === "check") {
-      checking = true;
-      alone("Double-check", node);
-    } else if (step.kind === "reflect") {
-      reviewed = true;
-      checking = false;
-      alone("Review", node);
-    } else {
+    if (step.kind === "rest") {
+      const last = found.at(-1);
+      if (last) last.nodes.push({ ...node, kind: "rest" });
+      else found.push({ name: "Rest", nodes: [{ ...node, kind: "rest" }] });
+    } else if (step.kind === "report") {
       reports += 1;
+      open = new Map();
       const decisions = run.parked.length > 0;
-      alone(reports > 1 ? "Final report" : decisions ? "Draft report" : "Report", node);
+      const name = reports > 1 ? "Final report" : decisions ? "Draft report" : "Report";
+      found.push({ name, nodes: [node] });
       // The draft is where the run stops and hands its open decisions to the owner.
       if (reports === 1 && decisions && step.status === "done") {
         found.push({
@@ -64,6 +65,26 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
             kind: "decision",
           })),
         });
+      }
+    } else {
+      // Looking for gaps starts another round: later searches belong to a new stage.
+      if (step.kind === "find" && open.has("gap")) open = new Map();
+      const name = `${reports > 0 ? "Rework: " : ""}${names[step.kind] ?? step.kind}`.replace(
+        "Rework: Write sections",
+        "Rework: write",
+      );
+      let stage = open.get(step.kind);
+      if (!stage) {
+        stage = { name, nodes: [], total: 0 };
+        open.set(step.kind, stage);
+        found.push(stage);
+      }
+      stage.total = (stage.total ?? 0) + 1;
+      if (stage.nodes.length < MOST_NODES) stage.nodes.push(node);
+      // Past what fits, keep any step still running or failed in view over a finished one.
+      else if (node.status !== "done") {
+        const spare = stage.nodes.findIndex((shown) => shown.status === "done");
+        if (spare >= 0) stage.nodes[spare] = node;
       }
     }
   }
@@ -89,7 +110,7 @@ export function graphSvg(all: Stage[]): string {
   const marks: string[] = [];
   all.forEach((stage, row) => {
     const here = xs(stage.nodes.length);
-    const count = stage.nodes.filter((node) => node.kind !== "rest").length;
+    const count = stage.total ?? stage.nodes.filter((node) => node.kind !== "rest").length;
     const name = count > 1 ? `${stage.name} · ${count}` : stage.name;
     marks.push(`<text class="stage" x="0" y="${y(row) + 4}">${h(name)}</text>`);
     stage.nodes.forEach((node, index) => {

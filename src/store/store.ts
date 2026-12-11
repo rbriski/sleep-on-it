@@ -1,9 +1,17 @@
 import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import type { Source } from "../providers/model.ts";
 
 export type RunStatus = "running" | "waiting" | "done" | "failed";
-export type StepKind = "plan" | "investigate" | "reflect" | "check" | "report" | "rest";
+export type StepKind =
+  | "plan"
+  | "find"
+  | "read"
+  | "check"
+  | "gap"
+  | "write"
+  | "decide"
+  | "report"
+  | "rest";
 export type StepStatus = "running" | "done" | "failed";
 export type ReportKind = "draft" | "final";
 
@@ -15,6 +23,8 @@ export interface Run {
   failure: string | null;
   createdMs: number;
   finishedMs: number | null;
+  /** Which version of the research workflow started the run. */
+  version: number;
 }
 
 export interface Step {
@@ -33,18 +43,37 @@ export interface Step {
   error: string | null;
 }
 
-export interface Note {
-  stepId: string;
+/** One part of the owner's question, researched on its own. */
+export interface Subquestion {
+  id: string;
   runId: string;
-  topic: string;
-  summary: string;
-  body: string;
-  sources: Source[];
-  /** How a double-check turned out. Null for ordinary research. */
-  verdict: Verdict | null;
+  text: string;
 }
 
-export type Verdict = "confirmed" | "contradicted" | "unconfirmed";
+export type PageStatus = "queued" | "read" | "empty" | "failed";
+
+/** A web page found for one part of the question. */
+export interface Page {
+  id: string;
+  runId: string;
+  subId: string;
+  url: string;
+  title: string;
+  status: PageStatus;
+}
+
+export type ClaimStatus = "found" | "supported" | "unsupported";
+
+/** Something a page says, with the passage that says it. */
+export interface Claim {
+  id: string;
+  runId: string;
+  subId: string;
+  pageId: string;
+  text: string;
+  quote: string;
+  status: ClaimStatus;
+}
 
 export interface Parked {
   id: string;
@@ -61,7 +90,10 @@ export interface Receipt {
   retries: number;
   sleeps: number;
   searches: number;
+  /** Pages read. */
   sources: number;
+  claims: number;
+  supported: number;
   costUsd: number;
   startedMs: number;
   finishedMs: number | null;
@@ -73,7 +105,7 @@ const schema = `
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY, question TEXT NOT NULL,
   deadline_ms INTEGER NOT NULL, status TEXT NOT NULL, failure TEXT,
-  created_ms INTEGER NOT NULL, finished_ms INTEGER
+  created_ms INTEGER NOT NULL, finished_ms INTEGER, version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS steps (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL,
@@ -83,9 +115,22 @@ CREATE TABLE IF NOT EXISTS steps (
   error_repeats INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
-CREATE TABLE IF NOT EXISTS notes (
-  step_id TEXT PRIMARY KEY REFERENCES steps(id), run_id TEXT NOT NULL, topic TEXT NOT NULL,
-  summary TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL, verdict TEXT
+CREATE TABLE IF NOT EXISTS subquestions (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pages (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL, sub_id TEXT NOT NULL REFERENCES subquestions(id),
+  url TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, UNIQUE (sub_id, url)
+);
+CREATE TABLE IF NOT EXISTS claims (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL, sub_id TEXT NOT NULL,
+  page_id TEXT NOT NULL REFERENCES pages(id), text TEXT NOT NULL, quote TEXT NOT NULL,
+  status TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS claims_by_sub ON claims(sub_id);
+CREATE TABLE IF NOT EXISTS sections (
+  sub_id TEXT PRIMARY KEY REFERENCES subquestions(id), run_id TEXT NOT NULL,
+  markdown TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS parked (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), question TEXT NOT NULL,
@@ -107,6 +152,26 @@ const toRun = (row: Row): Run => ({
   failure: row.failure as string | null,
   createdMs: row.created_ms as number,
   finishedMs: row.finished_ms as number | null,
+  version: row.version as number,
+});
+
+const toPage = (row: Row): Page => ({
+  id: row.id as string,
+  runId: row.run_id as string,
+  subId: row.sub_id as string,
+  url: row.url as string,
+  title: row.title as string,
+  status: row.status as PageStatus,
+});
+
+const toClaim = (row: Row): Claim => ({
+  id: row.id as string,
+  runId: row.run_id as string,
+  subId: row.sub_id as string,
+  pageId: row.page_id as string,
+  text: row.text as string,
+  quote: row.quote as string,
+  status: row.status as ClaimStatus,
 });
 
 const toStep = (row: Row): Step => ({
@@ -146,7 +211,7 @@ export class Store {
     };
     add("steps", "error", "TEXT");
     add("steps", "error_repeats", "INTEGER NOT NULL DEFAULT 0");
-    add("notes", "verdict", "TEXT");
+    add("runs", "version", "INTEGER NOT NULL DEFAULT 1");
   }
 
   close(): void {
@@ -161,13 +226,14 @@ export class Store {
     this.#db.prepare(sql).run(...values);
   }
 
-  createRun(run: Pick<Run, "id" | "question" | "deadlineMs" | "createdMs">): void {
+  createRun(run: Pick<Run, "id" | "question" | "deadlineMs" | "createdMs" | "version">): void {
     this.#run(
-      "INSERT INTO runs (id, question, deadline_ms, status, created_ms) VALUES (?, ?, ?, 'running', ?)",
+      "INSERT INTO runs (id, question, deadline_ms, status, created_ms, version) VALUES (?, ?, ?, 'running', ?, ?)",
       run.id,
       run.question,
       run.deadlineMs,
       run.createdMs,
+      run.version,
     );
   }
 
@@ -260,29 +326,119 @@ export class Store {
     );
   }
 
-  saveNote(note: Note): void {
+  addSubquestion(sub: Subquestion): void {
     this.#run(
-      "INSERT OR REPLACE INTO notes (step_id, run_id, topic, summary, body, sources, verdict) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      note.stepId,
-      note.runId,
-      note.topic,
-      note.summary,
-      note.body,
-      JSON.stringify(note.sources),
-      note.verdict,
+      "INSERT OR IGNORE INTO subquestions (id, run_id, text) VALUES (?, ?, ?)",
+      sub.id,
+      sub.runId,
+      sub.text,
     );
   }
 
-  notes(runId: string): Note[] {
-    return this.#all("SELECT * FROM notes WHERE run_id = ? ORDER BY rowid", runId).map((row) => ({
-      stepId: row.step_id as string,
-      runId: row.run_id as string,
-      topic: row.topic as string,
-      summary: row.summary as string,
-      body: row.body as string,
-      sources: JSON.parse(row.sources as string) as Source[],
-      verdict: (row.verdict as Verdict | null) ?? null,
-    }));
+  subquestion(id: string): Subquestion | undefined {
+    const [row] = this.#all("SELECT * FROM subquestions WHERE id = ?", id);
+    return row && { id: row.id as string, runId: row.run_id as string, text: row.text as string };
+  }
+
+  subquestions(runId: string): Subquestion[] {
+    return this.#all("SELECT * FROM subquestions WHERE run_id = ? ORDER BY rowid", runId).map(
+      (row) => ({ id: row.id as string, runId: row.run_id as string, text: row.text as string }),
+    );
+  }
+
+  /**
+   * Queues pages for one part of the question and returns the ones that are new to it.
+   * A page already known for that part is never queued again, however it is found.
+   */
+  addPages(sub: Subquestion, found: { url: string; title: string }[]): Page[] {
+    const [{ n }] = this.#all("SELECT COUNT(*) AS n FROM pages WHERE sub_id = ?", sub.id);
+    let next = n as number;
+    const added: Page[] = [];
+    for (const { url, title } of found) {
+      const [known] = this.#all("SELECT id FROM pages WHERE sub_id = ? AND url = ?", sub.id, url);
+      if (known) continue;
+      const id = `${sub.id}:p${++next}`;
+      this.#run(
+        "INSERT INTO pages (id, run_id, sub_id, url, title, status) VALUES (?, ?, ?, ?, ?, 'queued')",
+        id,
+        sub.runId,
+        sub.id,
+        url,
+        title,
+      );
+      added.push({ id, runId: sub.runId, subId: sub.id, url, title, status: "queued" });
+    }
+    return added;
+  }
+
+  page(id: string): Page | undefined {
+    const [row] = this.#all("SELECT * FROM pages WHERE id = ?", id);
+    return row && toPage(row);
+  }
+
+  pages(runId: string): Page[] {
+    return this.#all("SELECT * FROM pages WHERE run_id = ? ORDER BY rowid", runId).map(toPage);
+  }
+
+  setPageStatus(id: string, status: PageStatus): void {
+    this.#run("UPDATE pages SET status = ? WHERE id = ?", status, id);
+  }
+
+  /** Records what a page says. Reading the same page again replaces nothing. */
+  addClaims(page: Page, found: { text: string; quote: string }[]): Claim[] {
+    return found.map(({ text, quote }, index) => {
+      const id = `${page.id}:c${index + 1}`;
+      this.#run(
+        "INSERT OR IGNORE INTO claims (id, run_id, sub_id, page_id, text, quote, status) VALUES (?, ?, ?, ?, ?, ?, 'found')",
+        id,
+        page.runId,
+        page.subId,
+        page.id,
+        text,
+        quote,
+      );
+      return {
+        id,
+        runId: page.runId,
+        subId: page.subId,
+        pageId: page.id,
+        text,
+        quote,
+        status: "found",
+      };
+    });
+  }
+
+  claim(id: string): Claim | undefined {
+    const [row] = this.#all("SELECT * FROM claims WHERE id = ?", id);
+    return row && toClaim(row);
+  }
+
+  claims(runId: string): Claim[] {
+    return this.#all("SELECT * FROM claims WHERE run_id = ? ORDER BY rowid", runId).map(toClaim);
+  }
+
+  setClaimStatus(id: string, status: ClaimStatus): void {
+    this.#run("UPDATE claims SET status = ? WHERE id = ?", status, id);
+  }
+
+  saveSection(sub: Subquestion, markdown: string): void {
+    this.#run(
+      "INSERT OR REPLACE INTO sections (sub_id, run_id, markdown) VALUES (?, ?, ?)",
+      sub.id,
+      sub.runId,
+      markdown,
+    );
+  }
+
+  /** The written sections, in the order their parts of the question were added. */
+  sections(runId: string): { subId: string; markdown: string }[] {
+    return this.#all(
+      `SELECT sections.sub_id, sections.markdown FROM sections
+       JOIN subquestions ON subquestions.id = sections.sub_id
+       WHERE sections.run_id = ? ORDER BY subquestions.rowid`,
+      runId,
+    ).map((row) => ({ subId: row.sub_id as string, markdown: row.markdown as string }));
   }
 
   addParked(parked: Omit<Parked, "answer">, nowMs: number): void {
@@ -352,13 +508,23 @@ export class Store {
       run.createdMs,
       run.finishedMs ?? nowMs,
     );
-    const urls = new Set(this.notes(runId).flatMap((note) => note.sources.map((s) => s.url)));
+    const [read] = this.#all(
+      "SELECT COUNT(DISTINCT url) AS n FROM pages WHERE run_id = ? AND status = 'read'",
+      runId,
+    );
+    const [claims] = this.#all(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(status = 'supported'), 0) AS supported
+       FROM claims WHERE run_id = ?`,
+      runId,
+    );
     return {
       steps: totals.steps as number,
       retries: totals.retries as number,
       sleeps: wakes.n as number,
       searches: totals.searches as number,
-      sources: urls.size,
+      sources: read.n as number,
+      claims: claims.n as number,
+      supported: claims.supported as number,
       costUsd: totals.cost as number,
       startedMs: run.createdMs,
       finishedMs: run.finishedMs,

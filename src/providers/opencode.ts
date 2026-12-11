@@ -6,7 +6,6 @@ import {
   type ModelFailure,
   type ModelReply,
   type ModelRequest,
-  type Source,
 } from "./model.ts";
 
 /** The pinned OpenCode release. Its sign-in and message interfaces are relied on as they are. */
@@ -38,12 +37,6 @@ const config = {
       mode: "primary",
       prompt: "You are a careful research assistant.",
       permission: { "*": "deny" },
-    },
-    researcher: {
-      description: "Researches one question on the web",
-      mode: "primary",
-      prompt: "You are a careful research assistant. Search the web before you answer.",
-      permission: { "*": "deny", websearch: "allow", webfetch: "allow" },
     },
     reader: {
       description: "Reads the web pages it is given",
@@ -98,7 +91,6 @@ export function openCodeService(options: {
         OPENCODE_DISABLE_CLAUDE_CODE: "true",
         OPENCODE_DISABLE_EXTERNAL_SKILLS: "true",
         OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER: "true",
-        OPENCODE_ENABLE_EXA: "true",
         OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
         OPENCODE_SERVER_PASSWORD: password,
       },
@@ -227,15 +219,6 @@ function failureOf(error: NonNullable<NonNullable<Message["info"]>["error"]>): M
   return "temporary";
 }
 
-/** The web pages a note links to, in the order they first appear. */
-function linkedSources(text: string): Source[] {
-  const sources = new Map<string, Source>();
-  for (const [, title, url] of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
-    if (!sources.has(url)) sources.set(url, { url, title });
-  }
-  return [...sources.values()];
-}
-
 /** The account may not use this model, though it may use others. */
 class ModelRefused extends ModelError {}
 
@@ -284,7 +267,7 @@ export function openCode(options: {
           "POST",
           {
             model: request_.size === "small" && small ? small : model,
-            agent: request_.search ? "researcher" : request_.read ? "reader" : "thinker",
+            agent: request_.read ? "reader" : "thinker",
             system: request_.system,
             parts: [{ type: "text", text: request_.prompt }],
           },
@@ -304,14 +287,13 @@ export function openCode(options: {
           .map((part) => part.text ?? "")
           .join("");
         if (!text.trim()) throw new ModelError("temporary", "The model sent an empty reply.");
-        // The reply is the last message of the conversation. The searches behind it are
-        // in the messages before it, so count them across the whole conversation.
-        const all =
-          request_.search || request_.read
-            ? ((await request(server, `${path}/message`).catch(() => [])) as Message[])
-            : [];
-        const tools = all.flatMap((earlier) => earlier.parts ?? []);
-        const pages = tools
+        // The reply is the last message of the conversation. A page it fetched is in the
+        // messages before it.
+        const all = request_.read
+          ? ((await request(server, `${path}/message`).catch(() => [])) as Message[])
+          : [];
+        const pages = all
+          .flatMap((earlier) => earlier.parts ?? [])
           .filter(
             (part) =>
               part.type === "tool" &&
@@ -319,15 +301,10 @@ export function openCode(options: {
               part.state?.status === "completed",
           )
           .map((part) => ({ url: part.state?.input?.url ?? "", text: part.state?.output ?? "" }));
-        const searches = tools.filter(
-          (part) =>
-            part.type === "tool" && part.tool === "websearch" && part.state?.status === "completed",
-        ).length;
         return {
           text,
           costUsd: message.info?.cost ?? 0,
-          searches,
-          sources: linkedSources(text),
+          searches: 0,
           pages,
         };
       } catch (error) {

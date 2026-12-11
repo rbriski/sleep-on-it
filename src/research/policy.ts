@@ -1,7 +1,14 @@
 import type { ModelSize } from "../providers/model.ts";
 
 /** A kind of small job, done by one model call with no memory of any other. */
-export type Clerk = "searcher" | "reader" | "checker";
+export type Clerk =
+  | "planner"
+  | "searcher"
+  | "reader"
+  | "checker"
+  | "gap-finder"
+  | "writer"
+  | "decider";
 
 interface Row {
   size: ModelSize;
@@ -14,9 +21,12 @@ interface Row {
  * it is good enough; `npm run eval` and `npm run eval:collect` produce the numbers.
  */
 export const policy: Record<Clerk, Row> = {
+  planner: { size: "large", evidence: "Not measured. One call per run." },
   searcher: {
-    size: "large",
-    evidence: "Not measured yet.",
+    size: "small",
+    evidence:
+      "2026-12-10, two live searches through Codex: 8 real pages each in 20-36 s. Not scored " +
+      "against the large model yet.",
   },
   reader: {
     size: "small",
@@ -31,4 +41,7 @@ export const policy: Record<Clerk, Row> = {
       "2026-12-10, 209 labelled pairs: small said supported wrongly 3 times in 104 (2.9%) and " +
       "found 101 of 103 supported pairs; large 0 in 100 and 100 of 103. Bar: under 5% wrong.",
   },
+  "gap-finder": { size: "large", evidence: "Not measured. A few calls per part of the question." },
+  writer: { size: "large", evidence: "Not measured. The owner reads its words." },
+  decider: { size: "large", evidence: "Not measured. One call per run." },
 };

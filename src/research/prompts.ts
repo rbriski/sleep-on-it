@@ -1,4 +1,4 @@
-import type { Note, Parked } from "../store/store.ts";
+import type { Claim, Page, Parked } from "../store/store.ts";
 
 export const system =
   "You are a careful research assistant working overnight for one person. You are honest " +
@@ -15,99 +15,95 @@ Reply with JSON only:
 {"topics": ["sub-question", "..."]}`;
 }
 
-export function investigatePrompt(question: string, topic: string): string {
+/** Claims as a numbered list, each with the page it came from. */
+function listed(claims: Claim[], pages: Map<string, Page>): string {
+  return claims
+    .map((claim, i) => {
+      const page = pages.get(claim.pageId);
+      return `${i + 1}. ${claim.text}\n   Source: [${page?.title || page?.url}](${page?.url})`;
+    })
+    .join("\n");
+}
+
+export function gapPrompt(
+  question: string,
+  subquestion: string,
+  supported: Claim[],
+  searched: string[],
+): string {
   return `The owner's overall question:
 """${question}"""
 
-Research this one part of it, using web search:
-"""${topic}"""
+The part being researched:
+"""${subquestion}"""
 
-Write a research note of 200 to 500 words. Give specific facts, figures, dates and names. Cite each claim inline as a markdown link to the page it came from. Where sources disagree or you could not confirm something, say so plainly. Do not answer the overall question; stay on this part.
+What the pages read so far establish:
+${supported.map((claim, i) => `${i + 1}. ${claim.text}`).join("\n") || "(nothing yet)"}
 
-End with one final line that starts with "SUMMARY:" and gives the two most important findings in under 50 words.`;
+Searches already made for this part:
+${searched.map((query) => `- ${query}`).join("\n")}
+
+Is anything important still missing to answer this part well: a figure nobody gave, only one side of a disagreement, a seller's claim with no independent source, an obvious option not covered? If so, give up to 3 new web searches, each a full question that stands on its own and differs in substance from the searches already made. If what is established is enough, or the missing piece is something no web page will hold (a price for exact dates, live availability, what a business will promise), give none.
+
+Reply with JSON only:
+{"searches": ["...", "..."]}`;
 }
 
-export function reflectPrompt(
+export function writePrompt(
   question: string,
-  notes: Note[],
+  subquestion: string,
+  supported: Claim[],
+  pages: Map<string, Page>,
+): string {
+  return `The owner's overall question:
+"""${question}"""
+
+Write the section of the report that covers this part:
+"""${subquestion}"""
+
+Everything established for this part, each point checked against the page it came from:
+${listed(supported, pages) || "(nothing was established)"}
+
+Write the section in markdown, 100 to 350 words.
+- Start with a "### " heading of a few plain words.
+- Use only the points above. Do not add facts, figures or sources of your own.
+- After each fact, cite its page as a markdown link, exactly as given.
+- Where points disagree, say so and give both. Where the part is left unanswered, say what is missing in one sentence.
+- If nothing was established, write the heading and one sentence saying the research found nothing reliable on this.
+- Plain words, no filler.`;
+}
+
+export function decidePrompt(
+  question: string,
+  sections: string[],
   parked: Parked[],
   parkedLeft: number,
 ): string {
-  const found = notes.map((note, i) => `${i + 1}. ${note.topic}\n   ${note.summary}`).join("\n");
   const asked = parked.map((p) => `- ${p.question} (assuming: ${p.assumption})`).join("\n");
   return `The owner's question:
 """${question}"""
 
-What you have researched so far:
-${found || "(nothing yet)"}
+The research so far, section by section:
+${sections.join("\n\n") || "(nothing yet)"}
 
 Judgment calls already set aside for the owner:
 ${asked || "(none)"}
 
-Decide what to do next.
-
-1. Follow-ups: up to 6 further sub-questions that would materially improve the answer: gaps, claims that need a second source, contradictions between notes, important options not yet examined. Each must stand on its own and must not repeat what is already researched. If the research is enough for a solid answer, give none.
-
-2. Judgment calls: at most ${parkedLeft} decisions that only the owner can make (their budget, taste, appetite for risk, constraints you cannot know) and that would change your recommendation. Do not ask for facts you can look up. For each, give 2 to 4 short options, the one you will assume meanwhile, and why it matters. Most questions need none or one.
+Name at most ${parkedLeft} decisions that only the owner can make (their budget, taste, appetite for risk, where they live, constraints you cannot know) and that would change the recommendation. Do not ask for facts that can be looked up. For each, give 2 to 4 short options, the one to assume meanwhile, and why it matters. Most questions need none or one.
 
 Reply with JSON only:
-{"follow_ups": ["..."], "parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
+{"parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
 }
 
-export function verifyPrompt(question: string, claim: string): string {
-  return `The owner's overall question:
-"""${question}"""
+/** The line the report's opening and closing are divided by; the sections go between. */
+export const SECTIONS_HERE = "=====";
 
-Double-check this one point, using web search:
-"""${claim}"""
-
-Look for sources independent of whoever first made the claim. Write a research note of 150 to 400 words with specific facts, figures and dates, citing each inline as a markdown link to the page it came from.
-
-Some things are not published anywhere: a price for exact dates, live availability, what a business will guarantee. If this is one of them, stop looking, say so, and say exactly whom the owner should ask and what to ask them.
-
-End with two final lines:
-VERDICT: one word, "confirmed" (independent sources agree), "contradicted" (they disagree; give the corrected fact in the note), or "unconfirmed" (it cannot be settled from what is published online).
-SUMMARY: the outcome in under 50 words.`;
-}
-
-export function checkPrompt(question: string, notes: Note[]): string {
-  const line = (note: Note, i: number) => `${i + 1}. ${note.topic}\n   ${note.summary}`;
-  const found = notes
-    .filter((note) => note.verdict === null)
-    .map(line)
-    .join("\n");
-  const checked = notes
-    .filter((note) => note.verdict !== null)
-    .map((note, i) => `${i + 1}. ${note.topic} (${note.verdict})\n   ${note.summary}`)
-    .join("\n");
-  return `The owner's question:
-"""${question}"""
-
-What you have researched so far:
-${found || "(nothing yet)"}
-
-Already double-checked, with how each turned out:
-${checked || "(nothing yet)"}
-
-There is time left before the report is due. Use it to make the answer more trustworthy, not longer.
-
-Pick up to 6 claims the answer will rest on that most deserve a second look: a figure or fact from a single source, a claim from a seller or other interested party, a point where two notes disagree, or something likely to be out of date. Skip anything already confirmed by independent sources, and anything that would not change the answer.
-
-Each point is double-checked once. Never ask again about anything in the already double-checked list: not reworded, not narrowed, not from a different kind of source. An "unconfirmed" point stays unconfirmed; the report will tell the owner whom to ask. Do not pick claims that can only be settled by a booking, a quote or a phone call.
-
-Write each as a question that stands on its own and can be settled by finding an independent source (name the subject and the claim; never write "it" or "the above"). If nothing new deserves a second look, give none.
-
-Reply with JSON only:
-{"questions": ["...", "..."]}`;
-}
-
-export function reportPrompt(question: string, notes: Note[], parked: Parked[]): string {
-  const material = notes
-    .map((note) => {
-      const outcome = note.verdict ? `\n(Double-check: ${note.verdict})` : "";
-      return `### ${note.topic}${outcome}\n${note.body}`;
-    })
-    .join("\n\n");
+export function reportPrompt(
+  question: string,
+  sections: string[],
+  parked: Parked[],
+  unsupported: Claim[],
+): string {
   const decisions = parked
     .map((p) =>
       p.answer === null
@@ -118,21 +114,27 @@ export function reportPrompt(question: string, notes: Note[], parked: Parked[]):
   return `The owner's question:
 """${question}"""
 
-Your research notes:
-${material || "(no notes: say plainly that the research found nothing)"}
+The sections of the report, already written and checked:
+${sections.join("\n\n") || "(no sections: say plainly that the research found nothing)"}
 
 Decisions:
 ${decisions || "(none)"}
 
-Write the report the owner will read in the morning, in markdown.
+Claims that pages made but their own text did not bear out:
+${unsupported.map((claim) => `- ${claim.text}`).join("\n") || "(none)"}
 
-- Start with "## The short answer": a direct recommendation or answer in under 100 words.
-- Then the sections that fit this question, with the reasoning, the numbers, and the trade-offs.
-- Honour every decision the owner made. For each decision not answered yet, state the assumption you used in a section called "## What I assumed" and say how the answer would change if the assumption is wrong. Leave that section out if there are no such decisions.
-- Where a double-check contradicted an earlier note, use the corrected fact.
-- End with "## What I could not confirm" for gaps, disagreements between sources, and every double-check marked unconfirmed. For each, say whom the owner should ask and what to ask. Leave it out if there are none.
-- Keep the markdown links from the notes as citations. Cite only pages that appear in the notes. Do not add facts that are not in the notes.
-- Plain words, no filler, no title line.`;
+Write what goes around those sections, in markdown. The sections themselves are inserted for you; do not repeat them.
+
+First, the opening:
+- "## The short answer": a direct recommendation or answer in under 120 words, resting only on the sections. Honour every decision the owner made.
+- If any decision is not answered yet, "## What I assumed": each assumption and how the answer changes if it is wrong.
+
+Then a line containing only ${SECTIONS_HERE}
+
+Then the closing:
+- "## What I could not confirm": the gaps the sections admit, disagreements between sources, and anything that needs a quote or a phone call, with whom to ask. Leave it out if there is nothing.
+
+No title line, no filler, and no facts that are not in the sections.`;
 }
 
 export function readPrompt(question: string, subquestion: string, url: string): string {
