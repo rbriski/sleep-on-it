@@ -9,21 +9,21 @@ test("a nap is fifteen minutes", () => {
   assert.equal(schedule("nap", now).deadlineMs, at("2026-12-10T22:15:00"));
 });
 
-test("overnight in the evening means seven the next morning", () => {
+test("overnight in the evening means six the next morning", () => {
   assert.equal(
     schedule("overnight", at("2026-12-10T22:30:00")).deadlineMs,
     at("2026-12-11T06:00:00"),
   );
 });
 
-test("overnight after midnight means seven the same morning", () => {
+test("overnight after midnight means six the same morning", () => {
   assert.equal(
     schedule("overnight", at("2026-12-11T01:00:00")).deadlineMs,
     at("2026-12-11T06:00:00"),
   );
 });
 
-test("overnight with under an hour to seven means the following morning", () => {
+test("overnight with under an hour to six means the following morning", () => {
   assert.equal(
     schedule("overnight", at("2026-12-11T06:30:00")).deadlineMs,
     at("2026-12-12T06:00:00"),
