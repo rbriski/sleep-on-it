@@ -45,6 +45,12 @@ const config = {
       prompt: "You are a careful research assistant. Search the web before you answer.",
       permission: { "*": "deny", websearch: "allow", webfetch: "allow" },
     },
+    reader: {
+      description: "Reads the web pages it is given",
+      mode: "primary",
+      prompt: "You are a careful reader. Fetch only the pages you are given.",
+      permission: { "*": "deny", webfetch: "allow" },
+    },
   },
 };
 
@@ -202,7 +208,7 @@ interface Part {
   synthetic?: boolean;
   ignored?: boolean;
   tool?: string;
-  state?: { status?: string };
+  state?: { status?: string; input?: { url?: string }; output?: string };
 }
 
 interface Message {
@@ -246,10 +252,13 @@ const named = (model: string) => {
 export function openCode(options: {
   server: OpenCodeServer;
   model: string;
+  /** The model for jobs marked small. Without one, every job goes to `model`. */
+  small?: string;
   fallback?: string;
 }): ModelClient {
   const { server } = options;
   let model = named(options.model);
+  let small = options.small ? named(options.small) : undefined;
   let fallback = options.fallback ? named(options.fallback) : undefined;
   const complete = async (request_: ModelRequest): Promise<ModelReply> => {
     try {
@@ -257,6 +266,7 @@ export function openCode(options: {
     } catch (error) {
       if (!(error instanceof ModelRefused) || !fallback) throw error;
       model = fallback;
+      small = undefined;
       fallback = undefined;
       return ask(request_);
     }
@@ -273,8 +283,8 @@ export function openCode(options: {
           `${path}/message`,
           "POST",
           {
-            model,
-            agent: request_.search ? "researcher" : "thinker",
+            model: request_.size === "small" && small ? small : model,
+            agent: request_.search ? "researcher" : request_.read ? "reader" : "thinker",
             system: request_.system,
             parts: [{ type: "text", text: request_.prompt }],
           },
@@ -296,18 +306,30 @@ export function openCode(options: {
         if (!text.trim()) throw new ModelError("temporary", "The model sent an empty reply.");
         // The reply is the last message of the conversation. The searches behind it are
         // in the messages before it, so count them across the whole conversation.
-        const all = request_.search
-          ? ((await request(server, `${path}/message`).catch(() => [])) as Message[])
-          : [];
-        const searches = all
-          .flatMap((earlier) => earlier.parts ?? [])
+        const all =
+          request_.search || request_.read
+            ? ((await request(server, `${path}/message`).catch(() => [])) as Message[])
+            : [];
+        const tools = all.flatMap((earlier) => earlier.parts ?? []);
+        const pages = tools
           .filter(
             (part) =>
               part.type === "tool" &&
-              part.tool === "websearch" &&
+              part.tool === "webfetch" &&
               part.state?.status === "completed",
-          ).length;
-        return { text, costUsd: message.info?.cost ?? 0, searches, sources: linkedSources(text) };
+          )
+          .map((part) => ({ url: part.state?.input?.url ?? "", text: part.state?.output ?? "" }));
+        const searches = tools.filter(
+          (part) =>
+            part.type === "tool" && part.tool === "websearch" && part.state?.status === "completed",
+        ).length;
+        return {
+          text,
+          costUsd: message.info?.cost ?? 0,
+          searches,
+          sources: linkedSources(text),
+          pages,
+        };
       } catch (error) {
         // Without a sign-in OpenCode fails in a way that looks like any other fault.
         // Trying again cannot help, so say what is really wrong.

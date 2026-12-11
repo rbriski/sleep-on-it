@@ -134,3 +134,40 @@ Write the report the owner will read in the morning, in markdown.
 - Keep the markdown links from the notes as citations. Cite only pages that appear in the notes. Do not add facts that are not in the notes.
 - Plain words, no filler, no title line.`;
 }
+
+export function readPrompt(question: string, subquestion: string, url: string): string {
+  return `Fetch this one page and nothing else:
+${url}
+
+The owner's overall question:
+"""${question}"""
+
+The part of it you are reading for:
+"""${subquestion}"""
+
+List the claims on this page that bear on that part: specific facts, figures, prices, dates, rules and stated limits. At most 8, the most useful first. Leave out anything the page does not say, and anything off the subject.
+
+For each claim give:
+- "text": the claim in one plain sentence that stands on its own (name the subject; no "it" or "they").
+- "quote": the passage from the page that says so, copied word for word, 8 to 60 words, from one place on the page. Do not join separate passages and do not tidy the wording.
+
+If the page cannot be fetched, or says nothing on the subject, give no claims.
+
+Reply with JSON only:
+{"claims": [{"text": "...", "quote": "..."}]}`;
+}
+
+export function supportPrompt(claim: string, quote: string): string {
+  return `A claim, and a passage quoted from a web page.
+
+Claim:
+"""${claim}"""
+
+Passage:
+"""${quote}"""
+
+Does the passage, read on its own, say what the claim says? Answer no if the claim adds a number, a name, a date, a cause or a certainty that the passage does not give, if a figure differs, or if the passage is about something else.
+
+Reply with JSON only:
+{"supported": true} or {"supported": false}`;
+}

@@ -1,5 +1,8 @@
 /** What the research steps need from a model, whoever provides it. */
-export type Purpose = "plan" | "investigate" | "reflect" | "check" | "report";
+export type Purpose = "plan" | "investigate" | "reflect" | "check" | "report" | "read" | "support";
+
+/** Which model a job goes to. Small jobs go to the smaller model where one is set. */
+export type ModelSize = "small" | "large";
 
 export interface ModelRequest {
   purpose: Purpose;
@@ -7,6 +10,16 @@ export interface ModelRequest {
   prompt: string;
   /** Let the model search the web for this request. */
   search: boolean;
+  /** Let the model fetch web pages it is given, and nothing else. */
+  read?: boolean;
+  /** Large when left out. */
+  size?: ModelSize;
+}
+
+/** A web page as the model was shown it. */
+export interface Page {
+  url: string;
+  text: string;
 }
 
 export interface Source {
@@ -19,6 +32,8 @@ export interface ModelReply {
   costUsd: number;
   searches: number;
   sources: Source[];
+  /** The pages fetched for this reply, in order. */
+  pages: Page[];
 }
 
 export interface ModelClient {
