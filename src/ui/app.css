@@ -373,3 +373,57 @@ body.night .log {
   color: var(--quiet);
   font-size: 0.85em;
 }
+
+.graph {
+  margin-top: 2.5rem;
+}
+.graph svg {
+  max-width: 100%;
+  height: auto;
+  margin-top: 0.75rem;
+}
+.graph .stage {
+  fill: var(--quiet);
+  font-size: 13px;
+}
+.graph .edge {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.graph .edge.waiting {
+  stroke-dasharray: 4 4;
+}
+.graph .node circle,
+.graph .node rect {
+  fill: var(--accent);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.graph .node.rest circle {
+  fill: var(--quiet);
+}
+.graph .node.failed circle {
+  fill: var(--paper);
+  stroke: var(--quiet);
+  stroke-dasharray: 3 3;
+}
+.graph .node.waiting rect {
+  fill: var(--paper);
+  stroke: var(--accent);
+}
+.graph .node.running circle {
+  fill: var(--paper);
+  stroke: var(--accent);
+  animation: working 1.4s ease-in-out infinite;
+}
+@keyframes working {
+  50% {
+    fill: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph .node.running circle {
+    animation: none;
+  }
+}

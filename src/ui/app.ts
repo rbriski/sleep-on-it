@@ -1,5 +1,6 @@
 import type { AppState, Command, RunView } from "../host/protocol.ts";
 import { clock, day, duration, h, money, plural } from "./format.ts";
+import { graphSvg, stages } from "./graph.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 declare global {
@@ -91,6 +92,11 @@ const runScreen = `
   <p id="notice" class="notice"></p>
   <section id="decisions"></section>
   <article id="report" class="report"></article>
+  <section class="graph">
+    <h2 id="graph-title"></h2>
+    <p class="quiet">Each dot is one step. Steps side by side ran at the same time; hover for what each one did.</p>
+    <div id="graph"></div>
+  </section>
   <details class="log"><summary>What I did, step by step</summary><ol id="log"></ol></details>`;
 
 function statusHtml(run: RunView): string {
@@ -185,6 +191,11 @@ function showRun(run: RunView) {
   const draft =
     run.report && !run.reportIsFinal ? `<p class="draft">Draft, using my assumptions</p>` : "";
   set("report", run.report ? draft + renderMarkdown(run.report) : "");
+  set(
+    "graph-title",
+    run.status === "running" ? "How I'm working through it" : "How I worked through it",
+  );
+  set("graph", graphSvg(stages(run)));
   set(
     "log",
     run.steps
