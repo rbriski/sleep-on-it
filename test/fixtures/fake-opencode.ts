@@ -45,6 +45,7 @@ const reply = (prompt: string) => {
   if (prompt.includes("Write the section")) {
     return "### What was found\nIt is fine, says [a page](https://example.com/a).";
   }
+  if (prompt.includes('{"pairs"')) return '{"pairs": []}';
   if (prompt.includes('{"parts"')) return '{"parts": []}';
   const answer = prompt.includes("The owner decided: Gas") ? "Go with gas." : "It depends.";
   return JSON.stringify({

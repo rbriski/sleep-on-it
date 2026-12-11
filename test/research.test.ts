@@ -90,6 +90,7 @@ test("a run plans, then searches, reads and checks each part, and writes one rep
     find: 2,
     read: 4,
     check: 4,
+    sift: 2,
     write: 2,
     decide: 1,
     report: 1,
@@ -112,6 +113,7 @@ test("a part goes back for what is missing, but only for the rounds it is allowe
     read: 6,
     check: 6,
     gap: 2,
+    sift: 1,
     write: 1,
     decide: 1,
     report: 1,
@@ -337,4 +339,37 @@ test("every answer the owner might give is worked out overnight, so choosing one
   assert.equal(run.store.subquestions(run.runId).length, 2);
   assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
   assert.match(run.store.report(run.runId, "final") ?? "", /Report number 3/);
+});
+
+test("claims that look contradictory are compared before the part is written up", async () => {
+  const run = await start({ topics: ["only"], pairs: () => [[1, 2]] });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(kinds(run).sift, 1);
+  assert.equal(kinds(run).compare, 1);
+  assert.equal(run.store.conflicts(run.runId).length, 1);
+  assert.match(
+    run.store.report(run.runId, "final") ?? "",
+    /### Where sources disagree\n- One says/,
+  );
+});
+
+test("a page that would not load is tried once more", async () => {
+  const tried = new Map<string, number>();
+  const run = await start({
+    topics: ["only"],
+    pageText: (url) => {
+      tried.set(url, (tried.get(url) ?? 0) + 1);
+      // The first page refuses once; the second refuses every time.
+      const refuses = url.endsWith("/a") ? tried.get(url) === 1 : true;
+      return refuses ? null : `Intro. this page at ${url} states one plain fact for certain.`;
+    },
+  });
+  await run.finished();
+  assert.deepEqual(
+    run.store.pages(run.runId).map((page) => page.status),
+    ["read", "failed"],
+  );
+  assert.deepEqual([...tried.values()], [2, 2]);
+  assert.equal(run.store.claims(run.runId).length, 1);
 });

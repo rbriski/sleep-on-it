@@ -64,6 +64,10 @@ test("each job goes to the model the policy gives its clerk", async () => {
   const { claimIds } = await activities.read({ runId: "r", stepId: "read1", pageId: pageIds[0] });
   await activities.check({ runId: "r", stepId: "check1", claimId: claimIds[0] });
   await activities.gap({ runId: "r", stepId: "gap1", subId, searched: [] });
+  const second = await activities.read({ runId: "r", stepId: "read2", pageId: pageIds[1] });
+  await activities.check({ runId: "r", stepId: "check2", claimId: second.claimIds[0] });
+  await activities.sift({ runId: "r", stepId: "sift1", subId });
+  await activities.compare({ runId: "r", stepId: "c1", a: claimIds[0], b: second.claimIds[0] });
   await activities.write({ runId: "r", stepId: "write1", subId });
   const sizes = Object.fromEntries(model.calls.map((call) => [call.purpose, call.size]));
   assert.deepEqual(sizes, {
@@ -72,6 +76,8 @@ test("each job goes to the model the policy gives its clerk", async () => {
     read: policy.reader.size,
     support: policy.checker.size,
     gap: policy["gap-finder"].size,
+    sift: policy.sifter.size,
+    compare: policy.comparer.size,
     write: policy.writer.size,
   });
 });
@@ -139,6 +145,76 @@ test("the checker marks each claim, and only supported claims reach the section"
   assert.match(prompt, /Fact from https:\/\/example\.com\/1\/a/);
   assert.doesNotMatch(prompt, /Fact from https:\/\/example\.com\/1\/b/);
   assert.match(store.sections("r")[0].markdown, /^### About What does it cost\?/);
+});
+
+/** A part whose two pages have each been read and checked. */
+async function checked(script: FakeScript = {}) {
+  const made = await searched(script);
+  for (const pageId of made.pageIds) {
+    const { claimIds } = await made.activities.read({
+      runId: "r",
+      stepId: `read:${pageId}`,
+      pageId,
+    });
+    for (const claimId of claimIds) {
+      await made.activities.check({ runId: "r", stepId: `check:${claimId}`, claimId });
+    }
+  }
+  return made;
+}
+
+test("the sifter's pairs become claims from different pages, each pair once", async () => {
+  const { activities, store, subId } = await checked({
+    claims: (url) => [
+      { text: `First from ${url}`, quote: pageSays(url) },
+      { text: `Second from ${url}`, quote: pageSays(url) },
+    ],
+    // Claims 1 and 2 share a page; 9 does not exist; 1 and 3 are named twice.
+    pairs: () => [
+      [1, 2],
+      [1, 3],
+      [3, 1],
+      [2, 9],
+      [2, 4],
+    ],
+  });
+  const ids = store.claims("r").map((claim) => claim.id);
+  const { pairs } = await activities.sift({ runId: "r", stepId: "sift1", subId });
+  assert.deepEqual(pairs, [
+    { a: ids[0], b: ids[2] },
+    { a: ids[1], b: ids[3] },
+  ]);
+});
+
+test("a part with fewer than two checked claims is not sifted", async () => {
+  const { activities, model, subId } = await searched();
+  assert.deepEqual((await activities.sift({ runId: "r", stepId: "sift1", subId })).pairs, []);
+  assert.equal(model.count("sift"), 0);
+});
+
+test("a contradiction is recorded only when the comparer finds one, and reaches the section and the report", async () => {
+  const { activities, store, model, subId } = await checked({
+    verdict: (first) => (first.includes("/a") ? "conflict" : "unrelated"),
+  });
+  const [a, b] = store.claims("r").map((claim) => claim.id);
+  assert.deepEqual(await activities.compare({ runId: "r", stepId: "c1", a, b }), {
+    conflict: true,
+    costUsd: 0.01,
+  });
+  assert.equal(
+    (await activities.compare({ runId: "r", stepId: "c2", a: b, b: a })).conflict,
+    false,
+  );
+  assert.equal(store.conflicts("r").length, 1);
+  assert.equal(store.receipt("r", 2000)?.conflicts, 1);
+
+  const line =
+    'One says "Fact from https://example.com/1/a", the other "Fact from https://example.com/1/b". ([Page https://example.com/1/a](https://example.com/1/a) against [Page https://example.com/1/b](https://example.com/1/b))';
+  await activities.write({ runId: "r", stepId: "write1", subId });
+  assert.ok(model.calls.at(-1)?.prompt.includes(`contradict each other:\n- ${line}`));
+  await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
+  assert.ok(model.calls.at(-1)?.prompt.includes(`contradict each other:\n- ${line}`));
+  assert.ok(store.report("r", "draft")?.endsWith(`### Where sources disagree\n- ${line}`));
 });
 
 test("the gap-finder gives at most three searches, none of them already made", async () => {

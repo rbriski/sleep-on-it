@@ -100,11 +100,12 @@ test("a question becomes a finished report with a receipt", async () => {
       find: 2,
       read: 2,
       check: 2,
+      sift: 2,
       write: 2,
       decide: 1,
       report: 1,
     });
-    assert.equal(run.receipt.steps, 11);
+    assert.equal(run.receipt.steps, 13);
     assert.equal(run.receipt.searches, 4);
     // The same page served both parts: read twice, one source.
     assert.equal(run.receipt.sources, 1);

@@ -18,6 +18,10 @@ export interface FakeScript {
   supported?: (claim: string) => boolean;
   /** New searches the gap-finder asks for. `call` counts its calls, from 1. */
   gaps?: (subquestion: string, call: number) => string[];
+  /** Pairs of claims that look contradictory, by their numbers in the list shown. */
+  pairs?: (claims: string[]) => number[][];
+  /** What comparing two claims finds. Left out, they conflict. */
+  verdict?: (first: string, second: string) => string;
   parked?: FakeParked[];
   /** New parts the director asks for. `call` counts its calls, from 1. */
   next?: (call: number) => string[];
@@ -74,6 +78,15 @@ export function fakeModel(script: FakeScript = {}) {
           return reply({ supported: script.supported?.(quoted[0]) ?? true });
         case "gap":
           return reply({ searches: script.gaps?.(quoted[1], count("gap")) ?? [] });
+        case "sift": {
+          const claims = [...request.prompt.matchAll(/^\d+\. (.*)$/gm)].map((match) => match[1]);
+          return reply({ pairs: script.pairs?.(claims) ?? [] });
+        }
+        case "compare":
+          return reply({
+            verdict: script.verdict?.(quoted[0], quoted[2]) ?? "conflict",
+            note: `One says "${quoted[0]}", the other "${quoted[2]}".`,
+          });
         case "write":
           return reply(
             `### About ${quoted[1]}\nSection number ${count("write")}. ${(request.prompt.match(/\[[^\]]*\]\(https:[^)]+\)/g) ?? []).join(" ")}`.trim(),
