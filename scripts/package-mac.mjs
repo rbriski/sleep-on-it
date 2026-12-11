@@ -24,10 +24,11 @@ const step = (command, args) => execFileSync(command, args, { stdio: "inherit" }
 
 let identity = "-";
 if (release) {
-  const found = /"(Developer ID Application: [^"]+)"/.exec(
+  const found = /"Developer ID Application: ([^"]+)"/.exec(
     run("security", ["find-identity", "-v", "-p", "codesigning"]),
   );
   if (!found) throw new Error('No "Developer ID Application" certificate in the keychain.');
+  // The name only: electron-builder refuses the certificate-type prefix.
   identity = found[1];
   // Fails here, before the long build, if the credentials are missing or refused.
   run("xcrun", ["notarytool", "history", "--keychain-profile", "notary"]);
