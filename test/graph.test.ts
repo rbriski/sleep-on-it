@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RunView } from "../src/host/protocol.ts";
 import { latest, stages } from "../src/host/stages.ts";
+import type { PartProgress } from "../src/store/store.ts";
 import { graphSvg } from "../src/ui/graph.ts";
 
 type Steps = RunView["steps"];
@@ -20,70 +21,82 @@ const decision = (id: string, answer: string | null): RunView["parked"][number] 
   why: "",
   answer,
 });
+const part = (text: string, pass = 1, more: Partial<PartProgress> = {}): PartProgress => ({
+  id: text,
+  text,
+  pass,
+  pagesRead: 3,
+  supported: 12,
+  conflicts: 0,
+  written: true,
+  busy: false,
+  ...more,
+});
 const shape = (run: Parameters<typeof stages>[0]) =>
   stages(run).map((stage) => `${stage.name}:${stage.nodes.length}`);
 
-test("jobs of one kind done side by side are one stage, in the order the work flows", () => {
+test("the parts of the question are researched side by side: one mark each, saying what it came to", () => {
   const run = {
-    steps: [
-      step("plan", "plan"),
-      step("find a", "find"),
-      step("find b", "find"),
-      step("read 1", "read"),
-      step("check 1", "check"),
-      // Parts run side by side, so their jobs interleave in time.
-      step("read 2", "read"),
-      step("check 2", "check", "running"),
+    steps: [step("plan", "plan"), step("read 1", "read"), step("check 1", "check", "running")],
+    parts: [
+      part("Costs", 1, { conflicts: 1 }),
+      part("Risks", 1, { written: false, busy: true, pagesRead: 1, supported: 1 }),
     ],
     parked: [],
   };
-  assert.deepEqual(shape(run), ["Plan:1", "Search:2", "Read:2", "Check:2"]);
+  assert.deepEqual(shape(run), ["Plan:1", "Research each part:2"]);
+  const [, research] = stages(run);
+  assert.deepEqual(
+    research.nodes.map((node) => [node.title, node.status]),
+    [
+      ["Costs (3 pages read, 12 checked claims, 1 contradiction)", "done"],
+      ["Risks (1 page read, 1 checked claim)", "running"],
+    ],
+  );
 });
 
-test("a whole night: rounds, a rest, drafts rewritten, the owner's decisions and the final report", () => {
+test("a whole night: research, a rest, drafts rewritten, the owner's decisions and the final report", () => {
   const run = {
     steps: [
       step("plan", "plan"),
       step("find", "find"),
-      step("read", "read"),
       step("rest", "rest"),
-      step("check", "check"),
-      step("gap", "gap"),
-      step("find again", "find"),
-      step("read again", "read"),
-      step("check again", "check"),
       step("write", "write"),
       step("decide", "decide"),
       step("r:report:c1", "report"),
-      step("next", "next"),
+      step("next 2", "next"),
       step("find deeper", "find"),
-      step("write deeper", "write"),
       step("r:report:c2", "report"),
+      step("next 3", "next"),
+      step("r:report:c3", "report"),
       step("find for decision", "find"),
       step("r:report:final", "report"),
+    ],
+    parts: [
+      part("Costs"),
+      part("Risks"),
+      part("If gas", 2),
+      part("A rival", 2),
+      part("A second source", 3),
+      part("What your decision changes", 4),
     ],
     parked: [decision("p1", "b"), decision("p2", null)],
   };
   assert.deepEqual(shape(run), [
     "Plan:1",
-    "Search:1",
     // The rest is drawn with the stage it interrupted.
-    "Read:2",
-    "Check:1",
-    "Look for gaps:1",
-    "Search:1",
-    "Read:1",
-    "Check:1",
-    "Write sections:1",
+    "Research each part:3",
     "Find your decisions:1",
     "Draft report:1",
-    "Deeper: Read the draft for what to look into:1",
-    "Deeper: Search:1",
-    "Deeper: Write sections:1",
+    "Read the draft for what to look into:1",
+    "Look further:2",
+    "Draft rewritten:1",
+    "Read the draft for what to look into:1",
+    "Look further:1",
     "Draft rewritten:1",
     // The owner is asked after the last draft, however many there were.
     "Your decisions:2",
-    "Deeper: Search:1",
+    "Look further:1",
     "Final report:1",
   ]);
   const decisions = stages(run).find((stage) => stage.name === "Your decisions");
@@ -94,39 +107,64 @@ test("a whole night: rounds, a rest, drafts rewritten, the owner's decisions and
   assert.match(decisions?.nodes[0].title ?? "", /You said: b/);
 });
 
+test("parts being looked into now are drawn before their report exists", () => {
+  const run = {
+    steps: [step("plan", "plan"), step("r:report:c1", "report"), step("next", "next")],
+    parts: [part("Costs"), part("A rival", 2, { written: false, busy: true })],
+    parked: [],
+  };
+  assert.deepEqual(shape(run), [
+    "Plan:1",
+    "Research each part:1",
+    "Report:1",
+    "Read the draft for what to look into:1",
+    "Look further:1",
+  ]);
+});
+
 test("with nothing parked the one report is simply the report", () => {
-  const run = { steps: [step("plan", "plan"), step("report", "report")], parked: [] };
+  const run = { steps: [step("plan", "plan"), step("report", "report")], parts: [], parked: [] };
   assert.deepEqual(shape(run), ["Plan:1", "Report:1"]);
 });
 
-test("a stage with more jobs than fit draws a few and says how many there were", () => {
-  const reads = Array.from({ length: 40 }, (_, i) =>
-    step(`read ${i}`, "read", i === 39 ? "running" : "done"),
-  );
-  const [stage] = stages({ steps: reads, parked: [] });
-  assert.equal(stage.nodes.length, 14);
-  assert.equal(stage.total, 40);
-  // The one still running is kept in view.
-  assert.ok(stage.nodes.some((node) => node.status === "running"));
-  assert.match(graphSvg([stage]), /Read · 40/);
+test("a part with no section is at work while the run is, and abandoned once it is over", () => {
+  const run = {
+    steps: [step("plan", "plan")],
+    parts: [part("Costs", 1, { written: false })],
+    parked: [],
+  };
+  assert.equal(stages(run)[1].nodes[0].status, "running");
+  assert.equal(stages({ ...run, over: true })[1].nodes[0].status, "failed");
 });
 
-test("the drawing has one mark per step, joined stage to stage, with text kept safe", () => {
+test("a pass with more parts than fit draws a few, the unfinished first, and says how many there were", () => {
+  const parts = Array.from({ length: 40 }, (_, i) =>
+    part(`Part ${i}`, 1, i === 39 ? { written: false, busy: true } : {}),
+  );
+  const [, stage] = stages({ steps: [step("plan", "plan")], parts, parked: [] });
+  assert.equal(stage.nodes.length, 16);
+  assert.equal(stage.total, 40);
+  assert.ok(stage.nodes.some((node) => node.status === "running"));
+  assert.match(graphSvg([stage]), /Research each part · 40/);
+});
+
+test("the drawing has one mark per node, joined stage to stage, with text kept safe", () => {
   const all = stages({
-    steps: [
-      step("plan", "plan"),
-      step("a <b>", "read"),
-      step("b", "read", "running"),
-      step("c", "check", "failed"),
+    steps: [step("plan", "plan")],
+    parts: [
+      part("a <b>"),
+      part("b", 1, { written: false, busy: true }),
+      part("c", 1, { written: false }),
     ],
     parked: [],
+    over: true,
   });
   const svg = graphSvg(all);
   assert.equal((svg.match(/<circle/g) ?? []).length, 4);
   assert.match(svg, /a &lt;b&gt;/);
   assert.match(svg, /class="node running"/);
   assert.match(svg, /class="node failed"/);
-  assert.match(svg, /Read · 2/);
+  assert.match(svg, /Research each part · 3/);
   assert.equal(graphSvg([]), "");
 });
 

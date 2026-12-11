@@ -166,3 +166,56 @@ test("the same failure in a row is counted, and the count starts over when it ch
   store.finishStep("s", {}, 3);
   assert.equal(store.noteStepError("s", "other"), 1);
 });
+
+test("each part of the question is counted: pages read, claims that held, contradictions, and whether it is busy", () => {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1, version: 4 });
+  store.addSubquestion({ id: "r:q1", runId: "r", text: "Costs" });
+  store.addSubquestion({ id: "r:q10", runId: "r", text: "A rival", pass: 2 });
+  const sub = store.subquestion("r:q1");
+  assert.ok(sub);
+  const [first, second] = store.addPages(sub, [
+    { url: "https://a.example/1", title: "A" },
+    { url: "https://b.example/2", title: "B" },
+  ]);
+  store.setPageStatus(first.id, "read");
+  const [claim, other] = store.addClaims(first, [
+    { text: "One", quote: "one" },
+    { text: "Two", quote: "two" },
+  ]);
+  store.setClaimStatus(claim.id, "supported");
+  store.addConflict({
+    id: "c",
+    runId: "r",
+    subId: "r:q1",
+    claimA: claim.id,
+    claimB: other.id,
+    note: "Differ.",
+  });
+  store.saveSection(sub, "### Costs");
+  // A job for the second part is under way; its ID must not be taken for the first part's.
+  store.beginStep({ id: `read:r:q10:p1`, runId: "r", kind: "read", label: "Reading" }, 2);
+  assert.equal(second.status, "queued");
+  assert.deepEqual(store.parts("r"), [
+    {
+      id: "r:q1",
+      text: "Costs",
+      pass: 1,
+      pagesRead: 1,
+      supported: 1,
+      conflicts: 1,
+      written: true,
+      busy: false,
+    },
+    {
+      id: "r:q10",
+      text: "A rival",
+      pass: 2,
+      pagesRead: 0,
+      supported: 0,
+      conflicts: 0,
+      written: false,
+      busy: true,
+    },
+  ]);
+});
