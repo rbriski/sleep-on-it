@@ -8,6 +8,12 @@ export interface Allowance {
   resetAtMs: number;
 }
 
+interface Window {
+  used_percent: number;
+  reset_at: number;
+  limit_window_seconds?: number;
+}
+
 /** Where ChatGPT answers for a signed-in account's usage: the address Codex's own status uses. */
 export const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 
@@ -31,14 +37,16 @@ export async function allowance(url: string, signInFile: string): Promise<Allowa
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return undefined;
-    const body = (await response.json()) as {
-      rate_limit?: { primary_window?: { used_percent?: unknown; reset_at?: unknown } };
-    };
-    const window = body.rate_limit?.primary_window;
-    if (typeof window?.used_percent !== "number" || typeof window.reset_at !== "number") {
-      return undefined;
-    }
-    return { usedPercent: window.used_percent, resetAtMs: window.reset_at * 1000 };
+    const body = (await response.json()) as { rate_limit?: Record<string, unknown> };
+    // Some plans have a short window (hours) as well as a long one (a week or a month).
+    // The long one is the allowance to protect: the short one refills during the night.
+    const windows = [body.rate_limit?.primary_window, body.rate_limit?.secondary_window]
+      .filter((w): w is Window => typeof w === "object" && w !== null)
+      .filter((w) => typeof w.used_percent === "number" && typeof w.reset_at === "number")
+      .sort((a, b) => (b.limit_window_seconds ?? 0) - (a.limit_window_seconds ?? 0));
+    const [longest] = windows;
+    if (!longest) return undefined;
+    return { usedPercent: longest.used_percent, resetAtMs: longest.reset_at * 1000 };
   } catch {
     return undefined;
   }

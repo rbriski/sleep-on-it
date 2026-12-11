@@ -66,3 +66,22 @@ test("a refusal, a changed shape or a missing sign-in is taken as not knowing", 
     changed.close();
   }
 });
+
+test("with a short window and a long one, the long one is the allowance", async () => {
+  const it = await setup(() => ({
+    body: {
+      rate_limit: {
+        primary_window: { used_percent: 80, reset_at: 1797000000, limit_window_seconds: 18000 },
+        secondary_window: { used_percent: 12, reset_at: 1797520623, limit_window_seconds: 604800 },
+      },
+    },
+  }));
+  try {
+    assert.deepEqual(await allowance(it.url, it.signIn), {
+      usedPercent: 12,
+      resetAtMs: 1797520623000,
+    });
+  } finally {
+    it.close();
+  }
+});
