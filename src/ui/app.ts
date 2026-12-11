@@ -1,6 +1,6 @@
 import type { AppState, Command, RunView } from "../host/protocol.ts";
 import { clock, day, duration, h, money, plural } from "./format.ts";
-import { graphSvg, stages } from "./graph.ts";
+import { graphSvg } from "./graph.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 declare global {
@@ -246,22 +246,12 @@ function showRun(run: RunView) {
     "graph-title",
     run.status === "running" ? "How I'm working through it" : "How I worked through it",
   );
-  set("graph", graphSvg(stages(run)));
-  set("log", logHtml(run.steps));
+  set("graph", graphSvg(run.stages));
+  set("log", logHtml(run.steps, run.earlierSteps));
 }
 
-/** The most finished steps listed; a night does thousands, and the graph has the count. */
-const MOST_LISTED = 80;
-
-/**
- * The step log: everything still under way or failed, and the latest finished steps.
- * Earlier ones are counted, not listed.
- */
-function logHtml(steps: RunView["steps"]): string {
-  const finished = steps.filter((step) => step.status === "done").length;
-  const hidden = Math.max(0, finished - MOST_LISTED);
-  let skipped = 0;
-  const shown = steps.filter((step) => step.status !== "done" || ++skipped > hidden);
+/** The step log: what the host lists, with the finished steps before those counted. */
+function logHtml(shown: RunView["steps"], hidden: number): string {
   const earlier =
     hidden > 0 ? `<li class="earlier">${plural(hidden, "earlier step")} finished</li>` : "";
   return (

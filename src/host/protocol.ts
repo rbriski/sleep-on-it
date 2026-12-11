@@ -43,10 +43,29 @@ export interface StepView {
   error: string | null;
 }
 
+export interface GraphNode {
+  title: string;
+  status: "done" | "running" | "failed" | "waiting";
+  kind: "step" | "rest" | "decision";
+}
+
+/** Steps that ran side by side, or one step alone. Each stage follows from the one before. */
+export interface Stage {
+  name: string;
+  nodes: GraphNode[];
+  /** How many steps the stage really has, when more than are drawn. */
+  total?: number;
+}
+
 export interface RunView extends RunSummary {
   failure: string | null;
   deadlineMs: number;
+  /** The steps under way or failed, and the latest finished ones. A night does thousands. */
   steps: StepView[];
+  /** How many finished steps came before those listed. */
+  earlierSteps: number;
+  /** Every step, grouped for the drawing of the run. */
+  stages: Stage[];
   parked: Parked[];
   /** The report in markdown: the final one when there is one, otherwise the draft. */
   report: string | null;

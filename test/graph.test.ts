@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RunView } from "../src/host/protocol.ts";
-import { graphSvg, stages } from "../src/ui/graph.ts";
+import { latest, stages } from "../src/host/stages.ts";
+import { graphSvg } from "../src/ui/graph.ts";
 
 type Steps = RunView["steps"];
 const step = (
@@ -19,7 +20,7 @@ const decision = (id: string, answer: string | null): RunView["parked"][number] 
   why: "",
   answer,
 });
-const shape = (run: Pick<RunView, "steps" | "parked">) =>
+const shape = (run: Parameters<typeof stages>[0]) =>
   stages(run).map((stage) => `${stage.name}:${stage.nodes.length}`);
 
 test("jobs of one kind done side by side are one stage, in the order the work flows", () => {
@@ -127,4 +128,22 @@ test("the drawing has one mark per step, joined stage to stage, with text kept s
   assert.match(svg, /class="node failed"/);
   assert.match(svg, /Read · 2/);
   assert.equal(graphSvg([]), "");
+});
+
+test("the step list keeps what is under way or failed and the latest finished steps", () => {
+  const steps = [
+    step("old 1", "read"),
+    step("stuck", "read", "failed"),
+    step("old 2", "read"),
+    step("recent 1", "check"),
+    step("going", "check", "running"),
+    step("recent 2", "check"),
+  ];
+  const { listed, earlier } = latest(steps, 2);
+  assert.equal(earlier, 2);
+  assert.deepEqual(
+    listed.map((item) => item.id),
+    ["stuck", "recent 1", "going", "recent 2"],
+  );
+  assert.equal(latest(steps, 10).earlier, 0);
 });

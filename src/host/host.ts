@@ -14,8 +14,11 @@ import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
 import { schedule } from "./schedule.ts";
+import { latest, stages } from "./stages.ts";
 
 /** How long a run waits before trying again after ChatGPT's usage limit is reached. */
+/** The most finished steps sent to the screen's step list. */
+const MOST_LISTED = 80;
 const REST_MS = 20 * 60_000;
 
 export interface HostDeps {
@@ -104,6 +107,15 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     const steps = store.steps(id);
     const parked = store.parked(id);
     const busy = { ...run, steps, parked };
+    const all = steps.map(({ id, kind, label, status, attempts, error }) => ({
+      id,
+      kind,
+      label,
+      status,
+      attempts,
+      error,
+    }));
+    const { listed, earlier } = latest(all, MOST_LISTED);
     return {
       work: workOf(busy),
       progress: progressOf(busy, now()),
@@ -114,14 +126,9 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       createdMs: run.createdMs,
       failure: run.failure,
       deadlineMs: run.deadlineMs,
-      steps: steps.map(({ id, kind, label, status, attempts, error }) => ({
-        id,
-        kind,
-        label,
-        status,
-        attempts,
-        error,
-      })),
+      steps: listed,
+      earlierSteps: earlier,
+      stages: stages({ steps: all, parked }),
       parked,
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,
