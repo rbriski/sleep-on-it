@@ -373,3 +373,37 @@ test("a page that would not load is tried once more", async () => {
   assert.deepEqual([...tried.values()], [2, 2]);
   assert.equal(run.store.claims(run.runId).length, 1);
 });
+
+test("stop calls off the jobs still waiting; what was under way is kept and written up", async () => {
+  const run = await start({
+    topics: ["only"],
+    pages: () => [1, 2, 3, 4, 5, 6].map((n) => `https://example.com/${n}`),
+    delayMs: 600,
+  });
+  await until(() => run.model.count("read") === 6, "the pages to be opened");
+  await run.handle.signal("stop");
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // The six pages were being read when the stop came. Checking their claims had not
+  // started and never does.
+  assert.equal(run.model.count("support"), 0);
+  assert.equal(run.model.count("sift"), 0);
+  assert.equal(run.model.count("write"), 1);
+  assert.ok(run.store.report(run.runId, "final"));
+  assert.ok(run.store.steps(run.runId).every((step) => step.status !== "failed"));
+});
+
+test("a decision changed after the night's deadline is still researched", async () => {
+  const deadlineMs = Date.now() + 2500;
+  const run = await start(park, { deadlineMs });
+  await until(() => run.status() === "waiting", "the draft");
+  await until(() => Date.now() > deadlineMs, "the deadline to pass");
+  const [parked] = run.store.parked(run.runId);
+  run.store.answerParked(parked.id, "Gas");
+  await run.handle.signal("answer", { id: parked.id, answer: "Gas" });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("find"), 2);
+  assert.equal(run.store.sections(run.runId).length, 2);
+  assert.ok(run.store.claims(run.runId).length > 2);
+});
