@@ -30,7 +30,8 @@ your password, and what it finds stays on your computer. See
 ## Run it
 
 Requires Node 22.22.1 (see `.nvmrc`) and a ChatGPT account. A paid plan gets
-the stronger model and higher limits.
+the stronger model and higher limits; a free account is switched to a smaller
+model automatically.
 
 ```sh
 npm install

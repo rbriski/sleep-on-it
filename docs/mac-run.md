@@ -62,6 +62,7 @@ while it works; with the lid closed it works whenever the Mac is awake.
 - Everything is in `~/Library/Application Support/Sleep On It/`. Deleting that
   folder resets the app.
 - To try another model for a session: `SLEEP_ON_IT_MODEL=openai/<model> npm run app`.
-  A free ChatGPT account is refused the default model; `openai/gpt-5.6-luna` works there.
+  A free ChatGPT account is refused the default model; the app then switches to
+  `openai/gpt-5.6-luna` by itself.
 - `npm run live-check` runs one real research step outside the app and prints
   what came back and how long it took.

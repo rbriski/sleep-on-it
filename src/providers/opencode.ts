@@ -5,12 +5,15 @@ import {
   ModelError,
   type ModelFailure,
   type ModelReply,
+  type ModelRequest,
   type Source,
 } from "./model.ts";
 
 /** The pinned OpenCode release. Its sign-in and message interfaces are relied on as they are. */
 export const OPENCODE_VERSION = "1.19.5";
 export const DEFAULT_MODEL = "openai/gpt-6.1-sol";
+/** What a free ChatGPT account is served by when it is refused the default. */
+export const FALLBACK_MODEL = "openai/gpt-5.6-luna";
 
 /** A running OpenCode server on this computer. */
 export interface OpenCodeServer {
@@ -227,12 +230,39 @@ function linkedSources(text: string): Source[] {
   return [...sources.values()];
 }
 
-export function openCode(options: { server: OpenCodeServer; model: string }): ModelClient {
+/** The account may not use this model, though it may use others. */
+class ModelRefused extends ModelError {}
+
+const named = (model: string) => {
+  const [providerID, ...rest] = model.split("/");
+  return { providerID, modelID: rest.join("/") };
+};
+
+/**
+ * Asks the model through OpenCode. A free ChatGPT account signs in and is offered every
+ * model, then is refused the usual one on its first message. Given a `fallback`, the
+ * request is sent again to that smaller model, which is then used from there on.
+ */
+export function openCode(options: {
+  server: OpenCodeServer;
+  model: string;
+  fallback?: string;
+}): ModelClient {
   const { server } = options;
-  const [providerID, ...rest] = options.model.split("/");
-  const model = { providerID, modelID: rest.join("/") };
-  return {
-    async complete(request_): Promise<ModelReply> {
+  let model = named(options.model);
+  let fallback = options.fallback ? named(options.fallback) : undefined;
+  const complete = async (request_: ModelRequest): Promise<ModelReply> => {
+    try {
+      return await ask(request_);
+    } catch (error) {
+      if (!(error instanceof ModelRefused) || !fallback) throw error;
+      model = fallback;
+      fallback = undefined;
+      return ask(request_);
+    }
+  };
+  const ask = async (request_: ModelRequest): Promise<ModelReply> => {
+    {
       const session = (await request(server, "/session", "POST", { title: "Sleep On It" })) as {
         id: string;
       };
@@ -252,10 +282,11 @@ export function openCode(options: { server: OpenCodeServer; model: string }): Mo
         )) as Message;
         const error = message.info?.error;
         if (error) {
-          throw new ModelError(
-            failureOf(error),
-            error.data?.message ?? "The model reported an error.",
-          );
+          const words = error.data?.message ?? "The model reported an error.";
+          if (error.name === "APIError" && error.data?.statusCode === 400) {
+            throw new ModelRefused("temporary", words);
+          }
+          throw new ModelError(failureOf(error), words);
         }
         const parts = message.parts ?? [];
         const text = parts
@@ -290,6 +321,7 @@ export function openCode(options: { server: OpenCodeServer; model: string }): Mo
         // Each step is its own conversation; nothing is kept in OpenCode afterwards.
         await request(server, path, "DELETE").catch(() => undefined);
       }
-    },
+    }
   };
+  return { complete };
 }

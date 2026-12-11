@@ -24,7 +24,9 @@ after(() => {
 });
 
 /** Starts the fake OpenCode the same way the app starts the real one. */
-async function start(options: { signedIn?: boolean; limitFirst?: number } = {}) {
+async function start(
+  options: { signedIn?: boolean; limitFirst?: number; refuseModel?: string } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), "sleep-on-it-opencode-"));
   roots.push(root);
   const { server, service } = openCodeService({
@@ -172,4 +174,19 @@ test("a sign-in made while OpenCode is running is not used until it is restarted
       error.failure === "temporary" &&
       /refused a request \(500\): Unexpected server error/.test(error.message),
   );
+});
+
+test("an account refused the usual model is served by the smaller one from then on", async () => {
+  const { server, calls } = await start({ signedIn: true, refuseModel: "big" });
+  const client = openCode({ server, model: "openai/big", fallback: "openai/small" });
+  assert.ok((await client.complete({ ...request, search: false })).text);
+  assert.ok((await client.complete({ ...request, search: false })).text);
+  const asked = calls()
+    .filter((call) => call.route.startsWith("POST") && call.route.endsWith("/message"))
+    .map((call) => (call.body.model as { modelID: string }).modelID);
+  assert.deepEqual(asked, ["big", "small", "small"]);
+
+  // With no smaller model to turn to, the refusal is reported.
+  const only = openCode({ server, model: "openai/big" });
+  await fails(only.complete({ ...request, search: false }), "temporary");
 });

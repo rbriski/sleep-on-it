@@ -10,7 +10,10 @@ const data = process.env.XDG_DATA_HOME as string;
 const password = process.env.OPENCODE_SERVER_PASSWORD;
 const authFile = join(data, "auth.json");
 const instructions = existsSync(join(data, "fake.json"))
-  ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as { limitFirst?: number })
+  ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as {
+      limitFirst?: number;
+      refuseModel?: string;
+    })
   : {};
 let messages = 0;
 const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !== "";
@@ -82,6 +85,18 @@ createServer(async (request, response) => {
           error: {
             name: "ProviderAuthError",
             data: { providerID: "openai", message: "Not signed in" },
+          },
+        },
+        parts: [],
+      });
+    }
+    // What a free ChatGPT account gets when it asks for a model its plan does not include.
+    if (body.model?.modelID === instructions.refuseModel) {
+      return send({
+        info: {
+          error: {
+            name: "APIError",
+            data: { statusCode: 400, message: "The model is not supported with this account." },
           },
         },
         parts: [],

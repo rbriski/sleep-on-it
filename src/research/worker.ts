@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NativeConnection, Worker } from "@temporalio/worker";
 import type { ModelClient } from "../providers/model.ts";
-import { DEFAULT_MODEL, openCode } from "../providers/opencode.ts";
+import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../providers/opencode.ts";
 import { Store } from "../store/store.ts";
 import { createActivities } from "./activities.ts";
 import { TASK_QUEUE } from "./types.ts";
@@ -20,6 +20,8 @@ const model: ModelClient = openCode({
     directory: env.OPENCODE_DIRECTORY ?? "",
   },
   model: env.SLEEP_ON_IT_MODEL || DEFAULT_MODEL,
+  // A model the owner chose is used as it is; only the default has a stand-in.
+  fallback: env.SLEEP_ON_IT_MODEL ? undefined : FALLBACK_MODEL,
 });
 
 // The installed app has the workflow bundled beside this file. From source it is built
