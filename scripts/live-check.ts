@@ -2,6 +2,8 @@
 // this folder has no saved sign-in, and shows that the model answers and how long it takes. Uses .data/app in the repo, separate from the installed app's data.
 //
 //   npm run live-check -- [model ...]
+//
+// SLEEP_ON_IT_ACCOUNT=free keeps a second sign-in in .data/free, leaving the first alone.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { availablePort } from "../src/engine/ports.ts";
@@ -19,7 +21,7 @@ import { planPrompt, system } from "../src/research/prompts.ts";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const { server, service } = openCodeService({
   command: here("../node_modules/opencode-ai/bin/opencode.exe"),
-  root: here("../.data/app/opencode"),
+  root: here(`../.data/${process.env.SLEEP_ON_IT_ACCOUNT ?? "app"}/opencode`),
   port: await availablePort(),
   password: randomBytes(24).toString("hex"),
 });

@@ -21,7 +21,8 @@ const question =
     .filter((word, index) => word !== "--overnight" && index !== stopAt && index !== stopAt + 1)
     .join(" ") ||
   "Which heat pump should I buy for a 1,900 sq ft house in a cold climate, and what will it really cost to run?";
-const dataDir = here("../.data/app");
+// SLEEP_ON_IT_ACCOUNT=free uses the sign-in and database in .data/free.
+const dataDir = here(`../.data/${process.env.SLEEP_ON_IT_ACCOUNT ?? "app"}`);
 mkdirSync(dataDir, { recursive: true });
 
 const host = await startHost({
