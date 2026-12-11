@@ -190,3 +190,38 @@ test("an account refused the usual model is served by the smaller one from then 
   const only = openCode({ server, model: "openai/big" });
   await fails(only.complete({ ...request, search: false }), "temporary");
 });
+
+test("a reading step may fetch pages but not search, and hands back the page it was shown", async () => {
+  const { server, service, calls } = await start({ signedIn: true });
+  const config = JSON.parse(service.env.OPENCODE_CONFIG_CONTENT ?? "{}");
+  assert.deepEqual(config.agent.reader.permission, { "*": "deny", webfetch: "allow" });
+  const reply = await openCode({ server, model: "openai/m" }).complete({
+    ...request,
+    purpose: "read",
+    search: false,
+    read: true,
+  });
+  assert.deepEqual(reply.pages, [{ url: "https://example.com/a", text: "The page says so." }]);
+  assert.equal(reply.searches, 0);
+  const sent = calls().find(
+    (call) => call.route.startsWith("POST") && call.route.endsWith("/message"),
+  );
+  assert.equal(sent?.body.agent, "reader");
+});
+
+test("a small job goes to the smaller model when there is one", async () => {
+  const { server, calls } = await start({ signedIn: true });
+  const client = openCode({ server, model: "openai/big", small: "openai/small" });
+  await client.complete({ ...request, search: false, size: "small" });
+  await client.complete({ ...request, search: false, size: "large" });
+  await client.complete({ ...request, search: false });
+  await openCode({ server, model: "openai/big" }).complete({
+    ...request,
+    search: false,
+    size: "small",
+  });
+  const asked = calls()
+    .filter((call) => call.route.startsWith("POST") && call.route.endsWith("/message"))
+    .map((call) => (call.body.model as { modelID: string }).modelID);
+  assert.deepEqual(asked, ["small", "big", "big", "big"]);
+});

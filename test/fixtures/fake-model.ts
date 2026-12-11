@@ -34,6 +34,7 @@ export function fakeModel(script: FakeScript = {}) {
         costUsd: script.cost?.[request.purpose] ?? 0.01,
         searches,
         sources: searches ? [{ url: `https://example.com/${calls.length}`, title: "A page" }] : [],
+        pages: [],
       });
       switch (request.purpose) {
         case "plan":
@@ -49,6 +50,10 @@ export function fakeModel(script: FakeScript = {}) {
           return reply(`Here you go: ${JSON.stringify(script.review?.(++reviews) ?? {})}`);
         case "check":
           return reply(JSON.stringify({ questions: script.checks?.(++passes) ?? [] }));
+        case "read":
+          return reply('{"claims": []}');
+        case "support":
+          return reply('{"supported": true}');
         case "report":
           return reply(`## The short answer\nReport number ${count("report")}.`);
       }

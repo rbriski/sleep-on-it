@@ -136,6 +136,15 @@ createServer(async (request, response) => {
     const searched = body.agent === "researcher";
     const search = { type: "tool", tool: "websearch", state: { status: "completed" } };
     const fetched = { type: "tool", tool: "webfetch", state: { status: "completed" } };
+    const read = {
+      type: "tool",
+      tool: "webfetch",
+      state: {
+        status: "completed",
+        input: { url: "https://example.com/a" },
+        output: "The page says so.",
+      },
+    };
     const last = {
       info: { cost: 0 },
       parts: [{ type: "step-start" }, { type: "text", text: reply(body.parts[0].text, searched) }],
@@ -143,6 +152,7 @@ createServer(async (request, response) => {
     conversation = [
       { info: {}, parts: [{ type: "text", text: body.parts[0].text }] },
       ...(searched ? [{ info: {}, parts: [search, search, fetched] }] : []),
+      ...(body.agent === "reader" ? [{ info: {}, parts: [read] }] : []),
       last,
     ];
     return send(last);
