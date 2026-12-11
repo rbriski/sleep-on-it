@@ -39,11 +39,16 @@ function failureOf(message: string): ModelFailure {
 function shareSignIn(options: CodexOptions): void {
   const saved = existsSync(options.signIn)
     ? (JSON.parse(readFileSync(options.signIn, "utf8") || "{}") as {
-        openai?: { access?: string; accountId?: string };
+        openai?: { access?: string; accountId?: string; expires?: number };
       })
     : {};
   const access = saved.openai?.access;
   if (!access) throw new ModelError("not-signed-in", "ChatGPT is not signed in.");
+  // OpenCode renews the token the next time it talks to the model. Until then a search
+  // would be refused as if signed out, so it waits and is tried again.
+  if ((saved.openai?.expires ?? Number.POSITIVE_INFINITY) < Date.now()) {
+    throw new ModelError("temporary", "The ChatGPT sign-in is being renewed.");
+  }
   mkdirSync(join(options.home, "workspace"), { recursive: true, mode: 0o700 });
   const file = {
     auth_mode: "chatgpt",

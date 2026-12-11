@@ -13,12 +13,12 @@ after(() => {
 });
 
 /** A folder with OpenCode's saved sign-in in it, and a searcher pointed at the fake Codex. */
-function setup(access?: string) {
+function setup(access?: string, expires = Date.now() + 60_000) {
   const root = mkdtempSync(join(tmpdir(), "sleep-on-it-codex-"));
   roots.push(root);
   const signIn = join(root, "opencode-auth.json");
   if (access) {
-    const openai = { type: "oauth", access, refresh: "keep-me-out", expires: 1, accountId: "acct" };
+    const openai = { type: "oauth", access, refresh: "keep-me-out", expires, accountId: "acct" };
     writeFileSync(signIn, JSON.stringify({ openai }));
   }
   const home = join(root, "codex");
@@ -92,4 +92,13 @@ test("only requests that search go to the searcher", async () => {
   await client.complete({ ...request, search: false });
   await client.complete({ ...request, search: false, read: true });
   assert.deepEqual(asked, ["searcher", "main", "main"]);
+});
+
+test("a token past its time is waited out, for OpenCode to renew, not taken for signed out", async () => {
+  const { client } = setup("good", Date.now() - 1000);
+  await assert.rejects(client.complete(request), (error) => {
+    assert.ok(error instanceof ModelError);
+    assert.equal(error.failure, "temporary");
+    return true;
+  });
 });
