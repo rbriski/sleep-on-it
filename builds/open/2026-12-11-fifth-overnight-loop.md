@@ -1,7 +1,7 @@
 ---
 requested_by: main agent, DGX, ~/dev/sleep-on-it
 created: 2026-12-11
-commit: 00673b43ea080bc270359d3138ff1a83d4fbd3eb
+commit: 22a7ec2079ee3c429426825d1c75d0ed3bdc3d2f
 ---
 
 # Release build with the overnight loop, findings-first report and the Comparer
@@ -18,7 +18,7 @@ looked for.
 4. `npm run package:mac -- --release`
 
 ## Passes when
-- `npm test` passes (95 tests).
+- `npm test` passes (96 tests).
 - The same checks as `builds/done/2026-12-10-fourth-small-jobs.md`, including
   `bin/codex --version` printing 0.177.0 from the copied-out app.
 - The `.dmg` is copied to `builds/out/`, replacing
