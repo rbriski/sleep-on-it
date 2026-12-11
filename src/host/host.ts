@@ -5,6 +5,7 @@ import { availablePort } from "../engine/ports.ts";
 import {
   isConnected,
   openCodeService,
+  planOf,
   signIn,
   signOut,
   waitForOpenCode,
@@ -155,6 +156,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
 
   const state = (): AppState => ({
     connected,
+    freeAccount: connected && planOf(workerEnv.OPENCODE_SIGN_IN) === "free",
     signingIn,
     notice,
     runs: store

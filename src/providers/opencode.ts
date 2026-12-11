@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type ModelClient,
@@ -323,4 +323,21 @@ export function openCode(options: {
     }
   };
   return { complete };
+}
+
+/**
+ * The ChatGPT plan the saved sign-in is on ("free", "plus", "pro"…), as the sign-in
+ * itself states it. Only that word is taken from the token; undefined when it cannot be told.
+ */
+export function planOf(signInFile: string): string | undefined {
+  try {
+    const saved = JSON.parse(readFileSync(signInFile, "utf8")) as { openai?: { access?: string } };
+    const claims = JSON.parse(
+      Buffer.from(saved.openai?.access?.split(".")[1] ?? "", "base64url").toString("utf8"),
+    ) as Record<string, { chatgpt_plan_type?: unknown } | undefined>;
+    const plan = claims["https://api.openai.com/auth"]?.chatgpt_plan_type;
+    return typeof plan === "string" ? plan : undefined;
+  } catch {
+    return undefined;
+  }
 }

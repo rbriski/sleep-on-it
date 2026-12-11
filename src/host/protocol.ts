@@ -82,6 +82,11 @@ export interface RunView extends RunSummary {
 /** Everything the screens show. Sent whole whenever it changes. */
 export interface AppState {
   connected: boolean;
+  /**
+   * The account is a free one. A single question will probably use all or most of its
+   * monthly allowance, so the owner is told before asking.
+   */
+  freeAccount: boolean;
   signingIn: boolean;
   notice: string | null;
   runs: RunSummary[];

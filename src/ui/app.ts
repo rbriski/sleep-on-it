@@ -81,6 +81,7 @@ const askScreen = `
       <label><input type="radio" name="mode" value="nap" checked /> A nap <small>15 minutes</small></label>
       <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 6am</small></label>
     </div>
+    <p id="allowance" class="warning"></p>
     <button class="primary" data-action="start">Sleep on it</button>
     <p id="notice" class="notice"></p>
   </section>
@@ -283,8 +284,14 @@ function showAsk(current: AppState) {
           .join("")}</ul>`,
   );
   set(
+    "allowance",
+    current.freeAccount
+      ? "You're signed in with a free ChatGPT account. One question will probably use all or most of its monthly allowance, and an overnight run will stop early when it runs out. A nap is the better choice."
+      : "",
+  );
+  set(
     "account",
-    `Signed in with ChatGPT · <button class="link" data-action="disconnect">Sign out</button>`,
+    `Signed in with ChatGPT${current.freeAccount ? " (free account)" : ""} · <button class="link" data-action="disconnect">Sign out</button>`,
   );
 }
 

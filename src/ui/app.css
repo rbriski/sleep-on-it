@@ -511,3 +511,11 @@ body.night .log {
   list-style: none;
   opacity: 0.6;
 }
+.warning {
+  border-left: 3px solid #d9a441;
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.warning:empty {
+  display: none;
+}
