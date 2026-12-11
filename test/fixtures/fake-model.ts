@@ -50,6 +50,8 @@ export function fakeModel(script: FakeScript = {}) {
           return reply(`Here you go: ${JSON.stringify(script.review?.(++reviews) ?? {})}`);
         case "check":
           return reply(JSON.stringify({ questions: script.checks?.(++passes) ?? [] }));
+        case "find":
+          return reply('{"pages": []}');
         case "read":
           return reply('{"claims": []}');
         case "support":

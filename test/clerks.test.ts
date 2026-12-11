@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ModelClient, ModelReply, ModelRequest } from "../src/providers/model.ts";
-import { checkClaim, quoteOnPage, readPage } from "../src/research/clerks.ts";
+import { checkClaim, findPages, quoteOnPage, readPage } from "../src/research/clerks.ts";
 
 const page =
   "# Heat pumps\n\nAs it transfers rather than generates heat, it is more energy-efficient than " +
@@ -81,4 +81,21 @@ test("the checker answers yes or no, and anything unclear is no", async () => {
   assert.equal(calls[0].size, "large");
   assert.equal(calls[0].search, false);
   assert.ok(!calls[0].read);
+});
+
+test("the searcher returns distinct web addresses, at most eight", async () => {
+  const pages = [
+    ...Array.from({ length: 10 }, (_, i) => ({
+      url: `https://example.com/${i}`,
+      title: `Page ${i}`,
+    })),
+    { url: "https://example.com/0", title: "Again" },
+    { url: "not an address", title: "Bad" },
+  ];
+  const { client, calls } = model(JSON.stringify({ pages }));
+  const found = await findPages(client, "small", { question: "q", subquestion: "s" });
+  assert.equal(found.pages.length, 8);
+  assert.deepEqual(found.pages[0], { url: "https://example.com/0", title: "Page 0" });
+  assert.equal(calls[0].search, true);
+  assert.equal(calls[0].size, "small");
 });
