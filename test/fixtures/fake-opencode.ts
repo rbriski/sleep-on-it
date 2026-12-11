@@ -13,6 +13,7 @@ const instructions = existsSync(join(data, "fake.json"))
   ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as { limitFirst?: number })
   : {};
 let messages = 0;
+const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !== "";
 let conversation: unknown[] = [];
 
 const reply = (prompt: string, searched: boolean) => {
@@ -64,6 +65,17 @@ createServer(async (request, response) => {
   if (request.method === "GET" && url.pathname.endsWith("/message")) return send(conversation);
   if (request.method === "POST" && url.pathname.endsWith("/message")) {
     messages += 1;
+    // The real one only uses a sign-in it had when it started. Until it is restarted it
+    // refuses every message this way, while still listing the account as connected.
+    if (!signedInAtStart) {
+      return send(
+        {
+          name: "UnknownError",
+          data: { message: "Unexpected server error. Check server logs for details." },
+        },
+        500,
+      );
+    }
     if (!signedIn()) {
       return send({
         info: {

@@ -137,3 +137,19 @@ test("an extra service is started again when it dies", async () => {
     await remove();
   }
 });
+
+test("a service can be restarted on request", async () => {
+  const { dataDir, remove } = await workspace();
+  const engine = await startEngine({ ...engineOptions(dataDir), services: [sleeper(3603)] });
+  try {
+    const first = engine.pids().services.sleeper;
+    await engine.restart("sleeper");
+    assert.ok(!alive(first));
+    const now = engine.pids().services.sleeper;
+    assert.ok(now !== first && alive(now));
+    await assert.rejects(engine.restart("nobody"), /No service named nobody/);
+  } finally {
+    await engine.stop();
+    await remove();
+  }
+});

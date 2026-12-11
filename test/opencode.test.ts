@@ -155,3 +155,21 @@ test("signing in opens the ChatGPT page and leaves the account connected; signin
   await signOut(server);
   assert.equal(await isConnected(server), false);
 });
+
+test("a sign-in made while OpenCode is running is not used until it is restarted", async () => {
+  const { server } = await start();
+  await signIn(server, () => {});
+  assert.equal(await isConnected(server), true);
+  await assert.rejects(
+    openCode({ server, model: "openai/gpt-6.1-sol" }).complete({
+      purpose: "plan",
+      system: "s",
+      prompt: "p",
+      search: false,
+    }),
+    (error: unknown) =>
+      error instanceof ModelError &&
+      error.failure === "temporary" &&
+      /refused a request \(500\): Unexpected server error/.test(error.message),
+  );
+});

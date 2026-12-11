@@ -72,3 +72,38 @@ test("an answer is kept with its parked question", () => {
     { ...parked, options: ["Gas", "Electric"], assumption: "Electric", answer: "Gas" },
   ]);
 });
+
+test("the reason an attempt failed is kept until the step succeeds", () => {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1 });
+  store.beginStep({ id: "s", runId: "r", kind: "plan", label: "Planning" }, 2);
+  store.noteStepError("s", "The model runtime refused a request (500).");
+  assert.equal(store.step("s")?.error, "The model runtime refused a request (500).");
+  store.beginStep({ id: "s", runId: "r", kind: "plan", label: "Planning" }, 3);
+  assert.equal(store.step("s")?.error, "The model runtime refused a request (500).");
+  store.finishStep("s", {}, 4);
+  assert.equal(store.step("s")?.error, null);
+});
+
+test("a database from before errors were recorded is brought up to date", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const dir = mkdtempSync(`${(await import("node:os")).tmpdir()}/sleep-on-it-store-`);
+  const path = `${dir}/old.sqlite`;
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE runs (id TEXT PRIMARY KEY, question TEXT NOT NULL, status TEXT NOT NULL,
+    failure TEXT, deadline_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL, finished_ms INTEGER);
+  CREATE TABLE steps (id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL,
+    label TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL,
+    cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
+    started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT);
+  INSERT INTO runs VALUES ('r', 'Why?', 'failed', 'ModelError', 5, 1, 9);
+  INSERT INTO steps VALUES ('s', 'r', 'plan', 'Planning', 'failed', 20, 0, 0, 2, 9, NULL);`);
+  old.close();
+  const store = new Store(path);
+  assert.equal(store.step("s")?.error, null);
+  store.noteStepError("s", "why");
+  assert.equal(store.step("s")?.error, "why");
+  store.close();
+  rmSync(dir, { recursive: true });
+});

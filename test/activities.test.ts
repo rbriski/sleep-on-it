@@ -71,3 +71,11 @@ test("finalize lets the draft stand when no final report was written", async () 
   assert.equal(store.report("r", "final"), store.report("r", "draft"));
   assert.equal(store.run("r")?.status, "done");
 });
+
+test("a failed attempt leaves its reason on the step", async () => {
+  const { activities, store } = setup({
+    fail: () => new ModelError("temporary", "The model runtime refused a request (500): Nope."),
+  });
+  await assert.rejects(activities.plan({ runId: "r", stepId: "plan" }));
+  assert.equal(store.step("plan")?.error, "The model runtime refused a request (500): Nope.");
+});
