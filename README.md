@@ -50,7 +50,7 @@ npm run app
 ```
 
 The app asks you to sign in with ChatGPT. Then ask a question and choose a
-15-minute nap or overnight (ready by 7am). Closing the window leaves a run
+15-minute nap or overnight (ready by 6am). Closing the window leaves a run
 going; quitting the app pauses it until the next launch. A closed laptop lid
 always puts the computer to sleep, so the work continues when it wakes.
 [docs/mac-run.md](docs/mac-run.md) has a first-run checklist.

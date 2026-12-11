@@ -10,7 +10,7 @@ import { startHost } from "../src/host/host.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const given = process.argv.slice(2);
-// --overnight works until 7 in the morning at the latest, as the app's overnight choice does.
+// --overnight works until 6 in the morning at the latest, as the app's overnight choice does.
 const mode = given.includes("--overnight") ? "overnight" : "nap";
 const question =
   given.filter((word) => word !== "--overnight").join(" ") ||

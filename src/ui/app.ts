@@ -79,7 +79,7 @@ const askScreen = `
     </div>
     <div class="options">
       <label><input type="radio" name="mode" value="nap" checked /> A nap <small>15 minutes</small></label>
-      <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 7am</small></label>
+      <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 6am</small></label>
     </div>
     <button class="primary" data-action="start">Sleep on it</button>
     <p id="notice" class="notice"></p>
