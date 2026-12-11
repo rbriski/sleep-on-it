@@ -204,8 +204,13 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
     },
 
     /** Adds a part to the question after planning: what one of the owner's decisions changes. */
-    async addPart(args: { runId: string; subId: string; text: string }): Promise<void> {
-      store.addSubquestion({ id: args.subId, runId: args.runId, text: args.text });
+    async addPart(args: {
+      runId: string;
+      subId: string;
+      text: string;
+      pass: number;
+    }): Promise<void> {
+      store.addSubquestion({ id: args.subId, runId: args.runId, text: args.text, pass: args.pass });
     },
 
     /** The Searcher: pages worth reading for one part. Returns only pages new to that part. */
@@ -395,7 +400,7 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
             if (option === parked.assumption) return [];
             const subId = `${parked.id}:o${index + 1}`;
             const text = `Suppose the owner answers "${parked.question}" with "${option}", where the research assumed "${parked.assumption}". What is the best answer to the main question then, and what changes?`;
-            store.addSubquestion({ id: subId, runId: args.runId, text });
+            store.addSubquestion({ id: subId, runId: args.runId, text, pass: 2 });
             return [{ subId, parkedId: parked.id, option }];
           }),
         );
@@ -423,7 +428,7 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
             if (subIds.length === prompts.MOST_NEW_PARTS) break;
             known.add(wanted.toLowerCase());
             const id = `${args.runId}:c${args.cycle}.${subIds.length + 1}`;
-            store.addSubquestion({ id, runId: args.runId, text: wanted });
+            store.addSubquestion({ id, runId: args.runId, text: wanted, pass: args.cycle });
             subIds.push(id);
           }
           return { subIds };

@@ -1,35 +1,64 @@
-import type { Parked } from "../store/store.ts";
+import type { Parked, PartProgress } from "../store/store.ts";
 import type { GraphNode, Stage, StepView } from "./protocol.ts";
 
-// The run as a graph. The workflow loops (search, read, check, look for gaps, search
-// again), but what one run actually did never loops back: unrolled, it is a graph that
-// only moves forward, fanning out where jobs ran side by side. It is worked out here, so
-// the screen is sent the drawing's few marks and not every step of the night.
+// The run as a graph that only moves forward: the plan, the parts of the question
+// researched side by side, the report, then what the run chose to look into next, and
+// the report again, for as long as the night lasts. Each part is one mark, with what its
+// research came to. It is worked out here, so the screen is sent the drawing's few marks
+// and not every step of the night.
 
 const names: Record<string, string> = {
   plan: "Plan",
-  find: "Search",
-  read: "Read",
-  check: "Check",
-  gap: "Look for gaps",
-  sift: "Look for contradictions",
-  compare: "Compare",
-  write: "Write sections",
   decide: "Find your decisions",
   next: "Read the draft for what to look into",
 };
 
-/** The most dots drawn for one stage; a night reads far more pages than fit. */
-const MOST_NODES = 14;
+/** The most marks drawn for one stage. */
+const MOST_NODES = 16;
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function partNode(part: PartProgress, over: boolean): GraphNode {
+  const found = [
+    count(part.pagesRead, "page read", "pages read"),
+    count(part.supported, "checked claim"),
+    ...(part.conflicts > 0 ? [count(part.conflicts, "contradiction")] : []),
+  ].join(", ");
+  const status = part.written ? "done" : part.busy || !over ? "running" : "failed";
+  return { title: `${part.text} (${found})`, status, kind: "step" };
+}
 
 /**
- * Consecutive steps of one kind form a stage. Parts of the question are researched side
- * by side, so their steps interleave in time; steps are grouped by kind in the order each
- * kind first appears after a review, which is the order the work flows in.
+ * The stages of a run, in the order the work flowed. `over` says the run has ended, so a
+ * part with no section was abandoned and is not still being worked on.
  */
-export function stages(run: { steps: StepView[]; parked: Parked[] }): Stage[] {
+export function stages(run: {
+  steps: StepView[];
+  parts: PartProgress[];
+  parked: Parked[];
+  over?: boolean;
+}): Stage[] {
   const found: Stage[] = [];
-  let open = new Map<string, Stage>();
+  const drawn = new Set<number>();
+  /** The parts researched for one writing of the report, as a stage. */
+  const research = (pass: number) => {
+    if (drawn.has(pass)) return;
+    drawn.add(pass);
+    const parts = run.parts.filter((part) => part.pass === pass);
+    if (parts.length === 0) return;
+    const nodes = parts.map((part) => partNode(part, run.over ?? false));
+    // Past what fits, keep any part still at work in view over a finished one.
+    const shown = [
+      ...nodes.filter((node) => node.status !== "done"),
+      ...nodes.filter((node) => node.status === "done"),
+    ].slice(0, MOST_NODES);
+    found.push({
+      name: pass === 1 ? "Research each part" : "Look further",
+      nodes: nodes.filter((node) => shown.includes(node)),
+      total: nodes.length,
+    });
+  };
+
   let reports = 0;
   const decisions = run.parked.length > 0;
   /** Where in the stages the owner's decisions belong: after the last draft. */
@@ -41,8 +70,9 @@ export function stages(run: { steps: StepView[]; parked: Parked[] }): Stage[] {
       if (last) last.nodes.push({ ...node, kind: "rest" });
       else found.push({ name: "Rest", nodes: [{ ...node, kind: "rest" }] });
     } else if (step.kind === "report") {
+      // What was researched for this writing of the report comes before it.
+      research(reports + 1);
       reports += 1;
-      open = new Map();
       const final = step.id.endsWith(":final");
       const name = final
         ? "Final report"
@@ -52,27 +82,15 @@ export function stages(run: { steps: StepView[]; parked: Parked[] }): Stage[] {
             ? "Draft report"
             : "Report";
       found.push({ name, nodes: [node] });
-      // The last draft is where the run stops and hands its open decisions to the owner.
       if (!final && step.status === "done") askedAfter = found.length;
-    } else {
-      // Looking for gaps starts another round: later searches belong to a new stage.
-      if (step.kind === "find" && open.has("gap")) open = new Map();
-      const name = `${reports > 0 ? "Deeper: " : ""}${names[step.kind] ?? step.kind}`;
-      let stage = open.get(step.kind);
-      if (!stage) {
-        stage = { name, nodes: [], total: 0 };
-        open.set(step.kind, stage);
-        found.push(stage);
-      }
-      stage.total = (stage.total ?? 0) + 1;
-      if (stage.nodes.length < MOST_NODES) stage.nodes.push(node);
-      // Past what fits, keep any step still running or failed in view over a finished one.
-      else if (node.status !== "done") {
-        const spare = stage.nodes.findIndex((shown) => shown.status === "done");
-        if (spare >= 0) stage.nodes[spare] = node;
-      }
+    } else if (names[step.kind]) {
+      found.push({ name: names[step.kind], nodes: [node] });
+      if (step.kind === "plan" && step.status === "done") research(1);
+      if (step.kind === "next" && step.status !== "running") research(reports + 1);
     }
   }
+  // Parts being researched now, with their report still to come.
+  for (const part of run.parts) research(part.pass);
   if (decisions && askedAfter >= 0) {
     found.splice(askedAfter, 0, {
       name: "Your decisions",

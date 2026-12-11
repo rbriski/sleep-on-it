@@ -140,7 +140,12 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       deadlineMs: run.deadlineMs,
       steps: listed,
       earlierSteps: earlier,
-      stages: stages({ steps: all, parked }),
+      stages: stages({
+        steps: all,
+        parts: store.parts(id),
+        parked,
+        over: run.status === "done" || run.status === "failed",
+      }),
       parked,
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,

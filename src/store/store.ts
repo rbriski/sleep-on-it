@@ -51,6 +51,22 @@ export interface Subquestion {
   id: string;
   runId: string;
   text: string;
+  /** Which writing of the report this part was researched for: 1 for the plan's own parts. */
+  pass: number;
+}
+
+/** One part of the question with what its research has come to so far. */
+export interface PartProgress {
+  id: string;
+  text: string;
+  pass: number;
+  pagesRead: number;
+  supported: number;
+  conflicts: number;
+  /** Its section is written. */
+  written: boolean;
+  /** Some job of its is under way right now. */
+  busy: boolean;
 }
 
 export type PageStatus = "queued" | "read" | "empty" | "failed";
@@ -147,7 +163,8 @@ CREATE TABLE IF NOT EXISTS steps (
 );
 CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
 CREATE TABLE IF NOT EXISTS subquestions (
-  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL,
+  pass INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS pages (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL, sub_id TEXT NOT NULL REFERENCES subquestions(id),
@@ -205,6 +222,13 @@ const toPage = (row: Row): Page => ({
   status: row.status as PageStatus,
 });
 
+const toSubquestion = (row: Record<string, unknown>): Subquestion => ({
+  id: row.id as string,
+  runId: row.run_id as string,
+  text: row.text as string,
+  pass: row.pass as number,
+});
+
 const toClaim = (row: Row): Claim => ({
   id: row.id as string,
   runId: row.run_id as string,
@@ -253,6 +277,7 @@ export class Store {
     add("steps", "error", "TEXT");
     add("steps", "error_repeats", "INTEGER NOT NULL DEFAULT 0");
     add("runs", "version", "INTEGER NOT NULL DEFAULT 1");
+    add("subquestions", "pass", "INTEGER NOT NULL DEFAULT 1");
   }
 
   close(): void {
@@ -367,31 +392,62 @@ export class Store {
     );
   }
 
-  addSubquestion(sub: Subquestion): void {
+  addSubquestion(sub: Omit<Subquestion, "pass"> & { pass?: number }): void {
     this.#run(
-      "INSERT OR IGNORE INTO subquestions (id, run_id, text) VALUES (?, ?, ?)",
+      "INSERT OR IGNORE INTO subquestions (id, run_id, text, pass) VALUES (?, ?, ?, ?)",
       sub.id,
       sub.runId,
       sub.text,
+      sub.pass ?? 1,
     );
   }
 
   subquestion(id: string): Subquestion | undefined {
     const [row] = this.#all("SELECT * FROM subquestions WHERE id = ?", id);
-    return row && { id: row.id as string, runId: row.run_id as string, text: row.text as string };
+    return row && toSubquestion(row);
   }
 
   subquestions(runId: string): Subquestion[] {
     return this.#all("SELECT * FROM subquestions WHERE run_id = ? ORDER BY rowid", runId).map(
-      (row) => ({ id: row.id as string, runId: row.run_id as string, text: row.text as string }),
+      toSubquestion,
     );
+  }
+
+  /** Every part of the question with its counts, for the drawing of the run. */
+  parts(runId: string): PartProgress[] {
+    const running = this.#all(
+      "SELECT id FROM steps WHERE run_id = ? AND status = 'running'",
+      runId,
+    ).map((row) => row.id as string);
+    return this.#all(
+      `SELECT s.id, s.text, s.pass,
+         (SELECT COUNT(*) FROM pages WHERE sub_id = s.id AND status = 'read') AS pages_read,
+         (SELECT COUNT(*) FROM claims WHERE sub_id = s.id AND status = 'supported') AS supported,
+         (SELECT COUNT(*) FROM conflicts WHERE sub_id = s.id) AS conflicts,
+         EXISTS (SELECT 1 FROM sections WHERE sub_id = s.id) AS written
+       FROM subquestions s WHERE s.run_id = ? ORDER BY s.rowid`,
+      runId,
+    ).map((row) => ({
+      id: row.id as string,
+      text: row.text as string,
+      pass: row.pass as number,
+      pagesRead: row.pages_read as number,
+      supported: row.supported as number,
+      conflicts: row.conflicts as number,
+      written: Boolean(row.written),
+      // Every job's ID carries the ID of the part it is for.
+      busy: running.some((id) => id.includes(`${row.id}:`)),
+    }));
   }
 
   /**
    * Queues pages for one part of the question and returns the ones that are new to it.
    * A page already known for that part is never queued again, however it is found.
    */
-  addPages(sub: Subquestion, found: { url: string; title: string }[]): Page[] {
+  addPages(
+    sub: Pick<Subquestion, "id" | "runId">,
+    found: { url: string; title: string }[],
+  ): Page[] {
     const [{ n }] = this.#all("SELECT COUNT(*) AS n FROM pages WHERE sub_id = ?", sub.id);
     let next = n as number;
     const added: Page[] = [];
@@ -488,7 +544,7 @@ export class Store {
     );
   }
 
-  saveSection(sub: Subquestion, markdown: string): void {
+  saveSection(sub: Pick<Subquestion, "id" | "runId">, markdown: string): void {
     this.#run(
       "INSERT OR REPLACE INTO sections (sub_id, run_id, markdown) VALUES (?, ?, ?)",
       sub.id,

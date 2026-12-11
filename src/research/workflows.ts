@@ -264,7 +264,7 @@ export async function researchRun(input: RunInput): Promise<void> {
           fresh.map(async (p, index) => {
             const subId = `${runId}:d${index + 1}`;
             const text = `The owner was asked "${p.question}" and decided "${answers.get(p.id)}", where the research had assumed "${p.assumption}". What changes because of this decision?`;
-            await local.addPart({ runId, subId, text });
+            await local.addPart({ runId, subId, text, pass: cycle + 1 });
             return subId;
           }),
         );
