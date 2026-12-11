@@ -86,6 +86,7 @@ const askScreen = `
   <footer id="account"></footer>`;
 
 const runScreen = `
+  <div id="working" class="working" role="status"></div>
   <nav><button class="link" data-action="home">← Ask something else</button></nav>
   <header id="heading"></header>
   <section id="status"></section>
@@ -198,7 +199,22 @@ function unexplained(run: RunView): string {
     : "Something went wrong and I could not finish.";
 }
 
+/** A bar that stays at the top of the window for as long as the run is at work. */
+function workingHtml(run: RunView): string {
+  if (!run.work) return "";
+  const what =
+    run.work === "rewriting" ? "Rewriting the report with your decisions" : "Researching";
+  const doing =
+    run.doing.length > 0 ? `<span class="doing">${h(run.doing.join(" · "))}</span>` : "";
+  return `<div class="bar"><span class="pulse"></span><strong>${what}</strong>${doing}</div>
+    <div class="track"><div></div></div>`;
+}
+
 function showRun(run: RunView) {
+  set("working", workingHtml(run));
+  // The page forbids styles written into the markup, so the bar's length is set here.
+  const bar = document.querySelector<HTMLElement>("#working .track div");
+  if (bar) bar.style.width = `${Math.round(run.progress * 100)}%`;
   set(
     "heading",
     `<p class="eyebrow">${h(day(run.createdMs))} · ${statusWords[run.status]}</p><h1>${h(run.question)}</h1>`,
@@ -316,6 +332,8 @@ app.addEventListener("click", (event) => {
       picks.set(button.dataset.parked ?? "", button.dataset.answer ?? "");
       return render();
     case "decide":
+      // The bar at the top is where the work now shows; bring it into view.
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return send({
         type: "decide",
         runId,

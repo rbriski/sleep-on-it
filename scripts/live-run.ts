@@ -29,6 +29,7 @@ const host = await startHost({
   openExternal: () => {},
   exportReport: () => {},
   publish: () => {},
+  notify: () => {},
   model: process.env.SLEEP_ON_IT_MODEL,
 });
 let stopping = false;

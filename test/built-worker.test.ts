@@ -40,6 +40,7 @@ test("the worker built for the installed app runs a question with plain Node", a
     openExternal: () => {},
     exportReport: () => {},
     publish: () => {},
+    notify: () => {},
   });
   try {
     await host.handle({ type: "start", question: "Which heat pump?", mode: "nap" });

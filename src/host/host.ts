@@ -10,7 +10,8 @@ import {
   waitForOpenCode,
 } from "../providers/opencode.ts";
 import { TASK_QUEUE } from "../research/types.ts";
-import { Store } from "../store/store.ts";
+import { type RunStatus, Store } from "../store/store.ts";
+import { announcement, progressOf, type Work, workOf } from "./activity.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
 import { schedule } from "./schedule.ts";
 
@@ -26,6 +27,8 @@ export interface HostDeps {
   /** Offers the owner a report to save. */
   exportReport(report: { name: string; markdown: string }): void | Promise<void>;
   publish(state: AppState): void;
+  /** Tells the owner something happened while they were not looking. */
+  notify(message: { title: string; body: string; runId: string }): void;
   /** A model other than the default, as OpenCode names it. */
   model?: string;
   now?: () => number;
@@ -34,8 +37,10 @@ export interface HostDeps {
 export interface Host {
   handle(command: unknown): Promise<void>;
   state(): AppState;
-  /** True while a run is researching, so the computer should be kept awake. */
+  /** True while a run is at work, so the computer should be kept awake. */
   active(): boolean;
+  /** For the Dock: how far along the work is (null when idle), and how many runs need the owner. */
+  activity(): { progress: number | null; needsYou: number };
   /** The computer woke from sleep. */
   woke(): void;
   close(): Promise<void>;
@@ -89,14 +94,20 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     const receipt = store.receipt(id, now());
     if (!run || !receipt) return null;
     const final = store.report(id, "final");
+    const steps = store.steps(id);
+    const parked = store.parked(id);
+    const busy = { ...run, steps, parked };
     return {
+      work: workOf(busy),
+      progress: progressOf(busy, now()),
+      doing: steps.filter((step) => step.status === "running").map((step) => step.label),
       id,
       question: run.question,
       status: run.status,
       createdMs: run.createdMs,
       failure: run.failure,
       deadlineMs: run.deadlineMs,
-      steps: store.steps(id).map(({ id, kind, label, status, attempts, error }) => ({
+      steps: steps.map(({ id, kind, label, status, attempts, error }) => ({
         id,
         kind,
         label,
@@ -104,7 +115,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
         attempts,
         error,
       })),
-      parked: store.parked(id),
+      parked,
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,
       receipt,
@@ -121,7 +132,21 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     run: selected ? view(selected) : null,
   });
 
+  // Each run as last looked at, to notice the moment one finishes or needs the owner.
+  const seen = new Map<string, { status: RunStatus; work: Work | null }>();
+  const watch = (announce: boolean) => {
+    for (const run of store.runs()) {
+      const parked = store.parked(run.id);
+      const after = { status: run.status, work: workOf({ status: run.status, parked }) };
+      const open = parked.filter((p) => p.answer === null).length;
+      const message = announcement(seen.get(run.id), after, run.question, open);
+      seen.set(run.id, after);
+      if (announce && message) deps.notify({ ...message, runId: run.id });
+    }
+  };
+
   const refresh = () => {
+    watch(true);
     const next = state();
     const text = JSON.stringify(next);
     if (text === published) return;
@@ -238,6 +263,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   };
 
   await reconcile();
+  watch(false);
   const timer = setInterval(refresh, 1000);
   timer.unref();
 
@@ -252,7 +278,19 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       }
     },
     state,
-    active: () => store.runs().some((run) => run.status === "running"),
+    active() {
+      watch(true);
+      return [...seen.values()].some((run) => run.work !== null);
+    },
+    activity() {
+      watch(true);
+      const runs = store.runs();
+      const working = runs.find((run) => seen.get(run.id)?.work);
+      return {
+        progress: working ? (view(working.id)?.progress ?? null) : null,
+        needsYou: runs.filter((run) => run.status === "waiting" && !seen.get(run.id)?.work).length,
+      };
+    },
     woke: () => store.recordWake(now()),
     async close() {
       clearInterval(timer);

@@ -6,6 +6,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Notification,
   powerMonitor,
   powerSaveBlocker,
   shell,
@@ -100,6 +101,18 @@ if (!app.requestSingleInstanceLock()) {
           if (filePath) await writeFile(filePath, markdown);
         },
         publish: (state) => window?.webContents.send("sleep-on-it:state", state),
+        // Said through the system, so it reaches the owner with the window closed or behind.
+        notify({ title, body, runId }) {
+          if (window?.isFocused() || !Notification.isSupported()) return;
+          const note = new Notification({ title, body });
+          note.on("click", () => {
+            if (!window) openWindow();
+            window?.show();
+            window?.focus();
+            void host?.handle({ type: "show", runId });
+          });
+          note.show();
+        },
         model: process.env.SLEEP_ON_IT_MODEL,
       });
       window?.webContents.send("sleep-on-it:state", host.state());
@@ -109,17 +122,26 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
 
-    // Keep the computer awake while a run is researching. A closed lid still sleeps it;
-    // the run picks up again on waking.
+    // Keep the computer awake while a run is at work. A closed lid still sleeps it; the
+    // run picks up again on waking. The Dock shows how far along the work is, and how
+    // many runs are waiting for the owner.
     let awake: number | undefined;
+    let shown = "";
     setInterval(() => {
       const active = host?.active() ?? false;
+      const { progress, needsYou } = host?.activity() ?? { progress: null, needsYou: 0 };
+      const next = `${progress?.toFixed(2)} ${needsYou}`;
+      if (next !== shown) {
+        shown = next;
+        window?.setProgressBar(progress ?? -1);
+        app.dock?.setBadge(needsYou > 0 ? String(needsYou) : "");
+      }
       if (active && awake === undefined) awake = powerSaveBlocker.start("prevent-app-suspension");
       if (!active && awake !== undefined) {
         powerSaveBlocker.stop(awake);
         awake = undefined;
       }
-    }, 5000);
+    }, 1000);
     powerMonitor.on("resume", () => host?.woke());
   });
 

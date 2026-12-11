@@ -438,3 +438,62 @@ body.night .log {
 .decision .outcome {
   margin: 0.6rem 0 0;
 }
+
+.working {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 2;
+  margin: 0 -1.25rem;
+}
+.working:empty {
+  display: none;
+}
+.working .bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+}
+.working .doing {
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.working strong {
+  white-space: nowrap;
+}
+.working .pulse {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.working .track {
+  height: 3px;
+  background: var(--line);
+}
+.working .track div {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working .pulse {
+    animation: none;
+  }
+}

@@ -26,6 +26,7 @@ async function app(
   let latest: AppState | undefined;
   const opened: string[] = [];
   const exported: { name: string; markdown: string }[] = [];
+  const notified: string[] = [];
   const host: Host = await startHost({
     dataDir,
     engine: {
@@ -42,11 +43,13 @@ async function app(
     publish: (state) => {
       latest = state;
     },
+    notify: (message) => void notified.push(message.title),
   });
   return {
     host,
     opened,
     exported,
+    notified,
     latest: () => latest,
     modelCalls: () =>
       readFileSync(join(fakeData, "fake-calls.jsonl"), "utf8")
@@ -182,6 +185,9 @@ test("decisions are sent together: a changed one is followed up and the report r
     assert.ok(run);
     assert.equal(run.reportIsFinal, false);
     assert.equal(run.parked[0].answer, null);
+    assert.equal(run.work, null);
+    assert.equal(it.host.activity().needsYou, 1);
+    assert.equal(it.host.activity().progress, null);
 
     await it.host.handle({
       type: "decide",
@@ -189,9 +195,19 @@ test("decisions are sent together: a changed one is followed up and the report r
       answers: [{ parkedId: run.parked[0].id, answer: "Gas" }],
     });
     assert.equal(it.host.state().run?.parked[0].answer, "Gas");
+    assert.equal(it.host.state().run?.work, "rewriting");
+    assert.equal(it.host.active(), true);
+    assert.deepEqual(it.host.activity().needsYou, 0);
     const done = await it.until((s) => s.run?.status === "done", "the final report");
     assert.equal(done.run?.reportIsFinal, true);
     assert.match(done.run?.report ?? "", /Go with gas/);
+    assert.equal(done.run?.work, null);
+    // The owner is told within a second of the run finishing.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.deepEqual(it.notified, [
+      "A draft is ready, and 1 decision needs you",
+      "Your report is rewritten with your decisions",
+    ]);
     assert.ok(done.run?.steps.some((step) => step.label === "Following up on your decision: Gas"));
   } finally {
     await it.close();

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Parked, Receipt, RunStatus, StepKind, StepStatus } from "../store/store.ts";
 
 /** Everything the screens can ask for. */
+import type { Work } from "./activity.ts";
 export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("connect") }),
   z.strictObject({ type: z.literal("disconnect") }),
@@ -51,6 +52,12 @@ export interface RunView extends RunSummary {
   report: string | null;
   reportIsFinal: boolean;
   receipt: Receipt;
+  /** What the run is busy with right now, if anything. */
+  work: Work | null;
+  /** How far along that work is, between 0 and 1. */
+  progress: number;
+  /** The steps under way, in the words of the step log. */
+  doing: string[];
 }
 
 /** Everything the screens show. Sent whole whenever it changes. */
