@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { codexSearch, searchingWith } from "../src/providers/codex.ts";
+import { type ModelClient, ModelError, type ModelRequest } from "../src/providers/model.ts";
+
+const roots: string[] = [];
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+/** A folder with OpenCode's saved sign-in in it, and a searcher pointed at the fake Codex. */
+function setup(access?: string) {
+  const root = mkdtempSync(join(tmpdir(), "sleep-on-it-codex-"));
+  roots.push(root);
+  const signIn = join(root, "opencode-auth.json");
+  if (access) {
+    const openai = { type: "oauth", access, refresh: "keep-me-out", expires: 1, accountId: "acct" };
+    writeFileSync(signIn, JSON.stringify({ openai }));
+  }
+  const home = join(root, "codex");
+  const client = codexSearch({
+    command: process.execPath,
+    leadingArgs: [
+      "--experimental-strip-types",
+      "--disable-warning=ExperimentalWarning",
+      fileURLToPath(new URL("./fixtures/fake-codex.ts", import.meta.url)),
+    ],
+    home,
+    signIn,
+    model: "openai/small-one",
+  });
+  return { client, home };
+}
+
+const request: ModelRequest = {
+  purpose: "find",
+  system: "Be careful.",
+  prompt: "Find pages.",
+  search: true,
+};
+
+const fails = async (promise: Promise<unknown>, failure: string) =>
+  assert.rejects(promise, (error) => {
+    assert.ok(error instanceof ModelError);
+    assert.equal(error.failure, failure);
+    return true;
+  });
+
+test("a search runs through Codex on the sign-in the app already has", async () => {
+  const { client, home } = setup("good");
+  const reply = await client.complete(request);
+  assert.equal(reply.text, '{"pages": [{"url": "https://example.com/a", "title": "A"}]}');
+  // Opening a page is not a search.
+  assert.equal(reply.searches, 2);
+
+  const call = JSON.parse(readFileSync(join(home, "fake-call.json"), "utf8"));
+  assert.ok(call.args.includes("--search"));
+  assert.equal(call.args[call.args.indexOf("-m") + 1], "small-one");
+  assert.equal(call.args[call.args.indexOf("-s") + 1], "read-only");
+  assert.ok(call.args.includes("--ephemeral"));
+  assert.match(call.prompt, /Be careful\.[\s\S]*Find pages\./);
+
+  // Codex gets the short-lived token only. The one that renews the sign-in stays with
+  // OpenCode, so the two can never invalidate each other's copy.
+  const given = JSON.parse(readFileSync(join(home, "auth.json"), "utf8"));
+  assert.equal(given.tokens.access_token, "good");
+  assert.equal(given.tokens.refresh_token, "");
+  assert.equal(given.tokens.account_id, "acct");
+  assert.ok(!readFileSync(join(home, "auth.json"), "utf8").includes("keep-me-out"));
+  assert.equal(statSync(join(home, "auth.json")).mode & 0o777, 0o600);
+});
+
+test("without a sign-in, or at the usage limit, the search says which", async () => {
+  await fails(setup().client.complete(request), "not-signed-in");
+  await fails(setup("limited").client.complete(request), "usage-limit");
+});
+
+test("only requests that search go to the searcher", async () => {
+  const asked: string[] = [];
+  const named = (name: string): ModelClient => ({
+    async complete() {
+      asked.push(name);
+      return { text: name, costUsd: 0, searches: 0, sources: [], pages: [] };
+    },
+  });
+  const client = searchingWith(named("main"), named("searcher"));
+  await client.complete(request);
+  await client.complete({ ...request, search: false });
+  await client.complete({ ...request, search: false, read: true });
+  assert.deepEqual(asked, ["searcher", "main", "main"]);
+});
