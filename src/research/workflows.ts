@@ -22,6 +22,13 @@ export const stopSignal = defineSignal("stop");
 const MOST_PARKED = 3;
 /** How many times writing may wait out a usage limit before the run gives up. */
 const MOST_WRITING_RESTS = 30;
+/** Added to the time a usage limit says it lifts, so the retry does not arrive early. */
+const SLACK_MS = 30_000;
+/**
+ * A limit that lifts after the morning is not waited for, unless the wait is this short:
+ * the report is worth a little lateness, not a month's.
+ */
+const LONGEST_WAIT_MS = 30 * 60_000;
 /** How long the research into a decision the owner changed may take. */
 const DECISION_WORK_MS = 30 * 60_000;
 
@@ -62,6 +69,14 @@ function failureOf(error: unknown): string | undefined {
   return cause instanceof ApplicationFailure ? (cause.type ?? undefined) : undefined;
 }
 
+/** When the usage limit behind this failure lifts, if the account said. */
+function liftsAt(error: unknown): number | undefined {
+  const cause =
+    error instanceof ActivityFailure || error instanceof ChildWorkflowFailure ? error.cause : error;
+  const [at] = cause instanceof ApplicationFailure ? (cause.details ?? []) : [];
+  return typeof at === "number" ? at : undefined;
+}
+
 /**
  * What a run and each of its parts share: the clock, the stop signal, and waiting out
  * the account's usage limit. The wait is a Temporal timer, so it survives the app
@@ -74,16 +89,32 @@ function pacing(input: RunInput, scope: string) {
   setHandler(stopSignal, () => {
     stopped = true;
   });
-  const researching = () => !stopped && Date.now() < input.deadlineMs - input.reportMarginMs;
+  /** The usage limit will not lift in time: nothing more can be researched tonight. */
+  let spent = false;
+  const limit = input.deadlineMs - input.reportMarginMs;
+  const researching = () => !stopped && !spent && Date.now() < limit;
   async function patiently<T>(step: () => Promise<T>, mayRest: () => boolean): Promise<T> {
     for (;;) {
       try {
         return await step();
       } catch (error) {
         if (failureOf(error) !== "usage-limit" || !mayRest()) throw error;
-        const minutes = Math.max(1, Math.round(input.restMs / 60_000));
-        await local.rest({ runId: input.runId, stepId: `${scope}:rest${++rests}`, minutes });
-        await sleep(input.restMs);
+        // Wait as long as the account says, or the usual rest when it does not say.
+        const lifts = liftsAt(error);
+        const wait =
+          lifts === undefined ? input.restMs : Math.max(lifts - Date.now(), 0) + SLACK_MS;
+        const stepId = `${scope}:rest${++rests}`;
+        if (
+          lifts !== undefined &&
+          Date.now() + wait > Math.max(limit, Date.now() + LONGEST_WAIT_MS)
+        ) {
+          if (!spent) await local.rest({ runId: input.runId, stepId, minutes: 0, spent: true });
+          spent = true;
+          throw error;
+        }
+        const minutes = Math.max(1, Math.round(wait / 60_000));
+        await local.rest({ runId: input.runId, stepId, minutes });
+        await sleep(wait);
       }
     }
   }

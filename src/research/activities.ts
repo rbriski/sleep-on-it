@@ -2,7 +2,7 @@ import { ApplicationFailure, Context } from "@temporalio/activity";
 import { z } from "zod";
 import type { PageReader } from "../providers/browser.ts";
 import type { ModelClient, Purpose } from "../providers/model.ts";
-import { ModelError } from "../providers/model.ts";
+import { ModelError, retryAt } from "../providers/model.ts";
 import type { ReportKind, StepKind, Store } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { type Clerk, policy } from "./policy.ts";
@@ -112,7 +112,16 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
           return reply;
         } catch (error) {
           if (error instanceof ModelError && error.failure !== "temporary") {
-            throw ApplicationFailure.nonRetryable(error.message, error.failure);
+            // A usage limit that says when it lifts lets the run wait exactly that long,
+            // or not wait at all when that is after the morning.
+            const lifts =
+              error.failure === "usage-limit" ? retryAt(error.message, now()) : undefined;
+            throw ApplicationFailure.create({
+              message: error.message,
+              type: error.failure,
+              nonRetryable: true,
+              details: [lifts ?? null],
+            });
           }
           throw error;
         }
@@ -472,8 +481,10 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
     },
 
     /** Noted in the step log: the account's usage limit was reached and the run is waiting. */
-    async rest(args: StepArgs & { minutes: number }): Promise<void> {
-      const label = `ChatGPT's usage limit was reached. Resting for ${args.minutes} minutes.`;
+    async rest(args: StepArgs & { minutes: number; spent?: boolean }): Promise<void> {
+      const label = args.spent
+        ? "ChatGPT's usage limit was reached and does not lift before morning. Writing up what there is."
+        : `ChatGPT's usage limit was reached. Resting for ${args.minutes} minutes.`;
       store.beginStep({ id: args.stepId, runId: args.runId, kind: "rest", label }, now());
       store.finishStep(args.stepId, {}, now());
     },

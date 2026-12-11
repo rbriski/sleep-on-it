@@ -34,7 +34,7 @@ const statusWords = {
 
 const failures: Record<string, string> = {
   "usage-limit":
-    "ChatGPT's usage limit was still in the way when I ran out of time to wait. Ask again later.",
+    "ChatGPT's usage limit ran out and would not lift in time, so I could not finish. What I found is kept; ask again once the limit resets.",
   "not-signed-in": "ChatGPT did not accept the sign-in. Sign in again, then ask once more.",
   interrupted: "This run was interrupted before it could write anything up.",
   updated:
