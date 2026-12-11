@@ -1,4 +1,4 @@
-import type { ModelClient, ModelSize, Source } from "../providers/model.ts";
+import type { ModelClient, ModelSize, Page, Source } from "../providers/model.ts";
 import * as prompts from "./prompts.ts";
 
 /** A claim a page makes, with the passage that says so. */
@@ -55,17 +55,19 @@ export async function readPage(
   model: ModelClient,
   size: ModelSize,
   job: { question: string; subquestion: string; url: string },
+  /** The page as the app's own browser read it. Without it the model fetches the page. */
+  shown?: Page,
 ): Promise<{ fetched: boolean; claims: Claim[]; searches: number; costUsd: number }> {
   const reply = await model.complete({
     purpose: "read",
     system: prompts.system,
-    prompt: prompts.readPrompt(job.question, job.subquestion, job.url),
+    prompt: prompts.readPrompt(job.question, job.subquestion, job.url, shown?.text),
     search: false,
-    read: true,
+    read: !shown,
     size,
   });
   const cost = { searches: reply.searches, costUsd: reply.costUsd };
-  const page = reply.pages.map((fetched) => fetched.text).join("\n");
+  const page = shown?.text ?? reply.pages.map((fetched) => fetched.text).join("\n");
   if (!page.trim()) return { fetched: false, claims: [], ...cost };
   const found = (jsonIn(reply.text) as { claims?: unknown } | undefined)?.claims;
   const claims = (Array.isArray(found) ? found : [])

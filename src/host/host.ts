@@ -12,6 +12,7 @@ import {
 import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
+import { startPageService } from "./page-service.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
 import { schedule } from "./schedule.ts";
 import { latest, stages } from "./stages.ts";
@@ -34,6 +35,11 @@ export interface HostDeps {
   publish(state: AppState): void;
   /** Tells the owner something happened while they were not looking. */
   notify(message: { title: string; body: string; runId: string }): void;
+  /**
+   * Reads a web page in the app's own browser, giving the text a person would see.
+   * Without it the model fetches pages itself, and more sites refuse.
+   */
+  readPage?(url: string): Promise<{ text: string } | null>;
   /** A model other than the default, as OpenCode names it. */
   model?: string;
   now?: () => number;
@@ -76,6 +82,11 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     CODEX_HOME: join(deps.dataDir, "codex"),
   };
   if (deps.model) workerEnv.SLEEP_ON_IT_MODEL = deps.model;
+  const pageService = deps.readPage ? await startPageService(deps.readPage) : undefined;
+  if (pageService) {
+    workerEnv.PAGE_SERVICE_URL = pageService.url;
+    workerEnv.PAGE_SERVICE_TOKEN = pageService.token;
+  }
   const engine: Engine = await startEngine({
     ...deps.engine,
     dataDir: deps.dataDir,
@@ -90,6 +101,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   } catch (error) {
     store.close();
     await engine.stop();
+    await pageService?.close();
     throw error;
   }
 
@@ -317,6 +329,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     async close() {
       clearInterval(timer);
       await engine.stop();
+      await pageService?.close();
       store.close();
     },
   };

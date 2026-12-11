@@ -1,5 +1,6 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import { z } from "zod";
+import type { PageReader } from "../providers/browser.ts";
 import type { ModelClient, Purpose } from "../providers/model.ts";
 import { ModelError } from "../providers/model.ts";
 import type { ReportKind, StepKind, Store } from "../store/store.ts";
@@ -76,6 +77,8 @@ function beating(): () => void {
 export interface ActivityDeps {
   store: Store;
   model: ModelClient;
+  /** Reads pages through the app's own browser, where there is one. */
+  pages?: PageReader;
   now?: () => number;
 }
 
@@ -90,7 +93,7 @@ interface StepArgs {
  * sleep, a timeout) the saved result comes back and the model is not paid twice. The
  * step ID names the job's input, so the same job is never issued under two IDs.
  */
-export function createActivities({ store, model, now = Date.now }: ActivityDeps) {
+export function createActivities({ store, model, pages, now = Date.now }: ActivityDeps) {
   async function step<T extends object>(
     args: StepArgs & { kind: StepKind; label: string },
     work: (model: ModelClient) => Promise<T>,
@@ -231,7 +234,10 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
           subquestion: part(page.subId).text,
           url: page.url,
         };
-        const result = await readPage(model, policy.reader.size, job);
+        // The app's browser gets past sites that refuse anything else. Where there is no
+        // browser, or it gets nothing, the model fetches the page itself.
+        const shown = (await pages?.(page.url)) ?? undefined;
+        const result = await readPage(model, policy.reader.size, job, shown);
         // A quote that is not on the page is dropped here, whatever the model says of it.
         const kept = result.claims.filter((claim) => claim.onPage);
         store.setPageStatus(page.id, !result.fetched ? "failed" : kept.length ? "read" : "empty");

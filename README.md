@@ -41,6 +41,10 @@ with a short page of findings, each showing the pages behind it and how many
 separate sites agree; the research itself is attached below as supporting
 material.
 
+Pages are read in the app's own hidden browser window, as you would see them,
+because many sites turn away anything else. Those pages are loaded from your
+computer and your connection; no reading service sits in between.
+
 The model is reached through bundled copies of
 [OpenCode](https://opencode.ai), which reads and thinks, and OpenAI's Codex,
 which does the web searches. You sign in to your ChatGPT subscription once, in

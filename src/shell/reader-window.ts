@@ -1,0 +1,77 @@
+import { randomBytes } from "node:crypto";
+import { BrowserWindow, session } from "electron";
+
+const LOAD_MS = 25_000;
+/** Many pages fill in their text with scripts after loading. */
+const SETTLE_MS = 2_500;
+const CHECKING = /security verification|just a moment|checking your browser/i;
+const CHECK_WAITS = 6;
+
+/**
+ * Loads one web page in a hidden window and returns the text a person would see. The page
+ * is a stranger: it runs shut in the browser's sandbox, in a session of its own that is
+ * thrown away, with no way to reach the app, open windows, download files or be granted
+ * anything it asks for.
+ */
+export async function readInBrowser(url: string): Promise<{ text: string } | null> {
+  const own = session.fromPartition(`reader-${randomBytes(8).toString("hex")}`, { cache: false });
+  own.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
+  own.setPermissionCheckHandler(() => false);
+  own.on("will-download", (event) => event.preventDefault());
+  const window = new BrowserWindow({
+    show: false,
+    width: 1280,
+    height: 1600,
+    webPreferences: {
+      session: own,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  const contents = window.webContents;
+  contents.setAudioMuted(true);
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  const web = (address: string) => /^https?:\/\//i.test(address);
+  contents.on("will-navigate", (event, address) => {
+    if (!web(address)) event.preventDefault();
+  });
+  contents.on("will-redirect", (event, address) => {
+    if (!web(address)) event.preventDefault();
+  });
+  // The text is there once the page's document is built; pictures, adverts and trackers
+  // can go on loading for much longer and are not waited for.
+  const built = new Promise<void>((resolve) => {
+    contents.once("dom-ready", () => resolve());
+    contents.once("did-fail-load", () => resolve());
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLong = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, LOAD_MS);
+  });
+  try {
+    void contents.loadURL(url).catch(() => {});
+    await Promise.race([built, tooLong]);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    const seen = async (): Promise<string> => {
+      const text: unknown = await contents.executeJavaScript(
+        "document.body ? document.body.innerText : ''",
+      );
+      return typeof text === "string" ? text : "";
+    };
+    let text = await seen();
+    // A site checking that the visitor is a real browser lets it through after a moment.
+    for (let waits = 0; waits < CHECK_WAITS && CHECKING.test(text.slice(0, 400)); waits++) {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      text = await seen();
+    }
+    return text.trim() ? { text } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    window.destroy();
+    await own.clearStorageData().catch(() => {});
+  }
+}

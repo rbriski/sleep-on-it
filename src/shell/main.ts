@@ -13,6 +13,7 @@ import {
 } from "electron";
 import { type Host, startHost } from "../host/host.ts";
 import { locations } from "./locations.ts";
+import { readInBrowser } from "./reader-window.ts";
 
 // Electron wiring only: the window, the bridge to the screens, sleep and wake. Anything that decides what the app does lives in the host.
 
@@ -95,6 +96,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         openCode: { command: found.openCode },
         codex: { command: found.codex },
+        readPage: readInBrowser,
         openExternal: (address) => shell.openExternal(address),
         async exportReport({ name, markdown }) {
           if (!window) return;

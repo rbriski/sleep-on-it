@@ -16,6 +16,16 @@ process starts three child processes and stops them on quit:
   activities. Each job is one short conversation with OpenCode over local HTTP,
   removed when the job ends.
 
+Pages are read through the app's own browser. Many sites (hotels, airlines,
+government pages) refuse anything that is not a real browser, so the shell
+loads each page in a hidden window and takes the text a person would see. The
+window is sandboxed in a throwaway session and can reach nothing in the app,
+open nothing, download nothing and be granted nothing. The worker is a separate
+process, so the host offers the reader to it on a local address with a token
+(`src/host/page-service.ts`). A refusal or security-check screen counts as no
+page, and then, or when there is no browser (tests, `npm run live-run`), the
+model fetches the page itself through OpenCode.
+
 Web searches are the exception: the worker runs Codex (the pinned
 `@openai/codex` package) once per search, because OpenCode's own search is a
 free shared service that refuses heavy use. Codex is given only the short-lived
@@ -67,7 +77,7 @@ app never holds a password or a key.
 | Layer | Files | Owns | Must not |
 | --- | --- | --- | --- |
 | shell | `src/shell/locations.ts`, `src/shell/main.ts`, `src/shell/preload.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
-| host | `src/host/activity.ts`, `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
+| host | `src/host/activity.ts`, `src/host/host.ts`, `src/host/protocol.ts`, `src/host/schedule.ts`, `src/host/stages.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
 | engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps. | Know anything about research, the model or the screens. |
 | research | `src/research/activities.ts`, `src/research/clerks.ts`, `src/research/policy.ts`, `src/research/prompts.ts`, `src/research/report.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
 | providers | `src/providers/codex.ts`, `src/providers/model.ts`, `src/providers/opencode.ts` | The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job. | Store anything or decide what to research. |

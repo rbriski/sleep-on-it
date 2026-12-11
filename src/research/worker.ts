@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NativeConnection, Worker } from "@temporalio/worker";
+import { browserPages } from "../providers/browser.ts";
 import { codexSearch, searchingWith } from "../providers/codex.ts";
 import type { ModelClient } from "../providers/model.ts";
 import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../providers/opencode.ts";
@@ -44,7 +45,11 @@ const model: ModelClient = searchingWith(
 const bundled = fileURLToPath(new URL("./workflows.js", import.meta.url));
 const store = new Store(join(env.SLEEP_ON_IT_DATA, "sleep-on-it.sqlite"));
 const connection = await NativeConnection.connect({ address: env.TEMPORAL_ADDRESS });
-const activities = createActivities({ store, model });
+// Inside the app, pages are read through its own browser window.
+const pages = env.PAGE_SERVICE_URL
+  ? browserPages({ url: env.PAGE_SERVICE_URL, token: env.PAGE_SERVICE_TOKEN ?? "" })
+  : undefined;
+const activities = createActivities({ store, model, pages });
 const queue = queues(TASK_QUEUE);
 const common = { connection, namespace: env.TEMPORAL_NAMESPACE, activities };
 // How much of each kind of work runs at once. This is the pacing against the account's
