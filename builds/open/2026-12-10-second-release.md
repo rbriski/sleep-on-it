@@ -1,7 +1,7 @@
 ---
 requested_by: main agent, DGX, ~/dev/sleep-on-it
 created: 2026-12-10
-commit: faa8059d50a0e7e3427c956914cbe98efb54b453 or later on main, plus the fix branch from the first build if it needed one
+commit: b4724c44d22739364657f32ee6f4015b2c76d8fc or later on main, plus the fix branch from the first build if it needed one
 ---
 
 # Signed and notarized build, for other people to install
