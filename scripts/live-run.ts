@@ -3,13 +3,17 @@
 // Sign in first with `npm run live-check`; both use .data/app in the repo.
 //
 //   npm run live-run -- "Your question"
+//   npm run live-run -- --overnight "Your question"
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../src/host/host.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const given = process.argv.slice(2);
+// --overnight works until 7 in the morning at the latest, as the app's overnight choice does.
+const mode = given.includes("--overnight") ? "overnight" : "nap";
 const question =
-  process.argv.slice(2).join(" ") ||
+  given.filter((word) => word !== "--overnight").join(" ") ||
   "Which heat pump should I buy for a 1,900 sq ft house in a cold climate, and what will it really cost to run?";
 const dataDir = here("../.data/app");
 mkdirSync(dataDir, { recursive: true });
@@ -52,7 +56,7 @@ if (!host.state().connected) {
 }
 const started = Date.now();
 const stamp = () => `${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s`;
-await host.handle({ type: "start", question, mode: "nap" });
+await host.handle({ type: "start", question, mode });
 console.log(`${stamp()}  Asked: ${question}`);
 
 const seen = new Map<string, string>();
