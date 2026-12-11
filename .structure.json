@@ -11,7 +11,7 @@
     "src/research/worker.ts",
     "src/research/workflows.ts"
   ],
-  "tooling": ["src/research/clerks.ts", "src/research/policy.ts"],
+  "tooling": ["src/research/clerks.ts", "src/research/policy.ts", "src/providers/codex.ts"],
   "public": [],
   "schema": [],
   "fenced": [
