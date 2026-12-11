@@ -37,7 +37,7 @@ app never holds a password or a key.
 | research | `src/research/activities.ts`, `src/research/prompts.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflow, its activities, prompts and budget rules, and the worker that runs them. | Talk to the model except through providers, or put notes into Temporal history. |
 | providers | `src/providers/model.ts`, `src/providers/opencode.ts` | The model: OpenCode on a ChatGPT subscription. Starting it shut in its own folder, sign-in, and one request per research step. | Store anything or decide what to research. |
 | store | `src/store/store.ts` | The app database: runs, steps, notes, parked questions, reports. | Decide behaviour. |
-| ui | `src/ui/app.ts`, `src/ui/format.ts`, `src/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
+| ui | `src/ui/app.ts`, `src/ui/format.ts`, `src/ui/graph.ts`, `src/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
 <!-- structure:layers:end -->
 
 Only `src/shell/` imports Electron. Everything else takes what it needs as
