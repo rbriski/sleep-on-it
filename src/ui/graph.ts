@@ -25,6 +25,8 @@ const names: Record<string, string> = {
   read: "Read",
   check: "Check",
   gap: "Look for gaps",
+  sift: "Look for contradictions",
+  compare: "Compare",
   write: "Write sections",
   decide: "Find your decisions",
   next: "Read the draft for what to look into",

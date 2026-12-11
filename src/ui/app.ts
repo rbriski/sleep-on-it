@@ -112,7 +112,9 @@ function statusHtml(run: RunView): string {
           <p class="big">Thinking it over. Ready by ${h(clock(run.deadlineMs))}.</p>
           <p>${plural(receipt.steps, "step")} so far
             · ${receipt.searches} ${receipt.searches === 1 ? "search" : "searches"}
-            · ${plural(receipt.sources, "source")} read</p>
+            · ${plural(receipt.sources, "page")} read
+            · ${plural(receipt.supported, "checked claim")}
+            ${receipt.cycles.length > 0 ? `· report written ${receipt.cycles.length === 1 ? "once" : `${receipt.cycles.length} times`}` : ""}</p>
           <p class="quiet">You can close the lid. I'll pick up where I left off when it opens.</p>
           <button data-action="stop" ${stopping === run.id ? "disabled" : ""}>
             ${stopping === run.id ? "Writing up what I have…" : "Wake up early and write it up"}</button>
@@ -125,7 +127,11 @@ function statusHtml(run: RunView): string {
     ["Retries", String(receipt.retries)],
     ["Sleeps survived", String(receipt.sleeps)],
     ["Searches", String(receipt.searches)],
-    ["Sources read", String(receipt.sources)],
+    ["Pages read", String(receipt.sources)],
+    ["Claims checked", String(receipt.claims)],
+    ["Held up", String(receipt.supported)],
+    ["Contradictions found", String(receipt.conflicts)],
+    ["Times the report was written", String(receipt.cycles.length)],
     ["Took", took],
   ];
   // A ChatGPT subscription has no price per step, so cost only shows when there is one.
@@ -241,9 +247,26 @@ function showRun(run: RunView) {
     run.status === "running" ? "How I'm working through it" : "How I worked through it",
   );
   set("graph", graphSvg(stages(run)));
-  set(
-    "log",
-    run.steps
+  set("log", logHtml(run.steps));
+}
+
+/** The most finished steps listed; a night does thousands, and the graph has the count. */
+const MOST_LISTED = 80;
+
+/**
+ * The step log: everything still under way or failed, and the latest finished steps.
+ * Earlier ones are counted, not listed.
+ */
+function logHtml(steps: RunView["steps"]): string {
+  const finished = steps.filter((step) => step.status === "done").length;
+  const hidden = Math.max(0, finished - MOST_LISTED);
+  let skipped = 0;
+  const shown = steps.filter((step) => step.status !== "done" || ++skipped > hidden);
+  const earlier =
+    hidden > 0 ? `<li class="earlier">${plural(hidden, "earlier step")} finished</li>` : "";
+  return (
+    earlier +
+    shown
       .map((step) => {
         const count =
           step.status === "running" ? `try ${step.attempts}` : `took ${step.attempts} tries`;
@@ -251,7 +274,7 @@ function showRun(run: RunView) {
         const why = step.error ? `<span class="why">${h(step.error)}</span>` : "";
         return `<li class="${step.status}">${h(step.label)}${tries}${why}</li>`;
       })
-      .join(""),
+      .join("")
   );
 }
 

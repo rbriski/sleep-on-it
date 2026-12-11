@@ -49,11 +49,53 @@ Reply with JSON only:
 {"searches": ["...", "..."]}`;
 }
 
+/** The most pairs of claims one part has compared. */
+export const MOST_PAIRS = 8;
+
+export function siftPrompt(question: string, subquestion: string, supported: Claim[]): string {
+  return `The owner's overall question:
+"""${question}"""
+
+The part being researched:
+"""${subquestion}"""
+
+What different pages said, each point checked against its own page:
+${supported.map((claim, i) => `${i + 1}. ${claim.text}`).join("\n")}
+
+Which of these points look as if they cannot both be right: different figures for the same thing, opposite advice, one saying something is possible and another that it is not? Name at most ${MOST_PAIRS} pairs, the ones that matter most to the owner's question, by their numbers. Points that merely cover different things, or one being more detailed than the other, are not a contradiction. Most parts have none or a few.
+
+Reply with JSON only:
+{"pairs": [[3, 17]]}`;
+}
+
+export function comparePrompt(first: Claim, second: Claim): string {
+  return `Two statements from different web pages, each with the passage it was taken from.
+
+First:
+"""${first.text}"""
+Its passage:
+"""${first.quote}"""
+
+Second:
+"""${second.text}"""
+Its passage:
+"""${second.quote}"""
+
+Going by the passages, do the two contradict each other?
+- "conflict": they are about the same thing and cannot both be right.
+- "agree": they are about the same thing and are consistent.
+- "unrelated": they are about different things, places, dates or cases, so both can be right.
+
+Reply with JSON only. "note" says in one plain sentence what differs, naming both figures or positions:
+{"verdict": "conflict", "note": "..."}`;
+}
+
 export function writePrompt(
   question: string,
   subquestion: string,
   supported: Claim[],
   pages: Map<string, Page>,
+  disagreements: string[] = [],
 ): string {
   return `The owner's overall question:
 """${question}"""
@@ -64,11 +106,14 @@ Write the section of the report that covers this part:
 Everything established for this part, each point checked against the page it came from:
 ${listed(supported, pages) || "(nothing was established)"}
 
+Where pages were found to contradict each other:
+${disagreements.map((line) => `- ${line}`).join("\n") || "(nowhere)"}
+
 Write the section in markdown, 100 to 350 words.
 - Start with a "### " heading of a few plain words.
 - Use only the points above. Do not add facts, figures or sources of your own.
 - After each fact, cite its page as a markdown link, exactly as given.
-- Where points disagree, say so and give both. Where the part is left unanswered, say what is missing in one sentence.
+- Where pages contradict each other, say so plainly and give both sides with their pages; do not pick one silently. Where the part is left unanswered, say what is missing in one sentence.
 - If nothing was established, write the heading and one sentence saying the research found nothing reliable on this.
 - Plain words, no filler.`;
 }
@@ -112,6 +157,7 @@ export function reportPrompt(
   sections: string[],
   parked: Parked[],
   unsupported: Claim[],
+  disagreements: string[] = [],
 ): string {
   return `The owner's question:
 """${question}"""
@@ -121,6 +167,9 @@ ${sections.join("\n\n") || "(no sections: say plainly that the research found no
 
 Decisions:
 ${decisionsListed(parked) || "(none)"}
+
+Where pages were found to contradict each other:
+${disagreements.map((line) => `- ${line}`).join("\n") || "(nowhere)"}
 
 Some claims that pages made but their own text did not bear out:
 ${unsupported.map((claim) => `- ${claim.text}`).join("\n") || "(none)"}

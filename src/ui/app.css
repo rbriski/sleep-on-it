@@ -507,3 +507,7 @@ body.night .log {
   cursor: pointer;
   font-weight: 600;
 }
+.earlier {
+  list-style: none;
+  opacity: 0.6;
+}

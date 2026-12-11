@@ -7,6 +7,8 @@ export type Clerk =
   | "reader"
   | "checker"
   | "gap-finder"
+  | "sifter"
+  | "comparer"
   | "writer"
   | "decider"
   | "director";
@@ -48,5 +50,15 @@ export const policy: Record<Clerk, Row> = {
   director: {
     size: "large",
     evidence: "Not measured. One call each time the report is rewritten.",
+  },
+  sifter: {
+    size: "large",
+    evidence: "Not measured. One call per part, over all its checked claims.",
+  },
+  comparer: {
+    size: "small",
+    evidence:
+      "Not measured. Same shape of job as the checker (two short texts, one verdict), which " +
+      "the small model does with 2.9% wrong; score it before trusting the count of conflicts.",
   },
 };

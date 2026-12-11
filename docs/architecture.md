@@ -29,7 +29,10 @@ question. The parent plans the parts, starts the children, then finds the
 decisions that are the owner's, writes the report around the children's
 sections, and waits for the owner's answers. Each child searches, reads every
 new page, checks every claim, asks what is still missing, and repeats for a
-bounded number of rounds before writing its section.
+bounded number of rounds. A page that will not load is tried once more. Before
+writing its section the child has a model name pairs of checked claims that
+look contradictory, and each pair is compared with its two passages; confirmed
+contradictions are recorded and must be stated in the section and the report.
 
 Overnight the parent then loops until the deadline: it adds a part for each
 answer the owner might give to a decision, asks a model to read the findings

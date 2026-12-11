@@ -28,6 +28,7 @@ export function layOut(
   given: Findings,
   sections: string[],
   read: Page[],
+  disagreements: string[] = [],
 ): { markdown: string; findings: number; wellBacked: number } {
   const pages = new Map(read.map((page) => [page.url, page]));
   let wellBacked = 0;
@@ -52,6 +53,9 @@ export function layOut(
       ? `---\n\n${SUPPORT_HEADING}\nThe research behind the findings, part by part. Every fact here was checked against the page it links to.`
       : "",
     ...sections,
+    disagreements.length
+      ? `### Where sources disagree\n${disagreements.map((line) => `- ${line}`).join("\n")}`
+      : "",
   ];
   return { markdown: parts.filter(Boolean).join("\n\n"), findings: findings.length, wellBacked };
 }

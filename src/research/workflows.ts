@@ -126,7 +126,16 @@ export async function partRun(input: PartInput): Promise<void> {
         return optional(stepId, () => small.read({ runId, stepId, pageId }));
       }),
     );
-    const claimIds = read.flatMap((result) => result?.claimIds ?? []);
+    // A page that would not load gets one more try; many sites refuse only now and then.
+    const again = await Promise.all(
+      pageIds
+        .filter((_, index) => read[index]?.failed)
+        .map((pageId) => {
+          const stepId = `read:${pageId}:again`;
+          return optional(stepId, () => small.read({ runId, stepId, pageId }));
+        }),
+    );
+    const claimIds = [...read, ...again].flatMap((result) => result?.claimIds ?? []);
     const checked = await Promise.all(
       claimIds.map((claimId) => {
         const stepId = `check:${claimId}`;
@@ -141,6 +150,18 @@ export async function partRun(input: PartInput): Promise<void> {
     const searches = gaps?.searches ?? [];
     searched.push(...searches);
     next = searches;
+  }
+
+  // Before writing up: do any of the checked claims contradict each other?
+  if (researching()) {
+    const siftId = `${subId}:sift`;
+    const sifted = await optional(siftId, () => large.sift({ runId, stepId: siftId, subId }));
+    await Promise.all(
+      (sifted?.pairs ?? []).map(({ a, b }) => {
+        const stepId = `compare:${a}|${b}`;
+        return optional(stepId, () => small.compare({ runId, stepId, a, b }));
+      }),
+    );
   }
 
   let rests = 0;

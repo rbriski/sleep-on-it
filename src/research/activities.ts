@@ -24,6 +24,11 @@ const decideReply = z.object({
     .default([]),
 });
 
+const siftReply = z.object({ pairs: z.array(z.array(z.number())).default([]) });
+const compareReply = z.object({
+  verdict: z.string(),
+  note: z.string().default(""),
+});
 const nextReply = z.object({
   parts: z.array(z.object({ text: z.string() })).default([]),
 });
@@ -40,6 +45,8 @@ const reportReply = z.object({
 
 /** How many unsupported claims the report writer is shown; a night gathers hundreds. */
 const MOST_UNSUPPORTED_SHOWN = 30;
+/** How many disagreements the report writer is shown; all of them are attached. */
+const MOST_DISAGREEMENTS_SHOWN = 20;
 /** How many times in a row a step may fail with the very same reason. */
 const SAME_FAILURES = 4;
 const MOST_NEW_SEARCHES = 3;
@@ -158,6 +165,22 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       .claims(runId)
       .filter((claim) => claim.status === "supported" && (!subId || claim.subId === subId));
   const pagesById = (runId: string) => new Map(store.pages(runId).map((page) => [page.id, page]));
+  /** Each contradiction found, as a line naming what differs and the two pages. */
+  const disagreements = (runId: string, subId?: string) => {
+    const pages = pagesById(runId);
+    const claims = new Map(store.claims(runId).map((claim) => [claim.id, claim]));
+    const link = (claimId: string) => {
+      const page = pages.get(claims.get(claimId)?.pageId ?? "");
+      return page ? `[${page.title || page.url}](${page.url})` : "a page";
+    };
+    return store
+      .conflicts(runId)
+      .filter((conflict) => !subId || conflict.subId === subId)
+      .map(
+        (conflict) =>
+          `${conflict.note} (${link(conflict.claimA)} against ${link(conflict.claimB)})`,
+      );
+  };
 
   return {
     /** The Planner: the question, cut into parts that are researched on their own. */
@@ -196,7 +219,9 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
     },
 
     /** The Reader: what one page says on its part of the question. */
-    async read(args: StepArgs & { pageId: string }): Promise<{ claimIds: string[] } & StepCost> {
+    async read(
+      args: StepArgs & { pageId: string },
+    ): Promise<{ claimIds: string[]; failed: boolean } & StepCost> {
       const page = store.page(args.pageId);
       if (!page) throw missing(`page ${args.pageId}`);
       const label = `Reading: ${page.title || page.url}`;
@@ -210,7 +235,10 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
         // A quote that is not on the page is dropped here, whatever the model says of it.
         const kept = result.claims.filter((claim) => claim.onPage);
         store.setPageStatus(page.id, !result.fetched ? "failed" : kept.length ? "read" : "empty");
-        return { claimIds: store.addClaims(page, kept).map((claim) => claim.id) };
+        return {
+          claimIds: store.addClaims(page, kept).map((claim) => claim.id),
+          failed: !result.fetched,
+        };
       });
     },
 
@@ -250,6 +278,61 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       );
     },
 
+    /** The Sifter: which checked claims of one part look as if they cannot both be right. */
+    async sift(
+      args: StepArgs & { subId: string },
+    ): Promise<{ pairs: { a: string; b: string }[] } & StepCost> {
+      const sub = part(args.subId);
+      return step(
+        { ...args, kind: "sift", label: `Looking for contradictions: ${sub.text}` },
+        async (model) => {
+          const claims = supported(args.runId, sub.id);
+          if (claims.length < 2) return { pairs: [] };
+          const prompt = prompts.siftPrompt(question(args.runId), sub.text, claims);
+          const reply = parseJson(await ask(model, "sifter", "sift", prompt), siftReply);
+          const seen = new Set<string>();
+          const pairs: { a: string; b: string }[] = [];
+          for (const [first, second] of reply.pairs) {
+            const a = claims[first - 1];
+            const b = claims[second - 1];
+            // Two claims from one page are that page's business, not a disagreement.
+            if (!a || !b || a.pageId === b.pageId) continue;
+            const key = [a.id, b.id].sort().join("|");
+            if (seen.has(key) || pairs.length === prompts.MOST_PAIRS) continue;
+            seen.add(key);
+            pairs.push({ a: a.id, b: b.id });
+          }
+          return { pairs };
+        },
+      );
+    },
+
+    /** The Comparer: do two checked claims, read with their passages, contradict each other. */
+    async compare(
+      args: StepArgs & { a: string; b: string },
+    ): Promise<{ conflict: boolean } & StepCost> {
+      const first = store.claim(args.a);
+      const second = store.claim(args.b);
+      if (!first || !second) throw missing(`claims ${args.a} and ${args.b}`);
+      const label = `Comparing: ${first.text} / ${second.text}`;
+      return step({ ...args, kind: "compare", label }, async (model) => {
+        const prompt = prompts.comparePrompt(first, second);
+        const reply = parseJson(await ask(model, "comparer", "compare", prompt), compareReply);
+        const conflict = reply.verdict.trim().toLowerCase() === "conflict";
+        if (conflict) {
+          store.addConflict({
+            id: args.stepId,
+            runId: args.runId,
+            subId: first.subId,
+            claimA: first.id,
+            claimB: second.id,
+            note: reply.note.trim() || `"${first.text}" against "${second.text}"`,
+          });
+        }
+        return { conflict };
+      });
+    },
+
     /** The Writer: one section, from the checked claims of one part. */
     async write(args: StepArgs & { subId: string }): Promise<StepCost> {
       const sub = part(args.subId);
@@ -259,6 +342,7 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
           sub.text,
           supported(args.runId, sub.id),
           pagesById(args.runId),
+          disagreements(args.runId, sub.id),
         );
         store.saveSection(sub, (await ask(model, "writer", "write", prompt)).trim());
         return {};
@@ -364,11 +448,12 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
           sections,
           store.parked(args.runId),
           claims.filter((claim) => claim.status === "unsupported").slice(0, MOST_UNSUPPORTED_SHOWN),
+          disagreements(args.runId).slice(0, MOST_DISAGREEMENTS_SHOWN),
         );
         const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
         given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);
         const read = store.pages(args.runId).filter((page) => page.status === "read");
-        const laid = layOut(given, sections, read);
+        const laid = layOut(given, sections, read, disagreements(args.runId));
         store.saveReport(args.runId, args.kind, laid.markdown, now());
         store.saveCycle(args.runId, { n: args.cycle, ...laid }, now());
         return { supported: claims.filter((claim) => claim.status === "supported").length };

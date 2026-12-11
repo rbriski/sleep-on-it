@@ -8,6 +8,8 @@ export type StepKind =
   | "read"
   | "check"
   | "gap"
+  | "sift"
+  | "compare"
   | "write"
   | "decide"
   | "next"
@@ -76,6 +78,17 @@ export interface Claim {
   status: ClaimStatus;
 }
 
+/** Two checked claims, from different pages, that cannot both be right. */
+export interface Conflict {
+  id: string;
+  runId: string;
+  subId: string;
+  claimA: string;
+  claimB: string;
+  /** What differs, in a sentence. */
+  note: string;
+}
+
 export interface Parked {
   id: string;
   runId: string;
@@ -108,6 +121,8 @@ export interface Receipt {
   sources: number;
   claims: number;
   supported: number;
+  /** Pairs of checked claims found to contradict each other. */
+  conflicts: number;
   costUsd: number;
   startedMs: number;
   finishedMs: number | null;
@@ -144,6 +159,11 @@ CREATE TABLE IF NOT EXISTS claims (
   status TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS claims_by_sub ON claims(sub_id);
+CREATE TABLE IF NOT EXISTS conflicts (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL, sub_id TEXT NOT NULL,
+  claim_a TEXT NOT NULL REFERENCES claims(id), claim_b TEXT NOT NULL REFERENCES claims(id),
+  note TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sections (
   sub_id TEXT PRIMARY KEY REFERENCES subquestions(id), run_id TEXT NOT NULL,
   markdown TEXT NOT NULL
@@ -443,6 +463,31 @@ export class Store {
     this.#run("UPDATE claims SET status = ? WHERE id = ?", status, id);
   }
 
+  addConflict(conflict: Conflict): void {
+    this.#run(
+      "INSERT OR IGNORE INTO conflicts (id, run_id, sub_id, claim_a, claim_b, note) VALUES (?, ?, ?, ?, ?, ?)",
+      conflict.id,
+      conflict.runId,
+      conflict.subId,
+      conflict.claimA,
+      conflict.claimB,
+      conflict.note,
+    );
+  }
+
+  conflicts(runId: string): Conflict[] {
+    return this.#all("SELECT * FROM conflicts WHERE run_id = ? ORDER BY rowid", runId).map(
+      (row) => ({
+        id: row.id as string,
+        runId: row.run_id as string,
+        subId: row.sub_id as string,
+        claimA: row.claim_a as string,
+        claimB: row.claim_b as string,
+        note: row.note as string,
+      }),
+    );
+  }
+
   saveSection(sub: Subquestion, markdown: string): void {
     this.#run(
       "INSERT OR REPLACE INTO sections (sub_id, run_id, markdown) VALUES (?, ?, ?)",
@@ -582,6 +627,7 @@ export class Store {
       sources: read.n as number,
       claims: claims.n as number,
       supported: claims.supported as number,
+      conflicts: this.conflicts(runId).length,
       costUsd: totals.cost as number,
       startedMs: run.createdMs,
       finishedMs: run.finishedMs,

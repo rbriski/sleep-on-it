@@ -5,6 +5,8 @@ export type Purpose =
   | "read"
   | "support"
   | "gap"
+  | "sift"
+  | "compare"
   | "write"
   | "decide"
   | "next"

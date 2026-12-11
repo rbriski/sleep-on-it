@@ -7,7 +7,8 @@ sleep. It works through the night on your own ChatGPT account, survives your
 laptop going to sleep, and leaves you three things in the morning:
 
 - a report in which every fact links to the page it came from;
-- a receipt of the night: pages read, claims checked, retries, sleeps survived;
+- a receipt of the night: pages read, claims checked, contradictions found,
+  retries, sleeps survived;
 - a short list of decisions it parked for you, each with the assumption it used
   in the meantime. Answer them and it finishes the report.
 
@@ -24,7 +25,7 @@ and carries on.
 The research is done as many small jobs, each one model call that remembers
 nothing of the others: search for pages on one part of the question, read one
 page and list what it says with the exact passage, check that one passage
-really supports one claim. The app's own code, not a model, keeps the ledger of
+really supports one claim, compare two claims that look contradictory. The app's own code, not a model, keeps the ledger of
 pages and claims and decides what runs next, so no job is ever done twice. A
 quote that is not on its page is thrown away by code. Which model does which
 job is decided by measurement (`npm run eval`): the smaller model reads and
