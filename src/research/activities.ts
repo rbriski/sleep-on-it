@@ -76,7 +76,14 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
         throw error;
       }
     };
-    const result = await work(ask);
+    let result: T;
+    try {
+      result = await work(ask);
+    } catch (error) {
+      // Kept on the step, so the owner can see why it is being tried again.
+      store.noteStepError(args.stepId, (error as Error).message);
+      throw error;
+    }
     // The cost includes any earlier attempts at this step that were paid for and failed.
     const full = { ...result, costUsd: store.step(args.stepId)?.costUsd ?? 0 };
     store.finishStep(args.stepId, full, now());

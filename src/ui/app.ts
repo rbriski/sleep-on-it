@@ -123,7 +123,7 @@ function statusHtml(run: RunView): string {
   if (receipt.costUsd > 0) rows.push(["Cost", money(receipt.costUsd)]);
   const problem =
     run.status === "failed"
-      ? `<p class="problem">${h(failures[run.failure ?? ""] ?? `Something went wrong: ${run.failure}`)}</p>`
+      ? `<p class="problem">${h(failures[run.failure ?? ""] ?? unexplained(run))}</p>`
       : "";
   return `${problem}
     <div class="receipt">
@@ -167,6 +167,14 @@ function decisionsHtml(run: RunView): string {
   return `<div class="decisions"><h2>${heading}</h2>${cards}${foot}</div>`;
 }
 
+/** A failure with no wording of its own: say what the last failed step reported. */
+function unexplained(run: RunView): string {
+  const last = run.steps.findLast((step) => step.error)?.error;
+  return last
+    ? `I could not finish. The last thing that went wrong: ${last}`
+    : "Something went wrong and I could not finish.";
+}
+
 function showRun(run: RunView) {
   set(
     "heading",
@@ -181,8 +189,11 @@ function showRun(run: RunView) {
     "log",
     run.steps
       .map((step) => {
-        const tries = step.attempts > 1 ? ` <small>took ${step.attempts} tries</small>` : "";
-        return `<li class="${step.status}">${h(step.label)}${tries}</li>`;
+        const count =
+          step.status === "running" ? `try ${step.attempts}` : `took ${step.attempts} tries`;
+        const tries = step.attempts > 1 ? ` <small>${count}</small>` : "";
+        const why = step.error ? `<span class="why">${h(step.error)}</span>` : "";
+        return `<li class="${step.status}">${h(step.label)}${tries}${why}</li>`;
       })
       .join(""),
   );

@@ -29,6 +29,8 @@ export interface Step {
   startedMs: number;
   finishedMs: number | null;
   result: unknown;
+  /** Why the latest attempt failed. Cleared when the step succeeds. */
+  error: string | null;
 }
 
 export interface Note {
@@ -73,7 +75,7 @@ CREATE TABLE IF NOT EXISTS steps (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL,
   label TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL,
   cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
-  started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT
+  started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT, error TEXT
 );
 CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
 CREATE TABLE IF NOT EXISTS notes (
@@ -114,6 +116,7 @@ const toStep = (row: Row): Step => ({
   startedMs: row.started_ms as number,
   finishedMs: row.finished_ms as number | null,
   result: row.result === null ? undefined : JSON.parse(row.result as string),
+  error: (row.error as string | null) ?? null,
 });
 
 /**
@@ -130,6 +133,11 @@ export class Store {
       "PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;",
     );
     this.#db.exec(schema);
+    // Databases made before a column existed get it added here.
+    const columns = this.#db.prepare("PRAGMA table_info(steps)").all() as { name: string }[];
+    if (!columns.some((column) => column.name === "error")) {
+      this.#db.exec("ALTER TABLE steps ADD COLUMN error TEXT");
+    }
   }
 
   close(): void {
@@ -211,11 +219,16 @@ export class Store {
 
   finishStep(id: string, result: unknown, nowMs: number): void {
     this.#run(
-      "UPDATE steps SET status = 'done', result = ?, finished_ms = ? WHERE id = ?",
+      "UPDATE steps SET status = 'done', result = ?, error = NULL, finished_ms = ? WHERE id = ?",
       JSON.stringify(result ?? null),
       nowMs,
       id,
     );
+  }
+
+  /** Keeps why an attempt failed, so the owner can see it while the step is retried. */
+  noteStepError(id: string, message: string): void {
+    this.#run("UPDATE steps SET error = ? WHERE id = ?", message.slice(0, 1000), id);
   }
 
   failStep(id: string, nowMs: number): void {

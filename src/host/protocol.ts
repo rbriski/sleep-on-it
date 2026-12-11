@@ -37,6 +37,8 @@ export interface StepView {
   label: string;
   status: StepStatus;
   attempts: number;
+  /** Why the latest attempt failed, while the step is unfinished. */
+  error: string | null;
 }
 
 export interface RunView extends RunSummary {

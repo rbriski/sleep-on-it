@@ -367,3 +367,9 @@ nav {
 body.night .log {
   color: var(--ink);
 }
+
+.log li .why {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.85em;
+}

@@ -41,11 +41,15 @@ export interface Engine {
   namespace: string;
   client: Client;
   pids(): { server: number; worker: number; services: Record<string, number> };
+  /** Starts one of the extra services afresh, for one that only reads its settings at start. */
+  restart(service: string): Promise<void>;
   stop(): Promise<void>;
 }
 
 interface Supervised {
   pid(): number;
+  /** Ends the running process and waits for its replacement to be started. */
+  restart(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -54,20 +58,34 @@ function supervise(start: () => RunningProcess, started: () => void): Supervised
   let stopping = false;
   let pause = 250;
   let current = start();
+  let restarting: (() => void) | undefined;
   const watch = (running: RunningProcess, since: number) => {
     void running.exited.then(async () => {
       if (stopping) return;
-      pause = Date.now() - since > 30_000 ? 250 : Math.min(pause * 2, 5000);
-      await delay(pause);
-      if (stopping) return;
+      if (restarting) {
+        pause = 250;
+      } else {
+        pause = Date.now() - since > 30_000 ? 250 : Math.min(pause * 2, 5000);
+        await delay(pause);
+        if (stopping) return;
+      }
       current = start();
       started();
       watch(current, Date.now());
+      restarting?.();
+      restarting = undefined;
     });
   };
   watch(current, Date.now());
   return {
     pid: () => current.child.pid ?? 0,
+    async restart() {
+      const replaced = new Promise<void>((resolve) => {
+        restarting = resolve;
+      });
+      await current.stop();
+      await replaced;
+    },
     async stop() {
       stopping = true;
       await current.stop();
@@ -239,6 +257,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         worker: worker?.pid() ?? 0,
         services: Object.fromEntries(services.map((s) => [s.service.name, s.running.pid()])),
       }),
+      async restart(name) {
+        const found = services.find(({ service }) => service.name === name);
+        if (!found) throw new Error(`No service named ${name}`);
+        await found.running.restart();
+      },
       async stop() {
         await stopAll();
         await rm(record(dataDir), { force: true });

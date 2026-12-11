@@ -125,7 +125,14 @@ async function request(
     );
   }
   if (!response.ok) {
-    throw new ModelError("temporary", `The model runtime refused a request (${response.status}).`);
+    const problem = (await response.json().catch(() => undefined)) as
+      | { data?: { message?: string } }
+      | undefined;
+    const detail = problem?.data?.message ? `: ${problem.data.message}` : ".";
+    throw new ModelError(
+      "temporary",
+      `The model runtime refused a request (${response.status})${detail}`,
+    );
   }
   return response.json().catch(() => undefined);
 }
@@ -156,6 +163,9 @@ export async function isConnected(server: OpenCodeServer): Promise<boolean> {
 /**
  * Signs in to a ChatGPT subscription. OpenCode owns the browser login and keeps the
  * tokens; this app never sees a password or a key.
+ *
+ * OpenCode only uses a sign-in it had when it started: afterwards it lists the account as
+ * connected but refuses every message. Restart it after this returns.
  */
 export async function signIn(
   server: OpenCodeServer,
@@ -177,11 +187,6 @@ export async function signIn(
   // OpenCode waits up to five minutes for the browser to come back to it.
   const done = await request(server, `${path}/callback`, "POST", { method }, 330_000);
   if (done !== true) throw new Error("Sign-in did not finish. Nothing was connected.");
-  // OpenCode takes a moment to start using a new sign-in; a request sent at once can fail.
-  for (let tries = 0; tries < 20 && !(await isConnected(server).catch(() => false)); tries++) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  await new Promise((resolve) => setTimeout(resolve, 1500));
 }
 
 export async function signOut(server: OpenCodeServer): Promise<void> {
@@ -272,6 +277,15 @@ export function openCode(options: { server: OpenCodeServer; model: string }): Mo
               part.state?.status === "completed",
           ).length;
         return { text, costUsd: message.info?.cost ?? 0, searches, sources: linkedSources(text) };
+      } catch (error) {
+        // Without a sign-in OpenCode fails in a way that looks like any other fault.
+        // Trying again cannot help, so say what is really wrong.
+        if (error instanceof ModelError && error.failure === "temporary") {
+          if (!(await isConnected(server).catch(() => true))) {
+            throw new ModelError("not-signed-in", "ChatGPT is not signed in.");
+          }
+        }
+        throw error;
       } finally {
         // Each step is its own conversation; nothing is kept in OpenCode afterwards.
         await request(server, path, "DELETE").catch(() => undefined);

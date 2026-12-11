@@ -78,6 +78,12 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     throw error;
   }
 
+  // OpenCode reads the sign-in only as it starts, so it is started afresh after a change.
+  const restartOpenCode = async () => {
+    await engine.restart(service.name);
+    await waitForOpenCode(server);
+  };
+
   const view = (id: string): RunView | null => {
     const run = store.run(id);
     const receipt = store.receipt(id, now());
@@ -90,9 +96,14 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       createdMs: run.createdMs,
       failure: run.failure,
       deadlineMs: run.deadlineMs,
-      steps: store
-        .steps(id)
-        .map(({ id, kind, label, status, attempts }) => ({ id, kind, label, status, attempts })),
+      steps: store.steps(id).map(({ id, kind, label, status, attempts, error }) => ({
+        id,
+        kind,
+        label,
+        status,
+        attempts,
+        error,
+      })),
       parked: store.parked(id),
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,
@@ -162,6 +173,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       refresh();
       try {
         await signIn(server, deps.openExternal);
+        await restartOpenCode();
         connected = await isConnected(server);
       } catch (error) {
         notice = (error as Error).message;
@@ -172,6 +184,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     async disconnect() {
       await signOut(server);
       connected = false;
+      await restartOpenCode();
     },
     async start({ question, mode }) {
       if (!connected) {
