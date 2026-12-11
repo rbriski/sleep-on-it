@@ -95,8 +95,17 @@ Reply with JSON only:
 {"parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
 }
 
-/** The line the report's opening and closing are divided by; the sections go between. */
-export const SECTIONS_HERE = "=====";
+const decisionsListed = (parked: Parked[]) =>
+  parked
+    .map((p) =>
+      p.answer === null
+        ? `- ${p.question}\n  Not answered yet. Assume: ${p.assumption}`
+        : `- ${p.question}\n  The owner decided: ${p.answer}`,
+    )
+    .join("\n");
+
+/** The most findings a report states. More research makes them better founded, not more. */
+export const MOST_FINDINGS = 12;
 
 export function reportPrompt(
   question: string,
@@ -104,37 +113,59 @@ export function reportPrompt(
   parked: Parked[],
   unsupported: Claim[],
 ): string {
-  const decisions = parked
-    .map((p) =>
-      p.answer === null
-        ? `- ${p.question}\n  Not answered yet. Assume: ${p.assumption}`
-        : `- ${p.question}\n  The owner decided: ${p.answer}`,
-    )
-    .join("\n");
   return `The owner's question:
 """${question}"""
 
-The sections of the report, already written and checked:
+The research, part by part, already written and checked. It is attached to the report as supporting material, so do not repeat it:
 ${sections.join("\n\n") || "(no sections: say plainly that the research found nothing)"}
 
 Decisions:
-${decisions || "(none)"}
+${decisionsListed(parked) || "(none)"}
 
-Claims that pages made but their own text did not bear out:
+Some claims that pages made but their own text did not bear out:
 ${unsupported.map((claim) => `- ${claim.text}`).join("\n") || "(none)"}
 
-Write what goes around those sections, in markdown. The sections themselves are inserted for you; do not repeat them.
+Write the findings: the page the owner reads first, short and plain. It must not grow as the research grows; more research should make it more certain and more specific.
+- "answer": a direct recommendation or answer in under 120 words, resting only on the research above. Honour every decision the owner made. Where a part works out a decision the owner has made, use it; where it works out an option they did not choose, leave it to the supporting material.
+- "findings": the ${MOST_FINDINGS} or fewer facts the answer rests on, most important first. Each is one or two plain sentences with the specifics (names, figures), and "urls" lists every page above that backs it, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding.
+- "assumed": for each decision not answered yet, the assumption and how the answer changes if it is wrong. Empty if every decision is answered.
+- "unconfirmed": at most 6 things that matter and could not be established, each with whom to ask or where to look.
 
-First, the opening:
-- "## The short answer": a direct recommendation or answer in under 120 words, resting only on the sections. Honour every decision the owner made.
-- If any decision is not answered yet, "## What I assumed": each assumption and how the answer changes if it is wrong.
+Reply with JSON only:
+{"answer": "...", "findings": [{"text": "...", "urls": ["https://..."]}], "assumed": [{"assumption": "...", "otherwise": "..."}], "unconfirmed": ["..."]}`;
+}
 
-Then a line containing only ${SECTIONS_HERE}
+/** The most new parts one look at the report may add. */
+export const MOST_NEW_PARTS = 6;
 
-Then the closing:
-- "## What I could not confirm": the gaps the sections admit, disagreements between sources, and anything that needs a quote or a phone call, with whom to ask. Leave it out if there is nothing.
+export function nextPrompt(
+  question: string,
+  findings: string,
+  parked: Parked[],
+  parts: string[],
+): string {
+  return `The owner's question:
+"""${question}"""
 
-No title line, no filler, and no facts that are not in the sections.`;
+The findings as they stand:
+${findings || "(none yet)"}
+
+Decisions:
+${decisionsListed(parked) || "(none)"}
+
+Parts of the question already researched:
+${parts.map((part) => `- ${part}`).join("\n")}
+
+There is time left tonight. Name up to ${MOST_NEW_PARTS} further parts to research that would make the findings better founded or more specific. The aim is a better researched answer, not a longer one. Kinds of part worth adding:
+- depth: the recommended answer in specifics the owner can act on (named places, providers, prices, schedules, how to book).
+- rival: an alternative the findings mention but did not examine as seriously as the recommendation.
+- missing: something the findings say could not be confirmed, when a web page could hold it.
+- confirm: a finding that rests on one source, above all a number or a seller's own claim: look for independent confirmation or contradiction.
+
+Each part is a full question that stands on its own (name the subject) and differs in substance from every part already researched. Leave out anything only the owner or a phone call can settle. If nothing would improve the findings, give none.
+
+Reply with JSON only:
+{"parts": [{"kind": "depth", "text": "..."}]}`;
 }
 
 export function readPrompt(question: string, subquestion: string, url: string): string {

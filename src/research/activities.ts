@@ -6,7 +6,8 @@ import type { ReportKind, StepKind, Store } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { type Clerk, policy } from "./policy.ts";
 import * as prompts from "./prompts.ts";
-import type { ParkedRef, StepCost } from "./types.ts";
+import { findingsOf, layOut } from "./report.ts";
+import type { Branch, ParkedRef, StepCost } from "./types.ts";
 
 const planReply = z.object({ topics: z.array(z.string()).min(1).max(12) });
 const gapReply = z.object({ searches: z.array(z.string()).default([]) });
@@ -23,6 +24,22 @@ const decideReply = z.object({
     .default([]),
 });
 
+const nextReply = z.object({
+  parts: z.array(z.object({ text: z.string() })).default([]),
+});
+const reportReply = z.object({
+  answer: z.string(),
+  findings: z
+    .array(z.object({ text: z.string(), urls: z.array(z.string()).default([]) }))
+    .default([]),
+  assumed: z
+    .array(z.object({ assumption: z.string(), otherwise: z.string().default("") }))
+    .default([]),
+  unconfirmed: z.array(z.string()).default([]),
+});
+
+/** How many unsupported claims the report writer is shown; a night gathers hundreds. */
+const MOST_UNSUPPORTED_SHOWN = 30;
 /** How many times in a row a step may fail with the very same reason. */
 const SAME_FAILURES = 4;
 const MOST_NEW_SEARCHES = 3;
@@ -275,26 +292,86 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       );
     },
 
-    /** The report: an opening and a closing written around the sections, which code inserts. */
-    async report(args: StepArgs & { kind: ReportKind }): Promise<StepCost> {
+    /**
+     * One part for each answer the owner might give to a decision, other than the one
+     * assumed, so the work is done before they are asked.
+     */
+    async branches(args: { runId: string }): Promise<{ branches: Branch[] }> {
+      const branches = store
+        .parked(args.runId)
+        .filter((parked) => parked.answer === null)
+        .flatMap((parked) =>
+          parked.options.flatMap((option, index) => {
+            if (option === parked.assumption) return [];
+            const subId = `${parked.id}:o${index + 1}`;
+            const text = `Suppose the owner answers "${parked.question}" with "${option}", where the research assumed "${parked.assumption}". What is the best answer to the main question then, and what changes?`;
+            store.addSubquestion({ id: subId, runId: args.runId, text });
+            return [{ subId, parkedId: parked.id, option }];
+          }),
+        );
+      return { branches };
+    },
+
+    /** The Director: reads the findings and names what to research next to found them better. */
+    async direct(args: StepArgs & { cycle: number }): Promise<{ subIds: string[] } & StepCost> {
+      return step(
+        { ...args, kind: "next", label: "Reading the draft for what to look into next" },
+        async (model) => {
+          const parts = store.subquestions(args.runId);
+          const prompt = prompts.nextPrompt(
+            question(args.runId),
+            findingsOf(store.report(args.runId, "draft") ?? ""),
+            store.parked(args.runId),
+            parts.map((part) => part.text),
+          );
+          const reply = parseJson(await ask(model, "director", "next", prompt), nextReply);
+          const known = new Set(parts.map((part) => part.text.trim().toLowerCase()));
+          const subIds: string[] = [];
+          for (const { text } of reply.parts) {
+            const wanted = text.trim();
+            if (!wanted || known.has(wanted.toLowerCase())) continue;
+            if (subIds.length === prompts.MOST_NEW_PARTS) break;
+            known.add(wanted.toLowerCase());
+            const id = `${args.runId}:c${args.cycle}.${subIds.length + 1}`;
+            store.addSubquestion({ id, runId: args.runId, text: wanted });
+            subIds.push(id);
+          }
+          return { subIds };
+        },
+      );
+    },
+
+    /**
+     * The report: the model writes a short page of findings, code checks the pages each
+     * one names and attaches the research as supporting material. `cycle` counts the
+     * times the report has been written. Returns how many claims stand, so the run can
+     * tell whether the last look added anything.
+     */
+    async report(
+      args: StepArgs & { kind: ReportKind; cycle: number },
+    ): Promise<{ supported: number } & StepCost> {
       const label =
-        args.kind === "draft"
-          ? "Writing up the report"
-          : "Rewriting the report with your decisions";
+        args.kind === "final"
+          ? "Rewriting the report with your decisions"
+          : args.cycle === 1
+            ? "Writing up the report"
+            : "Rewriting the report with what was found since";
       return step({ ...args, kind: "report", label }, async (model) => {
         const sections = store.sections(args.runId).map((section) => section.markdown);
+        const claims = store.claims(args.runId);
         const prompt = prompts.reportPrompt(
           question(args.runId),
           sections,
           store.parked(args.runId),
-          store.claims(args.runId).filter((claim) => claim.status === "unsupported"),
+          claims.filter((claim) => claim.status === "unsupported").slice(0, MOST_UNSUPPORTED_SHOWN),
         );
-        const around = (await ask(model, "writer", "report", prompt)).trim();
-        const divider = new RegExp(`^\\s*${prompts.SECTIONS_HERE}=*\\s*$`, "m");
-        const [opening, closing = ""] = around.split(divider);
-        const whole = [opening.trim(), ...sections, closing.trim()].filter(Boolean).join("\n\n");
-        store.saveReport(args.runId, args.kind, whole, now());
-        return {};
+        const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
+        given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);
+        const read = store.pages(args.runId).filter((page) => page.status === "read");
+        const laid = layOut(given, sections, read);
+        store.saveReport(args.runId, args.kind, laid.markdown, now());
+        store.saveCycle(args.runId, { n: args.cycle, ...laid }, now());
+        return { supported: claims.filter((claim) => claim.status === "supported").length };
       });
     },
 

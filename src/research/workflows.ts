@@ -154,7 +154,7 @@ export async function partRun(input: PartInput): Promise<void> {
 export async function researchRun(input: RunInput): Promise<void> {
   const { runId } = input;
   const { large, local } = steps();
-  const { researching, patiently, stopped } = pacing(input, runId);
+  const { researching, patiently, optional, stopped } = pacing(input, runId);
   const answers = new Map<string, string>();
   setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
 
@@ -201,14 +201,46 @@ export async function researchRun(input: RunInput): Promise<void> {
       await local.giveUp({ stepId: decideId });
     }
 
-    await writing(() => large.report({ runId, stepId: `${runId}:report:draft`, kind: "draft" }));
+    let cycle = 1;
+    const draft = () =>
+      writing(() =>
+        large.report({ runId, stepId: `${runId}:report:c${cycle}`, kind: "draft", cycle }),
+      );
+    let standing = (await draft()).supported;
+
+    // With the night not over, the run reads its own report, researches what would found
+    // it better, and writes it again, until morning or until a look adds nothing.
+    /** The parts that work out an answer the owner might give, by decision and answer. */
+    const workedOut = new Map<string, string>();
+    while (cycle < input.cycles && researching()) {
+      cycle += 1;
+      const added: string[] = [];
+      if (cycle === 2 && parked.length > 0) {
+        const { branches } = await local.branches({ runId });
+        for (const branch of branches) {
+          workedOut.set(`${branch.parkedId}\n${branch.option}`, branch.subId);
+          added.push(branch.subId);
+        }
+      }
+      const nextId = `${runId}:next:c${cycle}`;
+      const directed = await optional(nextId, () => large.direct({ runId, stepId: nextId, cycle }));
+      added.push(...(directed?.subIds ?? []));
+      if (added.length === 0) break;
+      await research(added);
+      const { supported } = await draft();
+      if (supported === standing) break;
+      standing = supported;
+    }
+
     if (parked.length > 0) {
       await local.wait({ runId });
       await condition(() => parked.every((p) => answers.has(p.id)), "7 days");
       const changed = parked.filter((p) => answers.has(p.id) && answers.get(p.id) !== p.assumption);
       if (changed.length > 0) {
+        // A decision already worked out overnight needs no more research.
+        const fresh = changed.filter((p) => !workedOut.has(`${p.id}\n${answers.get(p.id)}`));
         const added = await Promise.all(
-          changed.map(async (p, index) => {
+          fresh.map(async (p, index) => {
             const subId = `${runId}:d${index + 1}`;
             const text = `The owner was asked "${p.question}" and decided "${answers.get(p.id)}", where the research had assumed "${p.assumption}". What changes because of this decision?`;
             await local.addPart({ runId, subId, text });
@@ -216,9 +248,10 @@ export async function researchRun(input: RunInput): Promise<void> {
           }),
         );
         // The owner has answered; this work is no longer bound by the night's deadline.
-        await research(added);
+        if (added.length > 0) await research(added);
+        cycle += 1;
         await writing(() =>
-          large.report({ runId, stepId: `${runId}:report:final`, kind: "final" }),
+          large.report({ runId, stepId: `${runId}:report:final`, kind: "final", cycle }),
         );
       }
     }

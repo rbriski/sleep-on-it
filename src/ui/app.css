@@ -497,3 +497,13 @@ body.night .log {
     animation: none;
   }
 }
+
+.support {
+  margin-top: 2rem;
+  border-top: 1px solid var(--line, #2a3350);
+  padding-top: 1rem;
+}
+.support summary {
+  cursor: pointer;
+  font-weight: 600;
+}

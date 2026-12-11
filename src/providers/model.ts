@@ -1,5 +1,14 @@
 /** What the research steps need from a model, whoever provides it. */
-export type Purpose = "plan" | "find" | "read" | "support" | "gap" | "write" | "decide" | "report";
+export type Purpose =
+  | "plan"
+  | "find"
+  | "read"
+  | "support"
+  | "gap"
+  | "write"
+  | "decide"
+  | "next"
+  | "report";
 
 /** Which model a job goes to. Small jobs go to the smaller model where one is set. */
 export type ModelSize = "small" | "large";

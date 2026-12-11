@@ -8,7 +8,8 @@ export type Clerk =
   | "checker"
   | "gap-finder"
   | "writer"
-  | "decider";
+  | "decider"
+  | "director";
 
 interface Row {
   size: ModelSize;
@@ -44,4 +45,8 @@ export const policy: Record<Clerk, Row> = {
   "gap-finder": { size: "large", evidence: "Not measured. A few calls per part of the question." },
   writer: { size: "large", evidence: "Not measured. The owner reads its words." },
   decider: { size: "large", evidence: "Not measured. One call per run." },
+  director: {
+    size: "large",
+    evidence: "Not measured. One call each time the report is rewritten.",
+  },
 };

@@ -1,0 +1,60 @@
+import type { Page } from "../store/store.ts";
+
+/** What the model gives for the top of the report. Code checks it and lays it out. */
+export interface Findings {
+  answer: string;
+  findings: { text: string; urls: string[] }[];
+  assumed: { assumption: string; otherwise: string }[];
+  unconfirmed: string[];
+}
+
+/** The heading the research behind the findings is attached under. */
+export const SUPPORT_HEADING = "## Supporting material";
+
+const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+
+/** How well a finding is backed, counted from the pages it names. */
+function backing(sites: number): string {
+  if (sites === 0) return "no page kept for this";
+  return sites === 1 ? "one source" : `${sites} independent sites`;
+}
+
+/**
+ * The report: a short page of findings, each with the pages that back it and a count of
+ * the separate sites they are on, then the research itself as supporting material. A page
+ * the run did not read is not accepted as backing, whatever the model says.
+ */
+export function layOut(
+  given: Findings,
+  sections: string[],
+  read: Page[],
+): { markdown: string; findings: number; wellBacked: number } {
+  const pages = new Map(read.map((page) => [page.url, page]));
+  let wellBacked = 0;
+  const findings = given.findings.map((finding) => {
+    const backedBy = [...new Set(finding.urls)].flatMap((url) => pages.get(url) ?? []);
+    const sites = new Set(backedBy.map((page) => site(page.url))).size;
+    if (sites > 1) wellBacked += 1;
+    const links = backedBy.map((page) => `[${page.title || site(page.url)}](${page.url})`);
+    return `- ${finding.text.trim()} ${[...links, `*${backing(sites)}*`].join(" · ")}`;
+  });
+  const assumed = given.assumed.map(
+    (item) => `- **${item.assumption.trim()}** ${item.otherwise.trim()}`,
+  );
+  const parts = [
+    `## The short answer\n${given.answer.trim()}`,
+    findings.length ? `## Findings\n${findings.join("\n")}` : "",
+    assumed.length ? `## What I assumed\n${assumed.join("\n")}` : "",
+    given.unconfirmed.length
+      ? `## What I could not confirm\n${given.unconfirmed.map((item) => `- ${item.trim()}`).join("\n")}`
+      : "",
+    sections.length
+      ? `---\n\n${SUPPORT_HEADING}\nThe research behind the findings, part by part. Every fact here was checked against the page it links to.`
+      : "",
+    ...sections,
+  ];
+  return { markdown: parts.filter(Boolean).join("\n\n"), findings: findings.length, wellBacked };
+}
+
+/** The findings alone: the report without its supporting material. */
+export const findingsOf = (report: string) => report.split(`---\n\n${SUPPORT_HEADING}`)[0].trim();

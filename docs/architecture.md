@@ -31,6 +31,15 @@ sections, and waits for the owner's answers. Each child searches, reads every
 new page, checks every claim, asks what is still missing, and repeats for a
 bounded number of rounds before writing its section.
 
+Overnight the parent then loops until the deadline: it adds a part for each
+answer the owner might give to a decision, asks a model to read the findings
+and name further parts (depth on the recommendation, rivals, what is missing,
+a second source), researches them as more children, and rewrites the report. A
+loop that adds no supported claim ends the night early. The report is laid out
+by code (`src/research/report.ts`): the model gives findings and the pages each
+rests on; code drops any page the run did not read, counts the separate sites,
+and attaches the sections as supporting material.
+
 Every job is one model call with no memory of any other, and its step ID names
 its input (`read:<page>`, `check:<claim>`), so the same job cannot be issued
 twice. Three task queues pace the work against the account's usage limit: one

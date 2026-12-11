@@ -17,7 +17,7 @@ export const queues = (base: string) => ({
  * Raised whenever the research workflow changes shape. A run started by an older version
  * cannot be continued by this one, so the app closes such runs when it starts.
  */
-export const WORKFLOW_VERSION = 2;
+export const WORKFLOW_VERSION = 3;
 
 export interface RunInput {
   runId: string;
@@ -29,6 +29,11 @@ export interface RunInput {
   restMs: number;
   /** The most rounds of search, read and check for each part of the question. */
   rounds: number;
+  /**
+   * The most times the report is written. After the first, the run looks at its own
+   * report, researches what would make it better founded, and writes it again.
+   */
+  cycles: number;
 }
 
 export interface PartInput extends RunInput {
@@ -40,6 +45,13 @@ export interface ParkedRef {
   id: string;
   question: string;
   assumption: string;
+}
+
+/** A part of the question that works out one answer the owner might give to a decision. */
+export interface Branch {
+  subId: string;
+  parkedId: string;
+  option: string;
 }
 
 export interface StepCost {

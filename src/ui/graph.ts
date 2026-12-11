@@ -27,6 +27,7 @@ const names: Record<string, string> = {
   gap: "Look for gaps",
   write: "Write sections",
   decide: "Find your decisions",
+  next: "Read the draft for what to look into",
 };
 
 /** The most dots drawn for one stage; a night reads far more pages than fit. */
@@ -41,6 +42,9 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
   const found: Stage[] = [];
   let open = new Map<string, Stage>();
   let reports = 0;
+  const decisions = run.parked.length > 0;
+  /** Where in the stages the owner's decisions belong: after the last draft. */
+  let askedAfter = -1;
   for (const step of run.steps) {
     const node: GraphNode = { title: step.label, status: step.status, kind: "step" };
     if (step.kind === "rest") {
@@ -50,29 +54,21 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
     } else if (step.kind === "report") {
       reports += 1;
       open = new Map();
-      const decisions = run.parked.length > 0;
-      const name = reports > 1 ? "Final report" : decisions ? "Draft report" : "Report";
+      const final = step.id.endsWith(":final");
+      const name = final
+        ? "Final report"
+        : reports > 1
+          ? "Draft rewritten"
+          : decisions
+            ? "Draft report"
+            : "Report";
       found.push({ name, nodes: [node] });
-      // The draft is where the run stops and hands its open decisions to the owner.
-      if (reports === 1 && decisions && step.status === "done") {
-        found.push({
-          name: "Your decisions",
-          nodes: run.parked.map((parked) => ({
-            title: parked.answer
-              ? `${parked.question} You said: ${parked.answer}`
-              : parked.question,
-            status: parked.answer ? "done" : "waiting",
-            kind: "decision",
-          })),
-        });
-      }
+      // The last draft is where the run stops and hands its open decisions to the owner.
+      if (!final && step.status === "done") askedAfter = found.length;
     } else {
       // Looking for gaps starts another round: later searches belong to a new stage.
       if (step.kind === "find" && open.has("gap")) open = new Map();
-      const name = `${reports > 0 ? "Rework: " : ""}${names[step.kind] ?? step.kind}`.replace(
-        "Rework: Write sections",
-        "Rework: write",
-      );
+      const name = `${reports > 0 ? "Deeper: " : ""}${names[step.kind] ?? step.kind}`;
       let stage = open.get(step.kind);
       if (!stage) {
         stage = { name, nodes: [], total: 0 };
@@ -87,6 +83,16 @@ export function stages(run: Pick<RunView, "steps" | "parked">): Stage[] {
         if (spare >= 0) stage.nodes[spare] = node;
       }
     }
+  }
+  if (decisions && askedAfter >= 0) {
+    found.splice(askedAfter, 0, {
+      name: "Your decisions",
+      nodes: run.parked.map((parked) => ({
+        title: parked.answer ? `${parked.question} You said: ${parked.answer}` : parked.question,
+        status: parked.answer ? "done" : "waiting",
+        kind: "decision",
+      })),
+    });
   }
   return found;
 }

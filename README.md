@@ -30,6 +30,16 @@ quote that is not on its page is thrown away by code. Which model does which
 job is decided by measurement (`npm run eval`): the smaller model reads and
 checks, the larger one plans and writes.
 
+Overnight, the first report is only the start. The app reads its own draft and
+researches what would make it better founded: the recommended answer in
+specifics, the alternatives it passed over, what it could not confirm, a second
+source for anything resting on one, and every answer you might give to the
+decisions it left you. Then it rewrites the report, and repeats until 6am or
+until a look adds nothing. The report does not grow with the night. It opens
+with a short page of findings, each showing the pages behind it and how many
+separate sites agree; the research itself is attached below as supporting
+material.
+
 The model is reached through bundled copies of
 [OpenCode](https://opencode.ai), which reads and thinks, and OpenAI's Codex,
 which does the web searches. You sign in to your ChatGPT subscription once, in

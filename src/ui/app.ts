@@ -193,6 +193,16 @@ function decisionsHtml(run: RunView): string {
   return `<div class="decisions"><h2>${heading}</h2>${note}${cards}</div>`;
 }
 
+/**
+ * The findings are what the owner reads; the research behind them is attached, folded
+ * away until asked for. The research layer writes this heading above it.
+ */
+function reportHtml(report: string): string {
+  const [findings, ...support] = report.split(/^---\n\n## Supporting material\n/m);
+  if (support.length === 0) return renderMarkdown(findings);
+  return `${renderMarkdown(findings)}<details class="support"><summary>Supporting material: the research behind these findings</summary>${renderMarkdown(support.join(""))}</details>`;
+}
+
 /** A failure with no wording of its own: say what the last failed step reported. */
 function unexplained(run: RunView): string {
   const last = run.steps.findLast((step) => step.error)?.error;
@@ -225,7 +235,7 @@ function showRun(run: RunView) {
   set("decisions", decisionsHtml(run));
   const draft =
     run.report && !run.reportIsFinal ? `<p class="draft">Draft, using my assumptions</p>` : "";
-  set("report", run.report ? draft + renderMarkdown(run.report) : "");
+  set("report", run.report ? draft + reportHtml(run.report) : "");
   set(
     "graph-title",
     run.status === "running" ? "How I'm working through it" : "How I worked through it",

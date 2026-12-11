@@ -10,6 +10,7 @@ export type StepKind =
   | "gap"
   | "write"
   | "decide"
+  | "next"
   | "report"
   | "rest";
 export type StepStatus = "running" | "done" | "failed";
@@ -85,6 +86,19 @@ export interface Parked {
   answer: string | null;
 }
 
+/** Where the research stood each time the report was written: the totals so far. */
+export interface Cycle {
+  n: number;
+  atMs: number;
+  /** Parts of the question researched so far. */
+  parts: number;
+  pagesRead: number;
+  supported: number;
+  findings: number;
+  /** Findings backed by pages on two or more sites. */
+  wellBacked: number;
+}
+
 export interface Receipt {
   steps: number;
   retries: number;
@@ -97,6 +111,8 @@ export interface Receipt {
   costUsd: number;
   startedMs: number;
   finishedMs: number | null;
+  /** One entry for each time the report was written. */
+  cycles: Cycle[];
 }
 
 type Row = Record<string, string | number | null>;
@@ -131,6 +147,11 @@ CREATE INDEX IF NOT EXISTS claims_by_sub ON claims(sub_id);
 CREATE TABLE IF NOT EXISTS sections (
   sub_id TEXT PRIMARY KEY REFERENCES subquestions(id), run_id TEXT NOT NULL,
   markdown TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cycles (
+  run_id TEXT NOT NULL REFERENCES runs(id), n INTEGER NOT NULL, at_ms INTEGER NOT NULL,
+  parts INTEGER NOT NULL, pages_read INTEGER NOT NULL, supported INTEGER NOT NULL,
+  findings INTEGER NOT NULL, well_backed INTEGER NOT NULL, PRIMARY KEY (run_id, n)
 );
 CREATE TABLE IF NOT EXISTS parked (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), question TEXT NOT NULL,
@@ -441,6 +462,42 @@ export class Store {
     ).map((row) => ({ subId: row.sub_id as string, markdown: row.markdown as string }));
   }
 
+  /** Records where the research stands as the report is written for the nth time. */
+  saveCycle(
+    runId: string,
+    cycle: Pick<Cycle, "n" | "findings" | "wellBacked">,
+    nowMs: number,
+  ): void {
+    this.#run(
+      `INSERT OR REPLACE INTO cycles
+         (run_id, n, at_ms, parts, pages_read, supported, findings, well_backed)
+       VALUES (?, ?, ?,
+         (SELECT COUNT(*) FROM sections WHERE run_id = ?),
+         (SELECT COUNT(*) FROM pages WHERE run_id = ? AND status = 'read'),
+         (SELECT COUNT(*) FROM claims WHERE run_id = ? AND status = 'supported'), ?, ?)`,
+      runId,
+      cycle.n,
+      nowMs,
+      runId,
+      runId,
+      runId,
+      cycle.findings,
+      cycle.wellBacked,
+    );
+  }
+
+  cycles(runId: string): Cycle[] {
+    return this.#all("SELECT * FROM cycles WHERE run_id = ? ORDER BY n", runId).map((row) => ({
+      n: row.n as number,
+      atMs: row.at_ms as number,
+      parts: row.parts as number,
+      pagesRead: row.pages_read as number,
+      supported: row.supported as number,
+      findings: row.findings as number,
+      wellBacked: row.well_backed as number,
+    }));
+  }
+
   addParked(parked: Omit<Parked, "answer">, nowMs: number): void {
     this.#run(
       "INSERT OR IGNORE INTO parked (id, run_id, question, options, assumption, why, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -528,6 +585,7 @@ export class Store {
       costUsd: totals.cost as number,
       startedMs: run.createdMs,
       finishedMs: run.finishedMs,
+      cycles: this.cycles(runId),
     };
   }
 }

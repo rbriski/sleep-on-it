@@ -4,6 +4,7 @@
 //
 //   npm run live-run -- "Your question"
 //   npm run live-run -- --overnight "Your question"
+//   npm run live-run -- --overnight --stop-after 90 "Your question"
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../src/host/host.ts";
@@ -12,8 +13,13 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const given = process.argv.slice(2);
 // --overnight works until 6 in the morning at the latest, as the app's overnight choice does.
 const mode = given.includes("--overnight") ? "overnight" : "nap";
+// --stop-after 90 asks the run to stop after that many minutes, as the Stop button does.
+const stopAt = given.indexOf("--stop-after");
+const stopAfterMs = stopAt >= 0 ? Number(given[stopAt + 1]) * 60_000 : Number.POSITIVE_INFINITY;
 const question =
-  given.filter((word) => word !== "--overnight").join(" ") ||
+  given
+    .filter((word, index) => word !== "--overnight" && index !== stopAt && index !== stopAt + 1)
+    .join(" ") ||
   "Which heat pump should I buy for a 1,900 sq ft house in a cold climate, and what will it really cost to run?";
 const dataDir = here("../.data/app");
 mkdirSync(dataDir, { recursive: true });
@@ -60,18 +66,31 @@ await host.handle({ type: "start", question, mode });
 console.log(`${stamp()}  Asked: ${question}`);
 
 const seen = new Map<string, string>();
+let asked = false;
 for (;;) {
   const run = host.state().run;
   if (!run) break;
+  if (!asked && Date.now() - started > stopAfterMs) {
+    asked = true;
+    console.log(`${stamp()}  Asking the run to stop and write up`);
+    await host.handle({ type: "stop", runId: run.id });
+  }
   for (const step of run.steps) {
-    const line = `${step.status === "done" ? "✓" : step.status === "failed" ? "×" : "…"} ${step.label}${step.attempts > 1 ? ` (try ${step.attempts})` : ""}`;
+    const line = `${step.status === "done" ? "✓" : step.status === "failed" ? "×" : "…"} ${step.label}${step.attempts > 1 ? ` (try ${step.attempts})` : ""}${step.error ? ` [${step.error}]` : ""}`;
     if (seen.get(step.id) === line) continue;
     seen.set(step.id, line);
     console.log(`${stamp()}  ${line}`);
   }
   if (run.status !== "running") {
     console.log(`\n${stamp()}  Status: ${run.status}${run.failure ? ` (${run.failure})` : ""}`);
-    console.log("Receipt:", JSON.stringify(run.receipt));
+    const { cycles, ...receipt } = run.receipt;
+    console.log("Receipt:", JSON.stringify(receipt));
+    // Totals each time the report was written: what each further look added.
+    for (const cycle of cycles) {
+      console.log(
+        `Report ${cycle.n} at ${Math.round((cycle.atMs - run.receipt.startedMs) / 60_000)} min: ${cycle.parts} parts, ${cycle.pagesRead} pages read, ${cycle.supported} claims standing, ${cycle.findings} findings, ${cycle.wellBacked} backed by two or more sites`,
+      );
+    }
     for (const parked of run.parked) {
       console.log(
         `Decision: ${parked.question}\n  options: ${parked.options.join(" | ")}\n  assumed: ${parked.assumption}`,
