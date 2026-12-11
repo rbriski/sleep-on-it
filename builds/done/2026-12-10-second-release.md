@@ -46,3 +46,24 @@ attached to the app inside, not to the disk image.
   Nobody is there to click it; if signing hangs for more than two minutes,
   stop and report that Bob needs to run the build once and choose Always Allow.
 - Do not sign in to ChatGPT or start a run.
+
+## Build 2026-12-10
+
+**Passed**, from `build/second-release` (8d341e0): main at 1690e17 plus two packaging fixes.
+
+- 8e07ac6: the node_modules fix from `build/first-adhoc` (cherry-picked 2c5889a).
+- 8d341e0: `scripts/package-mac.mjs` passed electron-builder the full certificate name, and signing failed with `Please remove prefix "Developer ID Application:" from the specified name`. It now passes the name without the prefix.
+
+### Checks
+- `npm run package:mac -- --release`: exit 0, "notarization successful". `npm test` was not run (not requested).
+- `codesign --verify --deep --strict`: "valid on disk", "satisfies its Designated Requirement".
+- `spctl --assess --type execute -vv`: "accepted", "source=Notarized Developer ID", origin "Developer ID Application: Robert Briski Jr (HYCS447GF3)".
+- `stapler validate`: app "The validate action worked!"; .dmg "does not have a ticket stapled to it" (expected, as the request says).
+- `codesign -dv` on the app, temporal, node, opencode: all `flags=0x10000(runtime)`, `TeamIdentifier=HYCS447GF3`.
+- Downloaded-file path: quarantined copy of the .dmg, mounted, app copied out (quarantine attribute carried over, ran translocated). Opened with no block; temporal, node and opencode running after 65 s; nothing left after quitting.
+- Launched with `--user-data-dir` set to an empty temporary folder, so an already open copy was not disturbed. Quit with SIGTERM, not from the menu.
+- Installed size: 819 MB.
+- .dmg: `builds/out/sleep-on-it-0.1.0-arm64.dmg`, 292526249 bytes, sha256 d4fb916330a8f621ea4ccb5cd5776252bde856334f4f614e970d00a72e1f5100
+
+### To check
+- The test window showed "Signed in with ChatGPT" despite the empty profile, and the profile had a new `auth.json` (not the same bytes as the real app's). The build agent did not sign in, and does not know how this happened.
