@@ -5,7 +5,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, Worker, type WorkflowBundle } from "@temporalio/worker";
 import { ModelError } from "../src/providers/model.ts";
 import { createActivities } from "../src/research/activities.ts";
-import type { RunInput } from "../src/research/types.ts";
+import { queues, type RunInput } from "../src/research/types.ts";
 import { Store } from "../src/store/store.ts";
 import { type FakeScript, fakeModel } from "./fixtures/fake-model.ts";
 
@@ -40,19 +40,24 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
   const taskQueue = `queue-${runs}`;
   const store = new Store(":memory:");
   const deadlineMs = input.deadlineMs ?? Date.now() + 3_600_000;
-  store.createRun({ id: runId, question: "Why?", deadlineMs, createdMs: Date.now() });
+  store.createRun({ id: runId, question: "Why?", deadlineMs, createdMs: Date.now(), version: 2 });
   const model = fakeModel(script);
-  const worker = await Worker.create({
-    connection: env.nativeConnection,
-    taskQueue,
-    workflowBundle,
-    activities: createActivities({ store, model: model.client }),
-  });
-  const running = worker.run();
+  const activities = createActivities({ store, model: model.client });
+  const workers = await Promise.all(
+    Object.values(queues(taskQueue)).map((queue) =>
+      Worker.create({
+        connection: env.nativeConnection,
+        taskQueue: queue,
+        activities,
+        ...(queue === taskQueue ? { workflowBundle } : {}),
+      }),
+    ),
+  );
+  const running = Promise.all(workers.map((worker) => worker.run()));
   const handle = await env.client.workflow.start("researchRun", {
     taskQueue,
     workflowId: runId,
-    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, checks: 0, ...input }],
+    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, rounds: 1, ...input }],
   });
   const status = () => store.run(runId)?.status;
   return {
@@ -63,60 +68,122 @@ async function start(script: FakeScript, input: Partial<RunInput> = {}) {
     status,
     async finished() {
       await handle.result();
-      worker.shutdown();
+      for (const worker of workers) worker.shutdown();
       await running;
     },
   };
 }
 
-test("a run plans, investigates, reviews and writes one report", async () => {
-  const run = await start({});
+type Run = Awaited<ReturnType<typeof start>>;
+const kinds = (run: Run) => {
+  const counts: Record<string, number> = {};
+  for (const step of run.store.steps(run.runId)) counts[step.kind] = (counts[step.kind] ?? 0) + 1;
+  return counts;
+};
+
+test("a run plans, then searches, reads and checks each part, and writes one report", async () => {
+  const run = await start({ topics: ["costs", "risks"] });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.deepEqual(kinds(run), {
+    plan: 1,
+    find: 2,
+    read: 4,
+    check: 4,
+    write: 2,
+    decide: 1,
+    report: 1,
+  });
+  assert.ok(run.store.claims(run.runId).every((claim) => claim.status === "supported"));
+  const report = run.store.report(run.runId, "final") ?? "";
+  assert.match(report, /^## The short answer/);
+  assert.match(report, /### About costs[\s\S]*### About risks/);
+});
+
+test("a part goes back for what is missing, but only for the rounds it is allowed", async () => {
+  let asked = 0;
+  const run = await start({ topics: ["only"], gaps: () => [`More ${++asked}?`] }, { rounds: 3 });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // Three rounds: three searches with two gap-finding steps between them.
+  assert.deepEqual(kinds(run), {
+    plan: 1,
+    find: 3,
+    read: 6,
+    check: 6,
+    gap: 2,
+    write: 1,
+    decide: 1,
+    report: 1,
+  });
+  assert.match(run.model.calls.filter((call) => call.purpose === "gap")[1].prompt, /- More 1\?/);
+});
+
+test("the same page is never read twice, and a round that adds nothing ends the part", async () => {
+  const run = await start(
+    {
+      topics: ["only"],
+      pages: () => ["https://example.com/a", "https://example.com/b"],
+      gaps: () => ["Search again in other words?"],
+    },
+    { rounds: 3 },
+  );
+  await run.finished();
+  // The second search finds the same two pages: nothing new to read, so no third round.
+  assert.equal(run.model.count("find"), 2);
+  assert.equal(run.model.count("read"), 2);
+  assert.equal(run.model.count("support"), 2);
+  assert.equal(run.model.count("gap"), 1);
+  const ids = run.store.steps(run.runId).map((step) => step.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("when nothing a page says holds up, the part is written up without looking further", async () => {
+  const run = await start(
+    { topics: ["only"], supported: () => false, gaps: () => ["More?"] },
+    { rounds: 3 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("gap"), 0);
+  assert.equal(run.model.count("find"), 1);
+  assert.match(
+    run.model.calls.at(-1)?.prompt ?? "",
+    /their own text did not bear out:\n- Fact from/,
+  );
+});
+
+test("a page that cannot be read does not stop its part of the question", async () => {
+  const run = await start({
+    topics: ["only"],
+    pageText: (url) =>
+      url.endsWith("/a") ? null : `Intro. this page at ${url} states one plain fact for certain.`,
+  });
   await run.finished();
   assert.equal(run.status(), "done");
   assert.deepEqual(
-    run.store
-      .steps(run.runId)
-      .map((step) => step.kind)
-      .sort(),
-    ["investigate", "investigate", "investigate", "plan", "reflect", "report"],
+    run.store.pages(run.runId).map((page) => page.status),
+    ["failed", "read"],
   );
-  assert.match(run.store.report(run.runId, "final") ?? "", /Report number 1/);
-});
-
-test("follow-ups are researched, and a repeated topic is not researched twice", async () => {
-  const run = await start({
-    topics: ["first"],
-    review: (round) => (round === 1 ? { follow_ups: ["second", "First", "third"] } : {}),
-  });
-  await run.finished();
-  assert.deepEqual(
-    run.store
-      .notes(run.runId)
-      .map((note) => note.topic)
-      .sort(),
-    ["first", "second", "third"],
-  );
-  assert.equal(run.model.count("reflect"), 2);
+  assert.equal(run.store.claims(run.runId).length, 1);
 });
 
 test("research stops at the deadline and the report is still written", async () => {
-  let next = 0;
-  const started = Date.now();
+  let asked = 0;
   const run = await start(
-    { review: () => ({ follow_ups: [`more ${++next}`] }), delayMs: 150 },
-    { deadlineMs: started + 2500 },
+    { topics: ["only"], gaps: () => [`More ${++asked}?`], delayMs: 250 },
+    { rounds: 40, deadlineMs: Date.now() + 2500 },
   );
   await run.finished();
   assert.equal(run.status(), "done");
+  assert.ok(run.model.count("find") < 10);
   assert.ok(run.store.report(run.runId, "final"));
-  assert.ok(Date.now() - started < 10_000);
-  assert.ok(run.model.count("investigate") >= 3);
 });
 
 test("stop ends research early and the report is still written", async () => {
-  let next = 0;
-  const run = await start({ review: () => ({ follow_ups: [`more ${++next}`] }), delayMs: 100 });
-  await until(() => run.model.count("investigate") >= 3, "some research");
+  let asked = 0;
+  const run = await start({ gaps: () => [`More ${++asked}?`], delayMs: 100 }, { rounds: 1000 });
+  await until(() => run.model.count("read") >= 3, "some reading");
   await run.handle.signal("stop");
   await run.finished();
   assert.equal(run.status(), "done");
@@ -124,17 +191,11 @@ test("stop ends research early and the report is still written", async () => {
 });
 
 const park = {
-  review: (round: number) =>
-    round === 1
-      ? {
-          parked: [
-            { question: "Gas or electric?", options: ["Gas", "Electric"], assumption: "Electric" },
-          ],
-        }
-      : {},
+  topics: ["only"],
+  parked: [{ question: "Gas or electric?", options: ["Gas", "Electric"], assumption: "Electric" }],
 };
 
-test("a parked question leaves a draft and waits; agreeing with the assumption keeps the draft", async () => {
+test("a decision leaves a draft and waits; agreeing with the assumption keeps the draft", async () => {
   const run = await start(park);
   await until(() => run.status() === "waiting", "the draft");
   const [parked] = run.store.parked(run.runId);
@@ -146,11 +207,11 @@ test("a parked question leaves a draft and waits; agreeing with the assumption k
   await run.finished();
   assert.equal(run.status(), "done");
   assert.equal(run.model.count("report"), 1);
-  assert.equal(run.model.count("investigate"), 3);
+  assert.equal(run.model.count("find"), 1);
   assert.equal(run.store.report(run.runId, "final"), run.store.report(run.runId, "draft"));
 });
 
-test("an answer that contradicts the assumption is followed up and the report rewritten", async () => {
+test("an answer that contradicts the assumption is researched as a new part and the report rewritten", async () => {
   const run = await start(park);
   await until(() => run.status() === "waiting", "the draft");
   const [parked] = run.store.parked(run.runId);
@@ -159,15 +220,18 @@ test("an answer that contradicts the assumption is followed up and the report re
   await run.finished();
 
   assert.equal(run.status(), "done");
-  assert.equal(run.model.count("investigate"), 4);
-  assert.match(run.store.notes(run.runId).at(-1)?.topic ?? "", /decided: "Gas"/);
+  const parts = run.store.subquestions(run.runId);
+  assert.equal(parts.length, 2);
+  assert.match(parts[1].text, /decided "Gas"/);
+  assert.equal(run.model.count("find"), 2);
+  assert.equal(run.store.sections(run.runId).length, 2);
   assert.match(run.store.report(run.runId, "final") ?? "", /Report number 2/);
   assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
 });
 
 const limit = () => new ModelError("usage-limit", "You have hit your usage limit.");
 
-test("a usage limit is waited out and the same step tried again", async () => {
+test("a usage limit is waited out and the same job tried again", async () => {
   const run = await start({
     topics: ["only"],
     fail: (_request, call) => (call === 2 ? limit() : undefined),
@@ -175,16 +239,10 @@ test("a usage limit is waited out and the same step tried again", async () => {
   await run.finished();
   assert.equal(run.status(), "done");
   const steps = run.store.steps(run.runId);
-  assert.deepEqual(steps.map((step) => step.kind).sort(), [
-    "investigate",
-    "plan",
-    "reflect",
-    "report",
-    "rest",
-  ]);
+  assert.equal(kinds(run).rest, 1);
   assert.match(steps.find((step) => step.kind === "rest")?.label ?? "", /usage limit/);
-  assert.equal(steps.find((step) => step.kind === "investigate")?.attempts, 2);
-  assert.equal(run.store.notes(run.runId).length, 1);
+  assert.equal(steps.find((step) => step.kind === "find")?.attempts, 2);
+  assert.equal(run.store.pages(run.runId).length, 2);
 });
 
 test("a usage limit that outlasts the deadline still ends in a report once it lifts", async () => {
@@ -199,99 +257,20 @@ test("a usage limit that outlasts the deadline still ends in a report once it li
   );
   await run.finished();
   assert.equal(run.status(), "done");
-  assert.equal(run.store.notes(run.runId).length, 0);
+  assert.equal(run.store.pages(run.runId).length, 0);
   assert.ok(run.store.report(run.runId, "final"));
 });
 
-test("a lost sign-in fails the run with the reason and keeps the notes", async () => {
+test("a lost sign-in fails the run with the reason and keeps what was found", async () => {
   const run = await start({
-    topics: ["one", "two", "three"],
-    fail: (_request, call) =>
-      call > 3 ? new ModelError("not-signed-in", "ChatGPT did not accept the sign-in.") : undefined,
+    topics: ["only"],
+    fail: (request) =>
+      request.purpose === "support"
+        ? new ModelError("not-signed-in", "ChatGPT is not signed in.")
+        : undefined,
   });
   await run.finished();
   assert.equal(run.status(), "failed");
   assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
-  assert.equal(run.store.notes(run.runId).length, 2);
-});
-
-const kinds = (run: Awaited<ReturnType<typeof start>>) =>
-  run.store.steps(run.runId).map((step) => step.kind);
-
-test("with time left, a finished review leads to double-checking instead of the report", async () => {
-  const run = await start(
-    { topics: ["first"], checks: (pass) => (pass === 1 ? ["Is the first claim right?"] : []) },
-    { checks: 5 },
-  );
-  await run.finished();
-  assert.equal(run.status(), "done");
-  // Research, review, a checking pass that finds one claim, that claim researched and
-  // reviewed, then a checking pass that finds nothing: time to write.
-  assert.deepEqual(kinds(run), [
-    "plan",
-    "investigate",
-    "reflect",
-    "check",
-    "investigate",
-    "reflect",
-    "check",
-    "report",
-  ]);
-  const checked = run.store.steps(run.runId)[4];
-  assert.equal(checked.label, "Double-checking: Is the first claim right?");
-  assert.deepEqual(
-    run.store.notes(run.runId).map((note) => note.topic),
-    ["first", "Is the first claim right?"],
-  );
-});
-
-test("a run is allowed only so many checking passes", async () => {
-  let next = 0;
-  const run = await start({ topics: ["first"], checks: () => [`claim ${++next}`] }, { checks: 2 });
-  await run.finished();
-  assert.equal(run.model.count("check"), 2);
-  assert.equal(run.store.notes(run.runId).length, 3);
-  assert.equal(kinds(run).at(-1), "report");
-});
-
-test("a checking pass that cannot be done does not cost the report", async () => {
-  const run = await start(
-    {
-      topics: ["first"],
-      fail: (request) =>
-        request.purpose === "check"
-          ? new ModelError("not-signed-in", "ChatGPT is not signed in.")
-          : undefined,
-    },
-    { checks: 3 },
-  );
-  await run.finished();
-  // A lost sign-in still fails the run; this shows the reason is passed on, not swallowed.
-  assert.equal(run.status(), "failed");
-  assert.equal(run.store.run(run.runId)?.failure, "not-signed-in");
-
-  const limited = await start(
-    {
-      topics: ["first"],
-      fail: (request) =>
-        request.purpose === "check" ? new ModelError("usage-limit", "Limit reached.") : undefined,
-    },
-    { checks: 3, deadlineMs: Date.now() + 1500 },
-  );
-  await limited.finished();
-  assert.equal(limited.status(), "done");
-  assert.ok(limited.store.report(limited.runId, "final"));
-});
-
-test("checking stops after a round that settles nothing", async () => {
-  let next = 0;
-  const run = await start(
-    { topics: ["first"], checks: () => [`claim ${++next}`], verdict: () => "unconfirmed" },
-    { checks: 5 },
-  );
-  await run.finished();
-  // One round found nothing it could confirm or contradict, so more rounds would only repeat it.
-  assert.equal(run.model.count("check"), 1);
-  assert.equal(run.store.notes(run.runId)[1].verdict, "unconfirmed");
-  assert.equal(kinds(run).at(-1), "report");
+  assert.equal(run.store.claims(run.runId).length, 2);
 });

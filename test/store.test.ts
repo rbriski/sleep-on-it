@@ -4,13 +4,13 @@ import { Store } from "../src/store/store.ts";
 
 function storeWithRun() {
   const store = new Store(":memory:");
-  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1000 });
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1000, version: 2 });
   return store;
 }
 
 test("a step tried twice counts one step and one retry, and keeps both costs", () => {
   const store = storeWithRun();
-  const step = { id: "r:s1", runId: "r", kind: "investigate", label: "Looking" } as const;
+  const step = { id: "r:s1", runId: "r", kind: "read", label: "Looking" } as const;
   store.beginStep(step, 1100);
   store.addStepCost("r:s1", 0.02, 1);
   store.beginStep(step, 1200);
@@ -28,31 +28,75 @@ test("a step tried twice counts one step and one retry, and keeps both costs", (
   assert.ok(Math.abs((receipt?.costUsd ?? 0) - 0.05) < 1e-9);
 });
 
-test("the receipt counts wakes during the run and distinct sources", () => {
+test("the receipt counts wakes during the run, pages read and claims", () => {
   const store = storeWithRun();
   store.recordWake(500);
   store.recordWake(1500);
   store.recordWake(2500);
-  for (const id of ["r:s1", "r:s2"]) {
-    store.beginStep({ id, runId: "r", kind: "investigate", label: "Looking" }, 1100);
-    store.saveNote({
-      stepId: id,
-      runId: "r",
-      topic: id,
-      summary: "s",
-      body: "b",
-      sources: [
-        { url: "https://example.com/shared", title: "Shared" },
-        { url: `https://example.com/${id}`, title: "Own" },
-      ],
-      verdict: null,
-    });
-  }
+  const sub = { id: "r:q1", runId: "r", text: "What does it cost?" };
+  const other = { id: "r:q2", runId: "r", text: "Is it safe?" };
+  store.addSubquestion(sub);
+  store.addSubquestion(other);
+  const [a, b] = store.addPages(sub, [
+    { url: "https://example.com/a", title: "A" },
+    { url: "https://example.com/b", title: "B" },
+  ]);
+  // The same page serves another part of the question: read twice, one source.
+  const [again] = store.addPages(other, [{ url: "https://example.com/a", title: "A" }]);
+  for (const page of [a, again]) store.setPageStatus(page.id, "read");
+  store.setPageStatus(b.id, "failed");
+  const [first, second] = store.addClaims(a, [
+    { text: "It costs 5.", quote: "The price is 5." },
+    { text: "It costs 9.", quote: "Some say 9." },
+  ]);
+  store.setClaimStatus(first.id, "supported");
+  store.setClaimStatus(second.id, "unsupported");
   store.setRunStatus("r", "done", 2000);
   const receipt = store.receipt("r", 9000);
   assert.equal(receipt?.sleeps, 1);
-  assert.equal(receipt?.sources, 3);
+  assert.equal(receipt?.sources, 1);
+  assert.equal(receipt?.claims, 2);
+  assert.equal(receipt?.supported, 1);
   assert.equal(receipt?.finishedMs, 2000);
+});
+
+test("a page is queued once for each part of the question, however often it is found", () => {
+  const store = storeWithRun();
+  const sub = { id: "r:q1", runId: "r", text: "What does it cost?" };
+  store.addSubquestion(sub);
+  const page = { url: "https://example.com/a", title: "A" };
+  assert.equal(store.addPages(sub, [page, page]).length, 1);
+  assert.deepEqual(
+    store.addPages(sub, [page, { url: "https://example.com/b", title: "B" }]).map((p) => p.url),
+    ["https://example.com/b"],
+  );
+  assert.deepEqual(
+    store.pages("r").map((p) => p.id),
+    ["r:q1:p1", "r:q1:p2"],
+  );
+
+  // Reading a page again does not record its claims twice.
+  const [first] = store.pages("r");
+  store.addClaims(first, [{ text: "It costs 5.", quote: "The price is 5." }]);
+  store.setClaimStatus(`${first.id}:c1`, "supported");
+  store.addClaims(first, [{ text: "It costs 5.", quote: "The price is 5." }]);
+  assert.deepEqual(
+    store.claims("r").map((claim) => claim.status),
+    ["supported"],
+  );
+});
+
+test("sections come back in the order their parts were added", () => {
+  const store = storeWithRun();
+  const subs = ["r:q1", "r:q2"].map((id) => ({ id, runId: "r", text: id }));
+  for (const sub of subs) store.addSubquestion(sub);
+  store.saveSection(subs[1], "Second.");
+  store.saveSection(subs[0], "First.");
+  store.saveSection(subs[0], "First, rewritten.");
+  assert.deepEqual(
+    store.sections("r").map((section) => section.markdown),
+    ["First, rewritten.", "Second."],
+  );
 });
 
 test("a failed step does not overwrite a finished one", () => {
@@ -76,7 +120,7 @@ test("an answer is kept with its parked question", () => {
 
 test("the reason an attempt failed is kept until the step succeeds", () => {
   const store = new Store(":memory:");
-  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1 });
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1, version: 2 });
   store.beginStep({ id: "s", runId: "r", kind: "plan", label: "Planning" }, 2);
   store.noteStepError("s", "The model runtime refused a request (500).");
   assert.equal(store.step("s")?.error, "The model runtime refused a request (500).");
@@ -99,23 +143,21 @@ test("a database from before errors were recorded is brought up to date", async 
     cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
     started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT);
   INSERT INTO runs VALUES ('r', 'Why?', 'failed', 'ModelError', 5, 1, 9);
-  CREATE TABLE notes (step_id TEXT PRIMARY KEY REFERENCES steps(id), run_id TEXT NOT NULL,
-    topic TEXT NOT NULL, summary TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL);
-  INSERT INTO steps VALUES ('s', 'r', 'plan', 'Planning', 'failed', 20, 0, 0, 2, 9, NULL);
-  INSERT INTO notes VALUES ('s', 'r', 'A topic', 'Short', 'Long', '[]');`);
+  INSERT INTO steps VALUES ('s', 'r', 'plan', 'Planning', 'failed', 20, 0, 0, 2, 9, NULL);`);
   old.close();
   const store = new Store(path);
   assert.equal(store.step("s")?.error, null);
   store.noteStepError("s", "why");
   assert.equal(store.step("s")?.error, "why");
-  assert.equal(store.notes("r")[0].verdict, null);
+  // A run from before the workflow was versioned counts as the first version.
+  assert.equal(store.run("r")?.version, 1);
   store.close();
   rmSync(dir, { recursive: true });
 });
 
 test("the same failure in a row is counted, and the count starts over when it changes", () => {
   const store = new Store(":memory:");
-  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1 });
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 5000, createdMs: 1, version: 2 });
   store.beginStep({ id: "s", runId: "r", kind: "plan", label: "Planning" }, 2);
   assert.equal(store.noteStepError("s", "same"), 1);
   assert.equal(store.noteStepError("s", "same"), 2);

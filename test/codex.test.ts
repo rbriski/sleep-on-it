@@ -84,7 +84,7 @@ test("only requests that search go to the searcher", async () => {
   const named = (name: string): ModelClient => ({
     async complete() {
       asked.push(name);
-      return { text: name, costUsd: 0, searches: 0, sources: [], pages: [] };
+      return { text: name, costUsd: 0, searches: 0, pages: [] };
     },
   });
   const client = searchingWith(named("main"), named("searcher"));

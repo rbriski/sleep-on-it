@@ -1,14 +1,16 @@
 // A stand-in for the OpenCode binary: `serve --hostname H --port P`, with the handful of
 // endpoints the app uses. It keeps its state in the data folder the app gives it, as the
 // real one does, and a test can leave instructions there in fake.json.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
 const data = process.env.XDG_DATA_HOME as string;
 const password = process.env.OPENCODE_SERVER_PASSWORD;
-const authFile = join(data, "auth.json");
+// Where the real one keeps the sign-in.
+mkdirSync(join(data, "opencode"), { recursive: true });
+const authFile = join(data, "opencode", "auth.json");
 const instructions = existsSync(join(data, "fake.json"))
   ? (JSON.parse(readFileSync(join(data, "fake.json"), "utf8")) as {
       limitFirst?: number;
@@ -20,9 +22,14 @@ let messages = 0;
 const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !== "";
 let conversation: unknown[] = [];
 
-const reply = (prompt: string, searched: boolean) => {
+const reply = (prompt: string) => {
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
-  if (prompt.includes('{"follow_ups"')) {
+  if (prompt.includes('{"claims"')) {
+    return '{"claims": [{"text": "It is fine.", "quote": "The page says so."}]}';
+  }
+  if (prompt.includes('{"supported"')) return '{"supported": true}';
+  if (prompt.includes('{"searches"')) return '{"searches": []}';
+  if (prompt.includes('{"parked"')) {
     const parked = instructions.park
       ? [
           {
@@ -33,12 +40,12 @@ const reply = (prompt: string, searched: boolean) => {
           },
         ]
       : [];
-    return JSON.stringify({ follow_ups: [], parked });
+    return JSON.stringify({ parked });
+  }
+  if (prompt.includes("Write the section")) {
+    return "### What was found\nIt is fine, says [a page](https://example.com/a).";
   }
   if (prompt.includes("The owner decided: Gas")) return "## The short answer\nGo with gas.";
-  if (prompt.includes('{"questions"')) return '{"questions": []}';
-  if (searched)
-    return "Found [a page](https://example.com/a) and [another](https://example.com/b).\nSUMMARY: It is fine.";
   return "## The short answer\nIt depends.";
 };
 
@@ -71,7 +78,7 @@ createServer(async (request, response) => {
     return send({ url: "https://auth.example/chatgpt", method: "auto" });
   }
   if (route === "POST /provider/openai/oauth/callback") {
-    writeFileSync(authFile, "{}");
+    writeFileSync(authFile, JSON.stringify({ openai: { type: "oauth", access: "good" } }));
     return send(true);
   }
   if (route === "DELETE /auth/openai") {
@@ -133,9 +140,6 @@ createServer(async (request, response) => {
       });
     }
     // As in the real one, tool use is in earlier messages and the reply is the last.
-    const searched = body.agent === "researcher";
-    const search = { type: "tool", tool: "websearch", state: { status: "completed" } };
-    const fetched = { type: "tool", tool: "webfetch", state: { status: "completed" } };
     const read = {
       type: "tool",
       tool: "webfetch",
@@ -147,11 +151,10 @@ createServer(async (request, response) => {
     };
     const last = {
       info: { cost: 0 },
-      parts: [{ type: "step-start" }, { type: "text", text: reply(body.parts[0].text, searched) }],
+      parts: [{ type: "step-start" }, { type: "text", text: reply(body.parts[0].text) }],
     };
     conversation = [
       { info: {}, parts: [{ type: "text", text: body.parts[0].text }] },
-      ...(searched ? [{ info: {}, parts: [search, search, fetched] }] : []),
       ...(body.agent === "reader" ? [{ info: {}, parts: [read] }] : []),
       last,
     ];

@@ -30,8 +30,8 @@ test("overnight with under an hour to seven means the following morning", () => 
   );
 });
 
-test("a nap double-checks once; a night keeps going", () => {
+test("a nap reads one round; a night goes back for what is missing", () => {
   const now = at("2026-12-10T22:00:00");
-  assert.equal(schedule("nap", now).checks, 1);
-  assert.ok(schedule("overnight", now).checks > 10);
+  assert.equal(schedule("nap", now).rounds, 1);
+  assert.equal(schedule("overnight", now).rounds, 3);
 });

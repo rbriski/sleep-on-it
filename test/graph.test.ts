@@ -22,104 +22,102 @@ const decision = (id: string, answer: string | null): RunView["parked"][number] 
 const shape = (run: Pick<RunView, "steps" | "parked">) =>
   stages(run).map((stage) => `${stage.name}:${stage.nodes.length}`);
 
-test("research done side by side is one stage, between the plan and its review", () => {
+test("jobs of one kind done side by side are one stage, in the order the work flows", () => {
   const run = {
     steps: [
-      step("p", "plan"),
-      step("a", "investigate"),
-      step("b", "investigate"),
-      step("c", "investigate", "running"),
+      step("plan", "plan"),
+      step("find a", "find"),
+      step("find b", "find"),
+      step("read 1", "read"),
+      step("check 1", "check"),
+      // Parts run side by side, so their jobs interleave in time.
+      step("read 2", "read"),
+      step("check 2", "check", "running"),
     ],
     parked: [],
   };
-  assert.deepEqual(shape(run), ["Plan:1", "Research:3"]);
-  assert.equal(stages(run)[1].nodes[2].status, "running");
+  assert.deepEqual(shape(run), ["Plan:1", "Search:2", "Read:2", "Check:2"]);
 });
 
 test("a whole night: rounds, a rest, the draft, the owner's decisions, rework and the final report", () => {
   const run = {
     steps: [
-      step("p", "plan"),
-      step("a", "investigate"),
-      step("z", "rest"),
-      step("b", "investigate", "failed"),
-      step("r1", "reflect"),
-      step("c", "investigate"),
-      step("r2", "reflect"),
-      step("d", "report"),
-      step("e", "investigate"),
-      step("f", "report", "running"),
+      step("plan", "plan"),
+      step("find", "find"),
+      step("read", "read"),
+      step("rest", "rest"),
+      step("check", "check"),
+      step("gap", "gap"),
+      step("find again", "find"),
+      step("read again", "read"),
+      step("check again", "check"),
+      step("write", "write"),
+      step("decide", "decide"),
+      step("draft", "report"),
+      step("find for decision", "find"),
+      step("write for decision", "write"),
+      step("final", "report"),
     ],
-    parked: [decision("q1", "b"), decision("q2", null)],
+    parked: [decision("p1", "b"), decision("p2", null)],
   };
   assert.deepEqual(shape(run), [
     "Plan:1",
-    "Research:3",
-    "Review:1",
-    "More research:1",
-    "Review:1",
+    "Search:1",
+    // The rest is drawn with the stage it interrupted.
+    "Read:2",
+    "Check:1",
+    "Look for gaps:1",
+    "Search:1",
+    "Read:1",
+    "Check:1",
+    "Write sections:1",
+    "Find your decisions:1",
     "Draft report:1",
     "Your decisions:2",
-    "Rework:1",
+    "Rework: Search:1",
+    "Rework: write:1",
     "Final report:1",
   ]);
-  const all = stages(run);
+  const decisions = stages(run).find((stage) => stage.name === "Your decisions");
   assert.deepEqual(
-    all[1].nodes.map((node) => node.kind),
-    ["step", "rest", "step"],
-  );
-  assert.deepEqual(
-    all[6].nodes.map((node) => node.status),
+    decisions?.nodes.map((node) => node.status),
     ["done", "waiting"],
   );
+  assert.match(decisions?.nodes[0].title ?? "", /You said: b/);
 });
 
 test("with nothing parked the one report is simply the report", () => {
-  const run = { steps: [step("p", "plan"), step("d", "report")], parked: [] };
+  const run = { steps: [step("plan", "plan"), step("report", "report")], parked: [] };
   assert.deepEqual(shape(run), ["Plan:1", "Report:1"]);
 });
 
-test("the drawing has one mark per step, joined stage to stage, with text kept safe", () => {
-  const run = {
-    steps: [
-      step("p", "plan"),
-      step("a", "investigate", "done", 'Looking into: <b>"heat" & pumps</b>'),
-      step("b", "investigate", "running"),
-      step("r", "reflect", "running"),
-    ],
-    parked: [],
-  };
-  const svg = graphSvg(stages(run));
-  assert.equal(svg.match(/<circle/g)?.length, 4);
-  // Plan fans out to two topics, which join again at the review.
-  assert.equal(svg.match(/<path class="edge/g)?.length, 4);
-  assert.match(svg, /class="node running"/);
-  assert.ok(!svg.includes("<b>"));
-  assert.match(svg, /&lt;b&gt;&quot;heat&quot; &amp; pumps/);
-  assert.equal(graphSvg([]), "");
+test("a stage with more jobs than fit draws a few and says how many there were", () => {
+  const reads = Array.from({ length: 40 }, (_, i) =>
+    step(`read ${i}`, "read", i === 39 ? "running" : "done"),
+  );
+  const [stage] = stages({ steps: reads, parked: [] });
+  assert.equal(stage.nodes.length, 14);
+  assert.equal(stage.total, 40);
+  // The one still running is kept in view.
+  assert.ok(stage.nodes.some((node) => node.status === "running"));
+  assert.match(graphSvg([stage]), /Read · 40/);
 });
 
-test("double-checking is its own stage, and what it sends out is named for it", () => {
-  const run = {
+test("the drawing has one mark per step, joined stage to stage, with text kept safe", () => {
+  const all = stages({
     steps: [
-      step("p", "plan"),
-      step("a", "investigate"),
-      step("r1", "reflect"),
-      step("k", "check"),
-      step("b", "investigate"),
-      step("c", "investigate"),
-      step("r2", "reflect"),
-      step("d", "report"),
+      step("plan", "plan"),
+      step("a <b>", "read"),
+      step("b", "read", "running"),
+      step("c", "check", "failed"),
     ],
     parked: [],
-  };
-  assert.deepEqual(shape(run), [
-    "Plan:1",
-    "Research:1",
-    "Review:1",
-    "Double-check:1",
-    "Checking:2",
-    "Review:1",
-    "Report:1",
-  ]);
+  });
+  const svg = graphSvg(all);
+  assert.equal((svg.match(/<circle/g) ?? []).length, 4);
+  assert.match(svg, /a &lt;b&gt;/);
+  assert.match(svg, /class="node running"/);
+  assert.match(svg, /class="node failed"/);
+  assert.match(svg, /Read · 2/);
+  assert.equal(graphSvg([]), "");
 });

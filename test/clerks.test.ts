@@ -13,7 +13,7 @@ function model(text: string, pages: ModelReply["pages"] = []) {
   const client: ModelClient = {
     async complete(request) {
       calls.push(request);
-      return { text, costUsd: 0, searches: 0, sources: [], pages };
+      return { text, costUsd: 0, searches: 0, pages };
     },
   };
   return { client, calls };

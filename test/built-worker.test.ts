@@ -20,8 +20,11 @@ test("the worker built for the installed app runs a question with plain Node", a
 
   const root = await mkdtemp(join(tmpdir(), "sleep-on-it-built-"));
   const dataDir = join(root, "data");
-  mkdirSync(join(dataDir, "opencode", "data"), { recursive: true });
-  writeFileSync(join(dataDir, "opencode", "data", "auth.json"), "{}");
+  mkdirSync(join(dataDir, "opencode", "data", "opencode"), { recursive: true });
+  writeFileSync(
+    join(dataDir, "opencode", "data", "opencode", "auth.json"),
+    JSON.stringify({ openai: { type: "oauth", access: "good", accountId: "acct" } }),
+  );
   const host = await startHost({
     dataDir,
     engine: {
@@ -35,6 +38,14 @@ test("the worker built for the installed app runs a question with plain Node", a
         "--experimental-strip-types",
         "--disable-warning=ExperimentalWarning",
         here("./fixtures/fake-opencode.ts"),
+      ],
+    },
+    codex: {
+      command: process.execPath,
+      leadingArgs: [
+        "--experimental-strip-types",
+        "--disable-warning=ExperimentalWarning",
+        here("./fixtures/fake-codex.ts"),
       ],
     },
     openExternal: () => {},

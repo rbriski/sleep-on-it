@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -40,7 +40,10 @@ async function start(
     port: await availablePort(),
     password: "secret",
   });
-  if (options.signedIn) writeFileSync(join(root, "data", "auth.json"), "{}");
+  if (options.signedIn) {
+    mkdirSync(join(root, "data", "opencode"), { recursive: true });
+    writeFileSync(join(root, "data", "opencode", "auth.json"), "{}");
+  }
   writeFileSync(join(root, "data", "fake.json"), JSON.stringify(options));
   children.push(spawn(service.command, service.args, { env: service.env, cwd: service.cwd }));
   await waitForOpenCode(server);
@@ -52,9 +55,9 @@ async function start(
   return { server, service, calls };
 }
 
-const request = { purpose: "investigate", system: "Be careful.", prompt: "Look it up." } as const;
+const request = { purpose: "find", system: "Be careful.", prompt: "Look it up." } as const;
 
-test("OpenCode is started shut in its own folder, allowed only to search and read the web", async () => {
+test("OpenCode is started shut in its own folder, allowed only to read web pages it is given", async () => {
   const { service, server } = await start();
   assert.deepEqual(service.args.slice(-6), [
     "serve",
@@ -67,37 +70,12 @@ test("OpenCode is started shut in its own folder, allowed only to search and rea
   const config = JSON.parse(service.env.OPENCODE_CONFIG_CONTENT);
   assert.deepEqual(config.permission, { "*": "deny" });
   assert.deepEqual(config.agent.thinker.permission, { "*": "deny" });
-  assert.deepEqual(config.agent.researcher.permission, {
-    "*": "deny",
-    websearch: "allow",
-    webfetch: "allow",
-  });
+  assert.deepEqual(config.agent.reader.permission, { "*": "deny", webfetch: "allow" });
+  // Its own web search is a free shared service; searches go through Codex instead.
+  assert.equal(config.agent.researcher, undefined);
+  assert.ok(!("OPENCODE_ENABLE_EXA" in service.env));
   assert.deepEqual(config.enabled_providers, ["openai"]);
   assert.ok(service.env.XDG_DATA_HOME.startsWith(join(server.directory, "..")));
-});
-
-test("a research step uses the researcher, and counts its searches and linked sources", async () => {
-  const { server, calls } = await start({ signedIn: true });
-  const reply = await openCode({ server, model: "openai/some-model" }).complete({
-    ...request,
-    search: true,
-  });
-  assert.equal(reply.searches, 2);
-  assert.deepEqual(reply.sources, [
-    { url: "https://example.com/a", title: "a page" },
-    { url: "https://example.com/b", title: "another" },
-  ]);
-  assert.equal(reply.costUsd, 0);
-  const sent = calls().find(
-    (call) => call.route.startsWith("POST") && call.route.endsWith("/message"),
-  );
-  assert.equal(sent?.body.agent, "researcher");
-  assert.equal(sent?.body.system, "Be careful.");
-  assert.deepEqual(sent?.body.model, { providerID: "openai", modelID: "some-model" });
-  assert.ok(
-    calls().some((call) => call.route.startsWith("DELETE /session/")),
-    "the conversation is removed",
-  );
 });
 
 test("a writing step uses the agent with no tools", async () => {
@@ -191,10 +169,8 @@ test("an account refused the usual model is served by the smaller one from then 
   await fails(only.complete({ ...request, search: false }), "temporary");
 });
 
-test("a reading step may fetch pages but not search, and hands back the page it was shown", async () => {
-  const { server, service, calls } = await start({ signedIn: true });
-  const config = JSON.parse(service.env.OPENCODE_CONFIG_CONTENT ?? "{}");
-  assert.deepEqual(config.agent.reader.permission, { "*": "deny", webfetch: "allow" });
+test("a reading step hands back the page it was shown, and the conversation is removed", async () => {
+  const { server, calls } = await start({ signedIn: true });
   const reply = await openCode({ server, model: "openai/m" }).complete({
     ...request,
     purpose: "read",
@@ -207,6 +183,12 @@ test("a reading step may fetch pages but not search, and hands back the page it 
     (call) => call.route.startsWith("POST") && call.route.endsWith("/message"),
   );
   assert.equal(sent?.body.agent, "reader");
+  assert.equal(sent?.body.system, "Be careful.");
+  assert.deepEqual(sent?.body.model, { providerID: "openai", modelID: "m" });
+  assert.ok(
+    calls().some((call) => call.route.startsWith("DELETE /session/")),
+    "the conversation is removed",
+  );
 });
 
 test("a small job goes to the smaller model when there is one", async () => {
