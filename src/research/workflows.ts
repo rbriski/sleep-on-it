@@ -68,22 +68,30 @@ export async function researchRun(input: RunInput): Promise<void> {
     }
   }
 
-  const queue: { topic: string; label?: string }[] = [];
+  const queue: { topic: string; label?: string; verify: boolean }[] = [];
   const seen = new Set<string>();
-  const enqueue = (topics: string[], label?: (topic: string) => string) => {
+  const enqueue = (topics: string[], label?: (topic: string) => string, verify = false) => {
     for (const topic of topics.map((t) => t.trim())) {
       const key = topic.toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
-      queue.push({ topic, label: label?.(topic) });
+      queue.push({ topic, label: label?.(topic), verify });
     }
   };
 
   /** One research step. A step that cannot be completed is dropped; the run goes on. */
-  const investigate = async (topic: string, label?: string) => {
+  /** Double-checks in the current round that confirmed or corrected something. */
+  let settled = 0;
+
+  /** One research step. A step that cannot be completed is dropped; the run goes on. */
+  const investigate = async (topic: string, label?: string, verify = false) => {
     const stepId = nextStep();
     try {
-      await patiently(() => model.investigate({ runId, stepId, topic, label }), researching);
+      const { verdict } = await patiently(
+        () => model.investigate({ runId, stepId, topic, label, verify }),
+        researching,
+      );
+      if (verdict === "confirmed" || verdict === "contradicted") settled += 1;
     } catch (error) {
       if (!(error instanceof ActivityFailure)) throw error;
       await local.giveUp({ stepId });
@@ -125,14 +133,17 @@ export async function researchRun(input: RunInput): Promise<void> {
         if (queue.length > 0) continue;
         // Nothing new to research. With time left, look again at what the answer rests on.
         if (checked >= input.checks || !researching()) break;
+        // A round that settled nothing means what is left cannot be found online.
+        if (checked > 0 && settled === 0) break;
         checked += 1;
+        settled = 0;
         const checkId = nextStep();
         try {
           const { questions } = await patiently(
             () => model.check({ runId, stepId: checkId }),
             researching,
           );
-          enqueue(questions, (claim) => `Double-checking: ${claim}`);
+          enqueue(questions, (claim) => `Double-checking: ${claim}`, true);
         } catch (error) {
           // Double-checking is extra. If it cannot be done, write up what there is.
           if (!(error instanceof ActivityFailure)) throw error;
@@ -146,7 +157,7 @@ export async function researchRun(input: RunInput): Promise<void> {
       if (count === 0) break;
       investigated += count;
       await Promise.all(
-        queue.splice(0, count).map(({ topic, label }) => investigate(topic, label)),
+        queue.splice(0, count).map((next) => investigate(next.topic, next.label, next.verify)),
       );
     }
 

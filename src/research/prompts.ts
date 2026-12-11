@@ -54,26 +54,60 @@ Reply with JSON only:
 {"follow_ups": ["..."], "parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
 }
 
+export function verifyPrompt(question: string, claim: string): string {
+  return `The owner's overall question:
+"""${question}"""
+
+Double-check this one point, using web search:
+"""${claim}"""
+
+Look for sources independent of whoever first made the claim. Write a research note of 150 to 400 words with specific facts, figures and dates, citing each inline as a markdown link to the page it came from.
+
+Some things are not published anywhere: a price for exact dates, live availability, what a business will guarantee. If this is one of them, stop looking, say so, and say exactly whom the owner should ask and what to ask them.
+
+End with two final lines:
+VERDICT: one word, "confirmed" (independent sources agree), "contradicted" (they disagree; give the corrected fact in the note), or "unconfirmed" (it cannot be settled from what is published online).
+SUMMARY: the outcome in under 50 words.`;
+}
+
 export function checkPrompt(question: string, notes: Note[]): string {
-  const found = notes.map((note, i) => `${i + 1}. ${note.topic}\n   ${note.summary}`).join("\n");
+  const line = (note: Note, i: number) => `${i + 1}. ${note.topic}\n   ${note.summary}`;
+  const found = notes
+    .filter((note) => note.verdict === null)
+    .map(line)
+    .join("\n");
+  const checked = notes
+    .filter((note) => note.verdict !== null)
+    .map((note, i) => `${i + 1}. ${note.topic} (${note.verdict})\n   ${note.summary}`)
+    .join("\n");
   return `The owner's question:
 """${question}"""
 
 What you have researched so far:
 ${found || "(nothing yet)"}
 
+Already double-checked, with how each turned out:
+${checked || "(nothing yet)"}
+
 There is time left before the report is due. Use it to make the answer more trustworthy, not longer.
 
 Pick up to 6 claims the answer will rest on that most deserve a second look: a figure or fact from a single source, a claim from a seller or other interested party, a point where two notes disagree, or something likely to be out of date. Skip anything already confirmed by independent sources, and anything that would not change the answer.
 
-Write each as a question that stands on its own and can be settled by finding an independent source (name the subject and the claim; never write "it" or "the above"). If nothing deserves a second look, give none.
+Each point is double-checked once. Never ask again about anything in the already double-checked list: not reworded, not narrowed, not from a different kind of source. An "unconfirmed" point stays unconfirmed; the report will tell the owner whom to ask. Do not pick claims that can only be settled by a booking, a quote or a phone call.
+
+Write each as a question that stands on its own and can be settled by finding an independent source (name the subject and the claim; never write "it" or "the above"). If nothing new deserves a second look, give none.
 
 Reply with JSON only:
 {"questions": ["...", "..."]}`;
 }
 
 export function reportPrompt(question: string, notes: Note[], parked: Parked[]): string {
-  const material = notes.map((note) => `### ${note.topic}\n${note.body}`).join("\n\n");
+  const material = notes
+    .map((note) => {
+      const outcome = note.verdict ? `\n(Double-check: ${note.verdict})` : "";
+      return `### ${note.topic}${outcome}\n${note.body}`;
+    })
+    .join("\n\n");
   const decisions = parked
     .map((p) =>
       p.answer === null
@@ -95,7 +129,8 @@ Write the report the owner will read in the morning, in markdown.
 - Start with "## The short answer": a direct recommendation or answer in under 100 words.
 - Then the sections that fit this question, with the reasoning, the numbers, and the trade-offs.
 - Honour every decision the owner made. For each decision not answered yet, state the assumption you used in a section called "## What I assumed" and say how the answer would change if the assumption is wrong. Leave that section out if there are no such decisions.
-- End with "## What I could not confirm" for gaps and disagreements between sources. Leave it out if there are none.
+- Where a double-check contradicted an earlier note, use the corrected fact.
+- End with "## What I could not confirm" for gaps, disagreements between sources, and every double-check marked unconfirmed. For each, say whom the owner should ask and what to ask. Leave it out if there are none.
 - Keep the markdown links from the notes as citations. Cite only pages that appear in the notes. Do not add facts that are not in the notes.
 - Plain words, no filler, no title line.`;
 }

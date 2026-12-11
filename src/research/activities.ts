@@ -2,7 +2,7 @@ import { ApplicationFailure } from "@temporalio/activity";
 import { z } from "zod";
 import type { ModelClient, ModelReply, Purpose } from "../providers/model.ts";
 import { ModelError } from "../providers/model.ts";
-import type { ReportKind, StepKind, Store } from "../store/store.ts";
+import type { ReportKind, StepKind, Store, Verdict } from "../store/store.ts";
 import * as prompts from "./prompts.ts";
 import type { ParkedRef, StepCost } from "./types.ts";
 
@@ -38,6 +38,15 @@ function summaryOf(body: string): { body: string; summary: string } {
   const at = body.lastIndexOf("SUMMARY:");
   if (at < 0) return { body: body.trim(), summary: body.trim().slice(0, 300) };
   return { body: body.slice(0, at).trim(), summary: body.slice(at + 8).trim() };
+}
+
+/** Takes the verdict line out of a double-check. No clear verdict counts as unconfirmed. */
+function verdictOf(reply: string): { text: string; verdict: Verdict } {
+  const found = /^VERDICT:\s*\W*(\w+).*$/im.exec(reply);
+  const word = found?.[1].toLowerCase();
+  const verdict = word === "confirmed" || word === "contradicted" ? word : "unconfirmed";
+  const text = found ? reply.replace(found[0], "").replace(/\n{3,}/g, "\n\n") : reply;
+  return { text, verdict };
 }
 
 export interface ActivityDeps {
@@ -118,20 +127,29 @@ export function createActivities({ store, model, now = Date.now }: ActivityDeps)
       );
     },
 
-    async investigate(args: StepArgs & { topic: string; label?: string }): Promise<StepCost> {
+    /** One research note. With `verify`, a double-check that ends in a verdict. */
+    async investigate(
+      args: StepArgs & { topic: string; label?: string; verify?: boolean },
+    ): Promise<{ verdict: Verdict | null } & StepCost> {
       return step(
         { ...args, kind: "investigate", label: args.label ?? `Looking into: ${args.topic}` },
         async (ask) => {
-          const prompt = prompts.investigatePrompt(question(args.runId), args.topic);
+          const prompt = args.verify
+            ? prompts.verifyPrompt(question(args.runId), args.topic)
+            : prompts.investigatePrompt(question(args.runId), args.topic);
           const reply = await ask("investigate", prompt, true);
+          const { text, verdict } = args.verify
+            ? verdictOf(reply.text)
+            : { text: reply.text, verdict: null };
           store.saveNote({
             stepId: args.stepId,
             runId: args.runId,
             topic: args.topic,
             sources: reply.sources,
-            ...summaryOf(reply.text),
+            verdict,
+            ...summaryOf(text),
           });
-          return {};
+          return { verdict };
         },
       );
     },

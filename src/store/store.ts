@@ -40,7 +40,11 @@ export interface Note {
   summary: string;
   body: string;
   sources: Source[];
+  /** How a double-check turned out. Null for ordinary research. */
+  verdict: Verdict | null;
 }
+
+export type Verdict = "confirmed" | "contradicted" | "unconfirmed";
 
 export interface Parked {
   id: string;
@@ -81,7 +85,7 @@ CREATE TABLE IF NOT EXISTS steps (
 CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
 CREATE TABLE IF NOT EXISTS notes (
   step_id TEXT PRIMARY KEY REFERENCES steps(id), run_id TEXT NOT NULL, topic TEXT NOT NULL,
-  summary TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL
+  summary TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL, verdict TEXT
 );
 CREATE TABLE IF NOT EXISTS parked (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), question TEXT NOT NULL,
@@ -135,13 +139,14 @@ export class Store {
     );
     this.#db.exec(schema);
     // Databases made before a column existed get it added here.
-    const columns = this.#db.prepare("PRAGMA table_info(steps)").all() as { name: string }[];
-    const add = (name: string, definition: string) => {
+    const add = (table: string, name: string, definition: string) => {
+      const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
       if (columns.some((column) => column.name === name)) return;
-      this.#db.exec(`ALTER TABLE steps ADD COLUMN ${name} ${definition}`);
+      this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
     };
-    add("error", "TEXT");
-    add("error_repeats", "INTEGER NOT NULL DEFAULT 0");
+    add("steps", "error", "TEXT");
+    add("steps", "error_repeats", "INTEGER NOT NULL DEFAULT 0");
+    add("notes", "verdict", "TEXT");
   }
 
   close(): void {
@@ -257,13 +262,14 @@ export class Store {
 
   saveNote(note: Note): void {
     this.#run(
-      "INSERT OR REPLACE INTO notes (step_id, run_id, topic, summary, body, sources) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO notes (step_id, run_id, topic, summary, body, sources, verdict) VALUES (?, ?, ?, ?, ?, ?, ?)",
       note.stepId,
       note.runId,
       note.topic,
       note.summary,
       note.body,
       JSON.stringify(note.sources),
+      note.verdict,
     );
   }
 
@@ -275,6 +281,7 @@ export class Store {
       summary: row.summary as string,
       body: row.body as string,
       sources: JSON.parse(row.sources as string) as Source[],
+      verdict: (row.verdict as Verdict | null) ?? null,
     }));
   }
 
