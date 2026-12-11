@@ -12,6 +12,7 @@ import {
   shell,
 } from "electron";
 import { type Host, startHost } from "../host/host.ts";
+import { USAGE_URL } from "../providers/usage.ts";
 import { locations } from "./locations.ts";
 import { readInBrowser } from "./reader-window.ts";
 
@@ -97,6 +98,7 @@ if (!app.requestSingleInstanceLock()) {
         openCode: { command: found.openCode },
         codex: { command: found.codex },
         readPage: readInBrowser,
+        usageUrl: USAGE_URL,
         openExternal: (address) => shell.openExternal(address),
         async exportReport({ name, markdown }) {
           if (!window) return;

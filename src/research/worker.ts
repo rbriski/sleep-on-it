@@ -8,6 +8,7 @@ import { browserPages } from "../providers/browser.ts";
 import { codexSearch, searchingWith } from "../providers/codex.ts";
 import type { ModelClient } from "../providers/model.ts";
 import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../providers/opencode.ts";
+import { allowance } from "../providers/usage.ts";
 import { Store } from "../store/store.ts";
 import { createActivities } from "./activities.ts";
 import { queues, TASK_QUEUE } from "./types.ts";
@@ -49,7 +50,12 @@ const connection = await NativeConnection.connect({ address: env.TEMPORAL_ADDRES
 const pages = env.PAGE_SERVICE_URL
   ? browserPages({ url: env.PAGE_SERVICE_URL, token: env.PAGE_SERVICE_TOKEN ?? "" })
   : undefined;
-const activities = createActivities({ store, model, pages });
+// Where there is an address to ask, the run keeps to its share of the account's allowance.
+const usageUrl = env.USAGE_URL;
+const usedPercent = usageUrl
+  ? async () => (await allowance(usageUrl, env.OPENCODE_SIGN_IN ?? ""))?.usedPercent
+  : undefined;
+const activities = createActivities({ store, model, pages, usedPercent });
 const queue = queues(TASK_QUEUE);
 const common = { connection, namespace: env.TEMPORAL_NAMESPACE, activities };
 // How much of each kind of work runs at once. This is the pacing against the account's

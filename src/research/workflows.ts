@@ -29,6 +29,10 @@ const SLACK_MS = 30_000;
  * the report is worth a little lateness, not a month's.
  */
 const LONGEST_WAIT_MS = 30 * 60_000;
+/** The most of the account's allowance one run may use, in percent of the window. */
+const SHARE = 20;
+/** Research stops when the account's allowance is this far used, whoever used it. */
+const CEILING = 90;
 /** How long the research into a decision the owner changed may take. */
 const DECISION_WORK_MS = 30 * 60_000;
 
@@ -118,6 +122,17 @@ function pacing(input: RunInput, scope: string) {
       }
     }
   }
+  /**
+   * Looks at how much of the account's allowance is used and ends the research when this
+   * run has had its share, so one question cannot use up the owner's week or month.
+   */
+  async function budget(): Promise<void> {
+    if (spent || stopped) return;
+    const { used, byRun } = await local.allowance({ runId: input.runId });
+    if (used === null || byRun === null || (byRun < SHARE && used < CEILING)) return;
+    if (!spent) await local.capped({ runId: input.runId, stepId: `${scope}:capped` });
+    spent = true;
+  }
   /** A step the run can do without. If it cannot be completed it is dropped. */
   async function optional<T>(stepId: string, step: () => Promise<T>): Promise<T | undefined> {
     try {
@@ -134,7 +149,7 @@ function pacing(input: RunInput, scope: string) {
       return undefined;
     }
   }
-  return { researching, patiently, optional, stopped: () => stopped };
+  return { researching, patiently, optional, budget, stopped: () => stopped };
 }
 
 /**
@@ -145,7 +160,7 @@ function pacing(input: RunInput, scope: string) {
 export async function partRun(input: PartInput): Promise<void> {
   const { runId, subId } = input;
   const { large, small, search } = steps();
-  const { researching, optional, patiently, stopped } = pacing(input, subId);
+  const { researching, optional, patiently, budget, stopped } = pacing(input, subId);
   const searched: string[] = [];
   let next: (string | undefined)[] = [undefined];
 
@@ -162,7 +177,9 @@ export async function partRun(input: PartInput): Promise<void> {
   });
   try {
     await work.run(async () => {
-      for (let round = 1; round <= input.rounds && next.length > 0 && researching(); round++) {
+      for (let round = 1; round <= input.rounds && next.length > 0; round++) {
+        await budget();
+        if (!researching()) break;
         const found = await Promise.all(
           next.map((query, index) => {
             const stepId = `${subId}:find:r${round}.${index + 1}`;
@@ -232,7 +249,7 @@ export async function partRun(input: PartInput): Promise<void> {
 export async function researchRun(input: RunInput): Promise<void> {
   const { runId } = input;
   const { large, local } = steps();
-  const { researching, patiently, optional, stopped } = pacing(input, runId);
+  const { researching, patiently, optional, budget, stopped } = pacing(input, runId);
   const answers = new Map<string, string>();
   setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
 
@@ -261,6 +278,8 @@ export async function researchRun(input: RunInput): Promise<void> {
     patiently(step, () => ++writingRests <= MOST_WRITING_RESTS);
 
   try {
+    // The first reading is where this run's share of the allowance is counted from.
+    await budget();
     const planId = `${runId}:plan`;
     const { subIds } = await patiently(() => large.plan({ runId, stepId: planId }), researching);
     await research(subIds);
@@ -290,7 +309,9 @@ export async function researchRun(input: RunInput): Promise<void> {
     // it better, and writes it again, until morning or until a look adds nothing.
     /** The parts that work out an answer the owner might give, by decision and answer. */
     const workedOut = new Map<string, string>();
-    while (cycle < input.cycles && researching()) {
+    while (cycle < input.cycles) {
+      await budget();
+      if (!researching()) break;
       cycle += 1;
       const added: string[] = [];
       if (cycle === 2 && parked.length > 0) {

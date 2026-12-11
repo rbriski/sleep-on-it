@@ -28,6 +28,11 @@ export interface Run {
   finishedMs: number | null;
   /** Which version of the research workflow started the run. */
   version: number;
+  /**
+   * Why the research ended before its time, if it did: the run had used its share of the
+   * account's allowance, or the account's usage limit would not lift in time.
+   */
+  stoppedEarly: "allowance" | "limit" | null;
 }
 
 export interface Step {
@@ -144,6 +149,8 @@ export interface Receipt {
   finishedMs: number | null;
   /** One entry for each time the report was written. */
   cycles: Cycle[];
+  /** The share of the account's allowance the run used, in percent, when ChatGPT says. */
+  allowanceUsed: number | null;
 }
 
 type Row = Record<string, string | number | null>;
@@ -211,6 +218,7 @@ const toRun = (row: Row): Run => ({
   createdMs: row.created_ms as number,
   finishedMs: row.finished_ms as number | null,
   version: row.version as number,
+  stoppedEarly: (row.stopped_early as Run["stoppedEarly"]) ?? null,
 });
 
 const toPage = (row: Row): Page => ({
@@ -279,6 +287,9 @@ export class Store {
     add("runs", "version", "INTEGER NOT NULL DEFAULT 1");
     add("subquestions", "pass", "INTEGER NOT NULL DEFAULT 1");
     add("runs", "limit_until_ms", "INTEGER");
+    add("runs", "allowance_start", "REAL");
+    add("runs", "allowance_now", "REAL");
+    add("runs", "stopped_early", "TEXT");
   }
 
   close(): void {
@@ -311,6 +322,39 @@ export class Store {
 
   runs(): Run[] {
     return this.#all("SELECT * FROM runs ORDER BY created_ms DESC").map(toRun);
+  }
+
+  /**
+   * Notes how much of the account's allowance is used, in percent. The first reading of a
+   * run is kept as where it started; a fresh window (usage lower than at the start)
+   * starts the count again.
+   */
+  noteAllowance(runId: string, usedPercent: number): void {
+    this.#run(
+      `UPDATE runs SET allowance_now = ?,
+         allowance_start = CASE WHEN allowance_start IS NULL OR allowance_start > ? THEN ? ELSE allowance_start END
+       WHERE id = ?`,
+      usedPercent,
+      usedPercent,
+      usedPercent,
+      runId,
+    );
+  }
+
+  /** The share of the account's allowance this run has used so far, in percent, if known. */
+  allowanceUsed(runId: string): number | null {
+    const [row] = this.#all("SELECT allowance_start, allowance_now FROM runs WHERE id = ?", runId);
+    if (!row || row.allowance_start === null || row.allowance_now === null) return null;
+    return (row.allowance_now as number) - (row.allowance_start as number);
+  }
+
+  /** Notes that the research ended before its time, and why. The first reason stands. */
+  stopEarly(runId: string, why: NonNullable<Run["stoppedEarly"]>): void {
+    this.#run(
+      "UPDATE runs SET stopped_early = COALESCE(stopped_early, ?) WHERE id = ?",
+      why,
+      runId,
+    );
   }
 
   /** Notes when the account's usage limit lifts, as one of the run's jobs was told. */
@@ -700,6 +744,7 @@ export class Store {
       startedMs: run.createdMs,
       finishedMs: run.finishedMs,
       cycles: this.cycles(runId),
+      allowanceUsed: this.allowanceUsed(runId),
     };
   }
 }

@@ -59,6 +59,8 @@ export interface Stage {
 
 export interface RunView extends RunSummary {
   failure: string | null;
+  /** Why the research ended before its time, if it did. */
+  stoppedEarly: "allowance" | "limit" | null;
   deadlineMs: number;
   /** The steps under way or failed, and the latest finished ones. A night does thousands. */
   steps: StepView[];
@@ -87,6 +89,8 @@ export interface AppState {
    * monthly allowance, so the owner is told before asking.
    */
   freeAccount: boolean;
+  /** How much of the account's allowance is used, when ChatGPT says. */
+  allowance: { usedPercent: number; resetAtMs: number } | null;
   signingIn: boolean;
   notice: string | null;
   runs: RunSummary[];

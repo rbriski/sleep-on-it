@@ -10,6 +10,7 @@ import {
   signOut,
   waitForOpenCode,
 } from "../providers/opencode.ts";
+import { allowance } from "../providers/usage.ts";
 import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
@@ -22,6 +23,10 @@ import { latest, stages } from "./stages.ts";
 /** The most finished steps sent to the screen's step list. */
 const MOST_LISTED = 80;
 const REST_MS = 20 * 60_000;
+/** How often ChatGPT is asked where the account's allowance stands. */
+const ALLOWANCE_EVERY_MS = 5 * 60_000;
+/** With this much of the allowance used, a new question is not started. */
+const ALLOWANCE_CEILING = 90;
 
 export interface HostDeps {
   dataDir: string;
@@ -41,6 +46,11 @@ export interface HostDeps {
    * Without it the model fetches pages itself, and more sites refuse.
    */
   readPage?(url: string): Promise<{ text: string } | null>;
+  /**
+   * Where ChatGPT says how much of the account's allowance is used. Given it, a run keeps
+   * to a share of the allowance and the owner is shown where the account stands.
+   */
+  usageUrl?: string;
   /** A model other than the default, as OpenCode names it. */
   model?: string;
   now?: () => number;
@@ -83,6 +93,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     CODEX_HOME: join(deps.dataDir, "codex"),
   };
   if (deps.model) workerEnv.SLEEP_ON_IT_MODEL = deps.model;
+  if (deps.usageUrl) workerEnv.USAGE_URL = deps.usageUrl;
   const pageService = deps.readPage ? await startPageService(deps.readPage) : undefined;
   if (pageService) {
     workerEnv.PAGE_SERVICE_URL = pageService.url;
@@ -138,6 +149,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       status: run.status,
       createdMs: run.createdMs,
       failure: run.failure,
+      stoppedEarly: run.stoppedEarly,
       deadlineMs: run.deadlineMs,
       steps: listed,
       earlierSteps: earlier,
@@ -154,8 +166,21 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     };
   };
 
+  // Where the account's allowance stands, asked of ChatGPT now and then, never every second.
+  let standing: AppState["allowance"] = null;
+  let askedMs = 0;
+  const readAllowance = async () => {
+    askedMs = now();
+    standing =
+      connected && deps.usageUrl
+        ? ((await allowance(deps.usageUrl, workerEnv.OPENCODE_SIGN_IN)) ?? null)
+        : null;
+    return standing;
+  };
+
   const state = (): AppState => ({
     connected,
+    allowance: standing,
     freeAccount: connected && planOf(workerEnv.OPENCODE_SIGN_IN) === "free",
     signingIn,
     notice,
@@ -172,13 +197,14 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       const parked = store.parked(run.id);
       const after = { status: run.status, work: workOf({ status: run.status, parked }) };
       const open = parked.filter((p) => p.answer === null).length;
-      const message = announcement(seen.get(run.id), after, run.question, open);
+      const message = announcement(seen.get(run.id), after, run.question, open, run.stoppedEarly);
       seen.set(run.id, after);
       if (announce && message) deps.notify({ ...message, runId: run.id });
     }
   };
 
   const refresh = () => {
+    if (now() - askedMs > ALLOWANCE_EVERY_MS) void readAllowance();
     watch(true);
     const next = state();
     const text = JSON.stringify(next);
@@ -258,6 +284,11 @@ export async function startHost(deps: HostDeps): Promise<Host> {
         return;
       }
       const createdMs = now();
+      const left = await readAllowance();
+      if (left && left.usedPercent >= ALLOWANCE_CEILING) {
+        notice = `Your ChatGPT allowance is ${Math.round(left.usedPercent)}% used, so I have not started. It resets on ${new Date(left.resetAtMs).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.`;
+        return;
+      }
       const runId = `run-${createdMs.toString(36)}`;
       const { deadlineMs, reportMarginMs, rounds, cycles } = schedule(mode, createdMs);
       store.createRun({ id: runId, question, deadlineMs, createdMs, version: WORKFLOW_VERSION });

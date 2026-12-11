@@ -41,6 +41,12 @@ with a short page of findings, each showing the pages behind it and how many
 separate sites agree; the research itself is attached below as supporting
 material.
 
+A question cannot use up your ChatGPT plan. The app asks ChatGPT how much of
+your allowance is used; a run stops researching and writes up once it has used
+a fifth of it, will not start when nine tenths is already gone, and tells you
+when it stopped early for that reason. On a free account, which has enough
+for roughly one short run a month, it warns you before you ask.
+
 Pages are read in the app's own hidden browser window, as you would see them,
 because many sites turn away anything else. Those pages are loaded from your
 computer and your connection; no reading service sits in between.

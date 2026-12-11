@@ -79,6 +79,8 @@ export interface ActivityDeps {
   model: ModelClient;
   /** Reads pages through the app's own browser, where there is one. */
   pages?: PageReader;
+  /** Asks ChatGPT how much of the account's allowance is used, in percent. */
+  usedPercent?: () => Promise<number | undefined>;
   now?: () => number;
 }
 
@@ -93,7 +95,13 @@ interface StepArgs {
  * sleep, a timeout) the saved result comes back and the model is not paid twice. The
  * step ID names the job's input, so the same job is never issued under two IDs.
  */
-export function createActivities({ store, model, pages, now = Date.now }: ActivityDeps) {
+export function createActivities({
+  store,
+  model,
+  pages,
+  usedPercent,
+  now = Date.now,
+}: ActivityDeps) {
   async function step<T extends object>(
     args: StepArgs & { kind: StepKind; label: string },
     work: (model: ModelClient) => Promise<T>,
@@ -487,12 +495,34 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
     },
 
     /** Noted in the step log: the account's usage limit was reached and the run is waiting. */
+    /**
+     * How much of the account's allowance is used, and how much of it by this run, in
+     * percent. Null when ChatGPT does not say.
+     */
+    async allowance(args: {
+      runId: string;
+    }): Promise<{ used: number | null; byRun: number | null }> {
+      const used = (await usedPercent?.()) ?? null;
+      if (used !== null) store.noteAllowance(args.runId, used);
+      return { used, byRun: used === null ? null : store.allowanceUsed(args.runId) };
+    },
+
+    /** Noted in the step log: the run has used its share of the allowance and stops researching. */
+    async capped(args: StepArgs): Promise<void> {
+      const label =
+        "This run has used its share of your ChatGPT allowance. Writing up what there is.";
+      store.beginStep({ id: args.stepId, runId: args.runId, kind: "rest", label }, now());
+      store.finishStep(args.stepId, {}, now());
+      store.stopEarly(args.runId, "allowance");
+    },
+
     async rest(args: StepArgs & { minutes: number; spent?: boolean }): Promise<void> {
       const label = args.spent
         ? "ChatGPT's usage limit was reached and does not lift before morning. Writing up what there is."
         : `ChatGPT's usage limit was reached. Resting for ${args.minutes} minutes.`;
       store.beginStep({ id: args.stepId, runId: args.runId, kind: "rest", label }, now());
       store.finishStep(args.stepId, {}, now());
+      if (args.spent) store.stopEarly(args.runId, "limit");
     },
 
     /** A step that ran out of attempts. The run carries on without it. */

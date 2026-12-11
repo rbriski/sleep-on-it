@@ -54,9 +54,17 @@ export function announcement(
   after: Seen,
   question: string,
   decisions: number,
+  stoppedEarly: "allowance" | "limit" | null = null,
 ): { title: string; body: string } | null {
   if (!before?.work || after.work) return null;
-  const say = (title: string) => ({ title, body: question });
+  // The owner should hear that the night was cut short, and that it was to spare them.
+  const why =
+    stoppedEarly === "allowance"
+      ? "I stopped early to keep within your ChatGPT allowance. "
+      : stoppedEarly === "limit"
+        ? "I stopped early: ChatGPT's usage limit ran out. "
+        : "";
+  const say = (title: string) => ({ title, body: `${why}${question}` });
   if (after.status === "failed") return say("I could not finish this one");
   if (after.status === "waiting") {
     const need = decisions === 1 ? "1 decision needs you" : `${decisions} decisions need you`;

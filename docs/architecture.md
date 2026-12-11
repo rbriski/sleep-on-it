@@ -26,6 +26,13 @@ process, so the host offers the reader to it on a local address with a token
 page, and then, or when there is no browser (tests, `npm run live-run`), the
 model fetches the page itself through OpenCode.
 
+The account's allowance is watched. `src/providers/usage.ts` asks ChatGPT how
+much of the current window is used (the address Codex's own status uses; it is
+not a published interface, so no answer means no cap). The workflow reads it
+before each round and each rewrite and ends the research once the run has used
+its share. A usage limit that is hit anyway is waited out for as long as its
+message says, or ends the research when it lifts after the deadline.
+
 Web searches are the exception: the worker runs Codex (the pinned
 `@openai/codex` package) once per search, because OpenCode's own search is a
 free shared service that refuses heavy use. Codex is given only the short-lived

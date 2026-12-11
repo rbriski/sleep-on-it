@@ -82,6 +82,7 @@ const askScreen = `
       <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 6am</small></label>
     </div>
     <p id="allowance" class="warning"></p>
+    <p id="standing" class="quiet"></p>
     <button class="primary" data-action="start">Sleep on it</button>
     <p id="notice" class="notice"></p>
   </section>
@@ -133,6 +134,14 @@ function statusHtml(run: RunView): string {
     ["Held up", String(receipt.supported)],
     ["Contradictions found", String(receipt.conflicts)],
     ["Times the report was written", String(receipt.cycles.length)],
+    ...(receipt.allowanceUsed === null
+      ? []
+      : [
+          ["Of your ChatGPT allowance", `${Math.max(0, Math.round(receipt.allowanceUsed))}%`] as [
+            string,
+            string,
+          ],
+        ]),
     ["Took", took],
   ];
   // A ChatGPT subscription has no price per step, so cost only shows when there is one.
@@ -240,8 +249,15 @@ function showRun(run: RunView) {
   );
   set("status", statusHtml(run));
   set("decisions", decisionsHtml(run));
+  const early =
+    run.stoppedEarly === "allowance"
+      ? `<p class="draft">I stopped researching early, to keep within your ChatGPT allowance.</p>`
+      : run.stoppedEarly === "limit"
+        ? `<p class="draft">I stopped researching early: ChatGPT's usage limit ran out.</p>`
+        : "";
   const draft =
-    run.report && !run.reportIsFinal ? `<p class="draft">Draft, using my assumptions</p>` : "";
+    early +
+    (run.report && !run.reportIsFinal ? `<p class="draft">Draft, using my assumptions</p>` : "");
   set("report", run.report ? draft + reportHtml(run.report) : "");
   set(
     "graph-title",
@@ -283,11 +299,20 @@ function showAsk(current: AppState) {
           )
           .join("")}</ul>`,
   );
+  const used = current.allowance
+    ? ` This account's allowance is ${Math.round(current.allowance.usedPercent)}% used and resets on ${h(day(current.allowance.resetAtMs))}.`
+    : "";
   set(
     "allowance",
     current.freeAccount
-      ? "You're signed in with a free ChatGPT account. One question will probably use all or most of its monthly allowance, and an overnight run will stop early when it runs out. A nap is the better choice."
+      ? `You're signed in with a free ChatGPT account. One question will probably use all or most of its monthly allowance, and an overnight run will stop early when it runs out. A nap is the better choice.${used}`
       : "",
+  );
+  set(
+    "standing",
+    current.freeAccount || !current.allowance
+      ? ""
+      : `${used.trim()} A question stops researching once it has used a fifth of the allowance.`,
   );
   set(
     "account",

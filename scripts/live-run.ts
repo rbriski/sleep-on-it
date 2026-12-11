@@ -8,6 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../src/host/host.ts";
+import { USAGE_URL } from "../src/providers/usage.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const given = process.argv.slice(2);
@@ -27,6 +28,7 @@ mkdirSync(dataDir, { recursive: true });
 
 const host = await startHost({
   dataDir,
+  usageUrl: USAGE_URL,
   engine: {
     temporalBinary: here("../vendor/temporal"),
     nodeBinary: process.execPath,
