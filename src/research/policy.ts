@@ -41,8 +41,11 @@ export const policy: Record<Clerk, Row> = {
   checker: {
     size: "small",
     evidence:
-      "2026-12-10, 209 labelled pairs: small said supported wrongly 3 times in 104 (2.9%) and " +
-      "found 101 of 103 supported pairs; large 0 in 100 and 100 of 103. Bar: under 5% wrong.",
+      "2026-12-11, 209 labelled pairs (two labels corrected after a blind second read and an " +
+      "independent review of 50): small said supported wrongly once in 96 (1.0%) and found 95 " +
+      "of 101 supported pairs, after the prompt was told to refuse added qualifiers such as " +
+      '"latest". Before that it was wrong 5 times in 104 (4.8%). Large, on the earlier prompt: ' +
+      "1 in 100 and 99 of 101. Bar: under 5% wrong; fewer wrong matters more than fewer missed.",
   },
   "gap-finder": { size: "large", evidence: "Not measured. A few calls per part of the question." },
   writer: { size: "large", evidence: "Not measured. The owner reads its words." },

@@ -262,7 +262,7 @@ Passage:
 
 Does the passage say what the claim says? The claim may name the subject or the source (a product, a place, an organisation, a study) that the passage leaves unnamed: accept that. Judge the substance.
 
-Answer no if a number, range, date or unit in the claim differs from the passage; if the claim says more than the passage does ("always" for "often", "is" for "may be", a cause, a detail or a comparison the passage does not give); or if the passage is about something else.
+Answer no if a number, range, date or unit in the claim differs from the passage; if the claim says more than the passage does ("always" for "often", "is" for "may be", a cause, a detail or a comparison the passage does not give); if the claim adds a qualifier the passage does not state ("latest", "currently", "only", "first", "limited-time"); or if the passage is about something else.
 
 Reply with JSON only:
 {"supported": true} or {"supported": false}`;
