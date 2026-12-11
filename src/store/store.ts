@@ -278,6 +278,7 @@ export class Store {
     add("steps", "error_repeats", "INTEGER NOT NULL DEFAULT 0");
     add("runs", "version", "INTEGER NOT NULL DEFAULT 1");
     add("subquestions", "pass", "INTEGER NOT NULL DEFAULT 1");
+    add("runs", "limit_until_ms", "INTEGER");
   }
 
   close(): void {
@@ -310,6 +311,17 @@ export class Store {
 
   runs(): Run[] {
     return this.#all("SELECT * FROM runs ORDER BY created_ms DESC").map(toRun);
+  }
+
+  /** Notes when the account's usage limit lifts, as one of the run's jobs was told. */
+  noteLimit(runId: string, untilMs: number): void {
+    this.#run("UPDATE runs SET limit_until_ms = ? WHERE id = ?", untilMs, runId);
+  }
+
+  /** When the account's usage limit lifts, if a job of this run has been told. */
+  limitUntil(runId: string): number | undefined {
+    const [row] = this.#all("SELECT limit_until_ms FROM runs WHERE id = ?", runId);
+    return (row?.limit_until_ms as number | null) ?? undefined;
   }
 
   setRunStatus(id: string, status: RunStatus, nowMs: number, failure: string | null = null): void {

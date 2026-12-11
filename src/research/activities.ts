@@ -114,8 +114,14 @@ export function createActivities({ store, model, pages, now = Date.now }: Activi
           if (error instanceof ModelError && error.failure !== "temporary") {
             // A usage limit that says when it lifts lets the run wait exactly that long,
             // or not wait at all when that is after the morning.
-            const lifts =
-              error.failure === "usage-limit" ? retryAt(error.message, now()) : undefined;
+            // Not every refusal says when: one job's answer is kept for the others.
+            let lifts: number | undefined;
+            if (error.failure === "usage-limit") {
+              const told = retryAt(error.message, now());
+              if (told !== undefined) store.noteLimit(args.runId, told);
+              const known = told ?? store.limitUntil(args.runId);
+              lifts = known !== undefined && known > now() ? known : undefined;
+            }
             throw ApplicationFailure.create({
               message: error.message,
               type: error.failure,

@@ -60,6 +60,21 @@ test("a usage limit is reported at once, for the run to wait out", async () => {
   });
 });
 
+test("once one job is told when the usage limit lifts, the others pass it on too", async () => {
+  let words = "You have hit your usage limit. Try again at Jan 10th, 2099 10:08 AM.";
+  const { activities } = setup({ fail: () => new ModelError("usage-limit", words) });
+  const lifts = async (stepId: string) =>
+    activities.plan({ runId: "r", stepId }).then(
+      () => undefined,
+      (error: { details?: unknown[] }) => error.details?.[0],
+    );
+  const told = new Date(2099, 0, 10, 10, 8).getTime();
+  assert.equal(await lifts("a"), told);
+  // Another runtime refuses without saying when.
+  words = "The usage limit has been reached";
+  assert.equal(await lifts("b"), told);
+});
+
 test("each job goes to the model the policy gives its clerk", async () => {
   const { activities, model, pageIds, subId } = await searched();
   const { claimIds } = await activities.read({ runId: "r", stepId: "read1", pageId: pageIds[0] });
