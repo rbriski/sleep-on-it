@@ -115,3 +115,30 @@ test("a checking pass asks for at most six claims to verify", async () => {
   const result = await activities.check({ runId: "r", stepId: "check" });
   assert.deepEqual(result.questions, ["a", "b", "c", "d", "e", "f"]);
 });
+
+test("a double-check is saved with how it turned out, and is not asked again", async () => {
+  const { activities, store, model } = setup({ verdict: () => "Contradicted." });
+  await activities.investigate({ runId: "r", stepId: "a", topic: "What does it cost?" });
+  await activities.investigate({
+    runId: "r",
+    stepId: "b",
+    topic: "Is the price really 700?",
+    verify: true,
+  });
+  const [plain, checked] = store.notes("r");
+  assert.equal(plain.verdict, null);
+  assert.equal(checked.verdict, "contradicted");
+  assert.equal(checked.body, "What I found.");
+
+  await activities.check({ runId: "r", stepId: "check" });
+  const prompt = model.calls.at(-1)?.prompt ?? "";
+  const already = prompt.slice(prompt.indexOf("Already double-checked"));
+  assert.match(already, /Is the price really 700\? \(contradicted\)/);
+  assert.doesNotMatch(already, /What does it cost/);
+});
+
+test("a double-check with no clear outcome counts as unconfirmed", async () => {
+  const { activities, store } = setup({ verdict: () => "hard to say" });
+  await activities.investigate({ runId: "r", stepId: "b", topic: "Is it so?", verify: true });
+  assert.equal(store.notes("r")[0].verdict, "unconfirmed");
+});

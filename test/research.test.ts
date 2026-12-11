@@ -282,3 +282,16 @@ test("a checking pass that cannot be done does not cost the report", async () =>
   assert.equal(limited.status(), "done");
   assert.ok(limited.store.report(limited.runId, "final"));
 });
+
+test("checking stops after a round that settles nothing", async () => {
+  let next = 0;
+  const run = await start(
+    { topics: ["first"], checks: () => [`claim ${++next}`], verdict: () => "unconfirmed" },
+    { checks: 5 },
+  );
+  await run.finished();
+  // One round found nothing it could confirm or contradict, so more rounds would only repeat it.
+  assert.equal(run.model.count("check"), 1);
+  assert.equal(run.store.notes(run.runId)[1].verdict, "unconfirmed");
+  assert.equal(kinds(run).at(-1), "report");
+});

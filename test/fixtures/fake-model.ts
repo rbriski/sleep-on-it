@@ -11,6 +11,8 @@ export interface FakeScript {
   review?: (round: number) => FakeReview;
   /** Called once per checking pass, with the pass's number starting at 1. */
   checks?: (pass: number) => string[];
+  /** How each double-check turns out. Confirmed when left out. */
+  verdict?: (prompt: string) => string;
   cost?: Partial<Record<Purpose, number>>;
   delayMs?: number;
   /** Return an error to make a request fail. */
@@ -37,7 +39,12 @@ export function fakeModel(script: FakeScript = {}) {
         case "plan":
           return reply(JSON.stringify({ topics: script.topics ?? ["first", "second", "third"] }));
         case "investigate":
-          return reply("What I found.\nSUMMARY: The short version.", 1);
+          return reply(
+            request.prompt.includes("VERDICT:")
+              ? `What I found.\nVERDICT: ${script.verdict?.(request.prompt) ?? "confirmed"}\nSUMMARY: The short version.`
+              : "What I found.\nSUMMARY: The short version.",
+            1,
+          );
         case "reflect":
           return reply(`Here you go: ${JSON.stringify(script.review?.(++reviews) ?? {})}`);
         case "check":

@@ -45,6 +45,7 @@ test("the receipt counts wakes during the run and distinct sources", () => {
         { url: "https://example.com/shared", title: "Shared" },
         { url: `https://example.com/${id}`, title: "Own" },
       ],
+      verdict: null,
     });
   }
   store.setRunStatus("r", "done", 2000);
@@ -98,12 +99,16 @@ test("a database from before errors were recorded is brought up to date", async 
     cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
     started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT);
   INSERT INTO runs VALUES ('r', 'Why?', 'failed', 'ModelError', 5, 1, 9);
-  INSERT INTO steps VALUES ('s', 'r', 'plan', 'Planning', 'failed', 20, 0, 0, 2, 9, NULL);`);
+  CREATE TABLE notes (step_id TEXT PRIMARY KEY REFERENCES steps(id), run_id TEXT NOT NULL,
+    topic TEXT NOT NULL, summary TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL);
+  INSERT INTO steps VALUES ('s', 'r', 'plan', 'Planning', 'failed', 20, 0, 0, 2, 9, NULL);
+  INSERT INTO notes VALUES ('s', 'r', 'A topic', 'Short', 'Long', '[]');`);
   old.close();
   const store = new Store(path);
   assert.equal(store.step("s")?.error, null);
   store.noteStepError("s", "why");
   assert.equal(store.step("s")?.error, "why");
+  assert.equal(store.notes("r")[0].verdict, null);
   store.close();
   rmSync(dir, { recursive: true });
 });
