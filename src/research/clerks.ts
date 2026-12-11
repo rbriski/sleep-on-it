@@ -1,4 +1,4 @@
-import type { ModelClient, ModelSize } from "../providers/model.ts";
+import type { ModelClient, ModelSize, Source } from "../providers/model.ts";
 import * as prompts from "./prompts.ts";
 
 /** A claim a page makes, with the passage that says so. */
@@ -92,4 +92,33 @@ export async function checkClaim(
     size,
   });
   return (jsonIn(reply.text) as { supported?: unknown } | undefined)?.supported === true;
+}
+
+const MOST_PAGES = 8;
+
+/** The Searcher: one part of the question in, the pages worth reading out. */
+export async function findPages(
+  model: ModelClient,
+  size: ModelSize,
+  job: { question: string; subquestion: string },
+): Promise<{ pages: Source[]; searches: number; costUsd: number }> {
+  const reply = await model.complete({
+    purpose: "find",
+    system: prompts.system,
+    prompt: prompts.findPrompt(job.question, job.subquestion),
+    search: true,
+    size,
+  });
+  const found = (jsonIn(reply.text) as { pages?: unknown } | undefined)?.pages;
+  const pages = new Map<string, Source>();
+  for (const page of Array.isArray(found) ? found : []) {
+    if (typeof page?.url !== "string" || !/^https?:\/\/\S+$/.test(page.url)) continue;
+    if (pages.has(page.url)) continue;
+    pages.set(page.url, { url: page.url, title: typeof page.title === "string" ? page.title : "" });
+  }
+  return {
+    pages: [...pages.values()].slice(0, MOST_PAGES),
+    searches: reply.searches,
+    costUsd: reply.costUsd,
+  };
 }

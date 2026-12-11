@@ -12,6 +12,8 @@
     "app": "npm run build && electron .",
     "build": "node scripts/build.mjs",
     "check": "biome check --error-on-warnings .",
+    "eval": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval.ts",
+    "eval:collect": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-collect.ts",
     "fetch:temporal": "node scripts/fetch-temporal.mjs",
     "fix": "biome check --write .",
     "live-check": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-check.ts",

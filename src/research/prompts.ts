@@ -166,8 +166,23 @@ Claim:
 Passage:
 """${quote}"""
 
-Does the passage, read on its own, say what the claim says? Answer no if the claim adds a number, a name, a date, a cause or a certainty that the passage does not give, if a figure differs, or if the passage is about something else.
+Does the passage say what the claim says? The claim may name the subject or the source (a product, a place, an organisation, a study) that the passage leaves unnamed: accept that. Judge the substance.
+
+Answer no if a number, range, date or unit in the claim differs from the passage; if the claim says more than the passage does ("always" for "often", "is" for "may be", a cause, a detail or a comparison the passage does not give); or if the passage is about something else.
 
 Reply with JSON only:
 {"supported": true} or {"supported": false}`;
+}
+
+export function findPrompt(question: string, subquestion: string): string {
+  return `The owner's overall question:
+"""${question}"""
+
+Search the web for pages that would help answer this part of it:
+"""${subquestion}"""
+
+Give up to 8 pages worth reading in full, the most useful first. Prefer primary sources (the maker, the operator, the regulator, the study itself) and independent reviewers over resellers and listicles. Include pages that might disagree with each other. Give each page's own address, not a search result address. Do not answer the question.
+
+Reply with JSON only:
+{"pages": [{"url": "https://...", "title": "..."}]}`;
 }
