@@ -1,9 +1,11 @@
 import {
   ActivityFailure,
   ApplicationFailure,
+  CancellationScope,
   ChildWorkflowFailure,
   condition,
   defineSignal,
+  isCancellation,
   proxyActivities,
   setHandler,
   sleep,
@@ -20,6 +22,8 @@ export const stopSignal = defineSignal("stop");
 const MOST_PARKED = 3;
 /** How many times writing may wait out a usage limit before the run gives up. */
 const MOST_WRITING_RESTS = 30;
+/** How long the research into a decision the owner changed may take. */
+const DECISION_WORK_MS = 30 * 60_000;
 
 // A sleeping computer uses up one attempt per sleep: the step times out while the lid is
 // closed and is tried again on waking. Model and network errors use the rest.
@@ -88,6 +92,8 @@ function pacing(input: RunInput, scope: string) {
     try {
       return await patiently(step, researching);
     } catch (error) {
+      // Called off because the run was stopped or the morning came: not a failed step.
+      if (isCancellation(error)) throw error;
       if (!(error instanceof ActivityFailure)) throw error;
       await local.giveUp({ stepId });
       // Without a sign-in nothing else will work either.
@@ -108,60 +114,80 @@ function pacing(input: RunInput, scope: string) {
 export async function partRun(input: PartInput): Promise<void> {
   const { runId, subId } = input;
   const { large, small, search } = steps();
-  const { researching, optional, patiently } = pacing(input, subId);
+  const { researching, optional, patiently, stopped } = pacing(input, subId);
   const searched: string[] = [];
   let next: (string | undefined)[] = [undefined];
 
-  for (let round = 1; round <= input.rounds && next.length > 0 && researching(); round++) {
-    const found = await Promise.all(
-      next.map((query, index) => {
-        const stepId = `${subId}:find:r${round}.${index + 1}`;
-        return optional(stepId, () => search.find({ runId, stepId, subId, search: query }));
-      }),
-    );
-    const pageIds = found.flatMap((result) => result?.pageIds ?? []);
-    const read = await Promise.all(
-      pageIds.map((pageId) => {
-        const stepId = `read:${pageId}`;
-        return optional(stepId, () => small.read({ runId, stepId, pageId }));
-      }),
-    );
-    // A page that would not load gets one more try; many sites refuse only now and then.
-    const again = await Promise.all(
-      pageIds
-        .filter((_, index) => read[index]?.failed)
-        .map((pageId) => {
-          const stepId = `read:${pageId}:again`;
-          return optional(stepId, () => small.read({ runId, stepId, pageId }));
-        }),
-    );
-    const claimIds = [...read, ...again].flatMap((result) => result?.claimIds ?? []);
-    const checked = await Promise.all(
-      claimIds.map((claimId) => {
-        const stepId = `check:${claimId}`;
-        return optional(stepId, () => small.check({ runId, stepId, claimId }));
-      }),
-    );
-    // A round that established nothing new means more of the same would not either.
-    if (!checked.some((result) => result?.supported)) break;
-    if (round === input.rounds || !researching()) break;
-    const stepId = `${subId}:gap:r${round}`;
-    const gaps = await optional(stepId, () => large.gap({ runId, stepId, subId, searched }));
-    const searches = gaps?.searches ?? [];
-    searched.push(...searches);
-    next = searches;
-  }
+  // When the owner says stop, or the morning comes, the jobs still waiting their turn are
+  // called off at once and the part is written up from what it has. Jobs already under
+  // way finish on their own and are kept.
+  const work = new CancellationScope();
+  let over = false;
+  const watch = condition(
+    () => stopped() || over,
+    Math.max(1, input.deadlineMs - input.reportMarginMs - Date.now()),
+  ).then(() => {
+    if (!over) work.cancel();
+  });
+  try {
+    await work.run(async () => {
+      for (let round = 1; round <= input.rounds && next.length > 0 && researching(); round++) {
+        const found = await Promise.all(
+          next.map((query, index) => {
+            const stepId = `${subId}:find:r${round}.${index + 1}`;
+            return optional(stepId, () => search.find({ runId, stepId, subId, search: query }));
+          }),
+        );
+        const pageIds = found.flatMap((result) => result?.pageIds ?? []);
+        const read = await Promise.all(
+          pageIds.map((pageId) => {
+            const stepId = `read:${pageId}`;
+            return optional(stepId, () => small.read({ runId, stepId, pageId }));
+          }),
+        );
+        // A page that would not load gets one more try; many sites refuse only now and then.
+        const again = await Promise.all(
+          pageIds
+            .filter((_, index) => read[index]?.failed)
+            .map((pageId) => {
+              const stepId = `read:${pageId}:again`;
+              return optional(stepId, () => small.read({ runId, stepId, pageId }));
+            }),
+        );
+        const claimIds = [...read, ...again].flatMap((result) => result?.claimIds ?? []);
+        const checked = await Promise.all(
+          claimIds.map((claimId) => {
+            const stepId = `check:${claimId}`;
+            return optional(stepId, () => small.check({ runId, stepId, claimId }));
+          }),
+        );
+        // A round that established nothing new means more of the same would not either.
+        if (!checked.some((result) => result?.supported)) break;
+        if (round === input.rounds || !researching()) break;
+        const stepId = `${subId}:gap:r${round}`;
+        const gaps = await optional(stepId, () => large.gap({ runId, stepId, subId, searched }));
+        const searches = gaps?.searches ?? [];
+        searched.push(...searches);
+        next = searches;
+      }
 
-  // Before writing up: do any of the checked claims contradict each other?
-  if (researching()) {
-    const siftId = `${subId}:sift`;
-    const sifted = await optional(siftId, () => large.sift({ runId, stepId: siftId, subId }));
-    await Promise.all(
-      (sifted?.pairs ?? []).map(({ a, b }) => {
-        const stepId = `compare:${a}|${b}`;
-        return optional(stepId, () => small.compare({ runId, stepId, a, b }));
-      }),
-    );
+      // Before writing up: do any of the checked claims contradict each other?
+      if (researching()) {
+        const siftId = `${subId}:sift`;
+        const sifted = await optional(siftId, () => large.sift({ runId, stepId: siftId, subId }));
+        await Promise.all(
+          (sifted?.pairs ?? []).map(({ a, b }) => {
+            const stepId = `compare:${a}|${b}`;
+            return optional(stepId, () => small.compare({ runId, stepId, a, b }));
+          }),
+        );
+      }
+    });
+  } catch (error) {
+    if (!isCancellation(error)) throw error;
+  } finally {
+    over = true;
+    await watch;
   }
 
   let rests = 0;
@@ -180,15 +206,15 @@ export async function researchRun(input: RunInput): Promise<void> {
   setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
 
   /** Researches parts of the question side by side, each as its own workflow. */
-  const research = async (subIds: string[]) => {
+  const research = async (subIds: string[], bounds: RunInput = input, heedStop = true) => {
     const parts = await Promise.all(
       subIds.map((subId) =>
-        startChild(partRun, { workflowId: subId, args: [{ ...input, subId }] }),
+        startChild(partRun, { workflowId: subId, args: [{ ...bounds, subId }] }),
       ),
     );
     // A stop asked of the run is passed on to every part still at work.
     let done = false;
-    const passOn = condition(() => stopped() || done).then(async () => {
+    const passOn = condition(() => (heedStop && stopped()) || done).then(async () => {
       if (!done) await Promise.all(parts.map((part) => part.signal(stopSignal).catch(() => {})));
     });
     try {
@@ -268,8 +294,12 @@ export async function researchRun(input: RunInput): Promise<void> {
             return subId;
           }),
         );
-        // The owner has answered; this work is no longer bound by the night's deadline.
-        if (added.length > 0) await research(added);
+        // The owner has answered, usually after the night's deadline and sometimes after
+        // stopping the run: this work gets a clock of its own.
+        if (added.length > 0) {
+          const deadlineMs = Date.now() + DECISION_WORK_MS + input.reportMarginMs;
+          await research(added, { ...input, deadlineMs }, false);
+        }
         cycle += 1;
         await writing(() =>
           large.report({ runId, stepId: `${runId}:report:final`, kind: "final", cycle }),
