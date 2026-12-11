@@ -6,7 +6,17 @@ export interface Locations {
   nodeBinary: string;
   workerArgs: string[];
   openCode: string;
+  /** Codex, used for web search only. */
+  codex: string;
 }
+
+/** The folder Codex's npm package keeps each platform's binary in. */
+const codexBuilds: Record<string, string> = {
+  "darwin-arm64": "aarch64-apple-darwin",
+  "darwin-x64": "x86_64-apple-darwin",
+  "linux-arm64": "aarch64-unknown-linux-musl",
+  "linux-x64": "x86_64-unknown-linux-musl",
+};
 
 /**
  * Where the app's pieces are. Installed, all of them are inside the app, so it needs
@@ -17,6 +27,9 @@ export function locations(where: {
   appPath: string;
   resourcesPath: string;
   env: Record<string, string | undefined>;
+  /** As Node names them, for example "darwin" and "arm64". */
+  platform: string;
+  arch: string;
 }): Locations {
   if (where.packaged) {
     const bin = join(where.resourcesPath, "bin");
@@ -25,6 +38,7 @@ export function locations(where: {
       nodeBinary: join(bin, "node"),
       workerArgs: [join(where.appPath, "dist", "worker.mjs")],
       openCode: join(bin, "opencode"),
+      codex: join(bin, "codex"),
     };
   }
   return {
@@ -36,5 +50,15 @@ export function locations(where: {
       join(where.appPath, "src", "research", "worker.ts"),
     ],
     openCode: join(where.appPath, "node_modules", "opencode-ai", "bin", "opencode.exe"),
+    codex: join(
+      where.appPath,
+      "node_modules",
+      "@openai",
+      `codex-${where.platform}-${where.arch}`,
+      "vendor",
+      codexBuilds[`${where.platform}-${where.arch}`] ?? "unsupported",
+      "bin",
+      "codex",
+    ),
   };
 }

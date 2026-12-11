@@ -50,7 +50,7 @@ const out = join(root, "release", "mac-arm64");
 const app = join(out, "Sleep On It.app");
 const bin = join(app, "Contents", "Resources", "bin");
 step("codesign", ["--verify", "--deep", "--strict", app]);
-for (const name of ["temporal", "node", "opencode"])
+for (const name of ["temporal", "node", "opencode", "codex"])
   step("codesign", ["--verify", "--strict", join(bin, name)]);
 console.log(`Bundled Node: ${run(join(bin, "node"), ["--version"]).trim()}`);
 if (release) {

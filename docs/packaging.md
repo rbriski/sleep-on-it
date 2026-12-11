@@ -2,7 +2,7 @@
 
 `npm run package:mac` builds `release/Sleep On It-<version>-arm64.dmg` on an
 Apple-silicon Mac. The app inside needs nothing installed: it carries Electron,
-its own Node (for the Temporal worker), the Temporal server and OpenCode.
+its own Node (for the Temporal worker), the Temporal server, OpenCode and Codex.
 
 | Command | Signing | Opens on |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ image, so `stapler validate` passes on the `.app` and not on the `.dmg`.
 | `Contents/Resources/bin/temporal` | `scripts/fetch-temporal.mjs` |
 | `Contents/Resources/bin/node` | `scripts/fetch-node.mjs` |
 | `Contents/Resources/bin/opencode` | The `opencode-ai` package |
+| `Contents/Resources/bin/codex` | The `@openai/codex` package (its one binary, for web search) |
 
 `electron-builder.yml` holds the layout and `build/entitlements.mac.plist` the
 permissions every binary is signed with. `build/icon.icns` is a placeholder.

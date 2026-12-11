@@ -83,6 +83,8 @@ if (!app.requestSingleInstanceLock()) {
         appPath: root,
         resourcesPath: process.resourcesPath,
         env: process.env,
+        platform: process.platform,
+        arch: process.arch,
       });
       host = await startHost({
         dataDir,
@@ -92,6 +94,7 @@ if (!app.requestSingleInstanceLock()) {
           workerArgs: found.workerArgs,
         },
         openCode: { command: found.openCode },
+        codex: { command: found.codex },
         openExternal: (address) => shell.openExternal(address),
         async exportReport({ name, markdown }) {
           if (!window) return;

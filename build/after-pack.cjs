@@ -16,8 +16,10 @@ exports.default = async function afterPack({ appOutDir, packager }) {
   rmSync(join(app, "node_modules"), { recursive: true, force: true });
   for (const from of listed.trim().split("\n")) {
     const path = relative(root, from);
-    // The first line is the project itself. OpenCode is copied into Resources/bin instead.
+    // The first line is the project itself. OpenCode and Codex are copied into
+    // Resources/bin instead.
     if (!path || path.startsWith(`node_modules${sep}opencode-`)) continue;
+    if (path.startsWith(`node_modules${sep}@openai${sep}`)) continue;
     cpSync(from, join(app, path), {
       recursive: true,
       verbatimSymlinks: true,

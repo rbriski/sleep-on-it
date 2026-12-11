@@ -24,6 +24,7 @@
     "fetch:node": "node scripts/fetch-node.mjs"
   },
   "dependencies": {
+    "@openai/codex": "0.177.0",
     "@temporalio/activity": "1.28.0",
     "@temporalio/client": "1.28.0",
     "@temporalio/worker": "1.28.0",

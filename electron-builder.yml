@@ -11,6 +11,8 @@ files:
   - package.json
   # OpenCode is copied once into Resources/bin, below.
   - "!node_modules/opencode-*/**"
+  # Codex likewise: only its one binary is needed, for web search.
+  - "!node_modules/@openai/**"
   # Temporal ships its native module for every platform; keep Apple silicon only.
   - "!node_modules/@temporalio/core-bridge/releases/{aarch64-unknown-linux-gnu,x86_64-apple-darwin,x86_64-pc-windows-msvc,x86_64-unknown-linux-gnu}/**"
 extraResources:
@@ -20,6 +22,8 @@ extraResources:
     to: bin/node
   - from: node_modules/opencode-ai/bin/opencode.exe
     to: bin/opencode
+  - from: node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex
+    to: bin/codex
 mac:
   target:
     - target: dmg
