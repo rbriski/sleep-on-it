@@ -53,12 +53,17 @@ export const policy: Record<Clerk, Row> = {
   },
   sifter: {
     size: "large",
-    evidence: "Not measured. One call per part, over all its checked claims.",
+    evidence:
+      "2026-12-11, 21 parts and 3,045 checked claims of a real run: the first prompt " +
+      "proposed 1 pair in 8 parts; the present, generous one proposed 140 pairs in 21. How " +
+      "many contradictions it still passes over is not measured.",
   },
   comparer: {
     size: "small",
     evidence:
-      "Not measured. Same shape of job as the checker (two short texts, one verdict), which " +
-      "the small model does with 2.9% wrong; score it before trusting the count of conflicts.",
+      "2026-12-11, the same 140 pairs: 58 called conflicts, 42 agreeing, 40 unrelated. Read " +
+      "by their notes only, about one in six of the conflicts compared different products " +
+      "or routes; the prompt now names that case. Not yet scored against labelled pairs " +
+      "(npm run eval:compare writes them to evals/work for labelling).",
   },
 };

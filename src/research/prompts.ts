@@ -50,7 +50,7 @@ Reply with JSON only:
 }
 
 /** The most pairs of claims one part has compared. */
-export const MOST_PAIRS = 8;
+export const MOST_PAIRS = 12;
 
 export function siftPrompt(question: string, subquestion: string, supported: Claim[]): string {
   return `The owner's overall question:
@@ -62,7 +62,7 @@ The part being researched:
 What different pages said, each point checked against its own page:
 ${supported.map((claim, i) => `${i + 1}. ${claim.text}`).join("\n")}
 
-Which of these points look as if they cannot both be right: different figures for the same thing, opposite advice, one saying something is possible and another that it is not? Name at most ${MOST_PAIRS} pairs, the ones that matter most to the owner's question, by their numbers. Points that merely cover different things, or one being more detailed than the other, are not a contradiction. Most parts have none or a few.
+Go through them for pairs that might not both be right: different figures for the same thing (a price, a duration, a distance, a date, a limit), opposite advice, one saying something is possible or open and another that it is not, one recommending what another warns against. Name up to ${MOST_PAIRS} pairs by their numbers, the ones that matter most to the owner's question. Be generous: each pair you name is checked afterwards against the pages' own words, so a pair that turns out to be consistent costs little, and a contradiction you pass over is never found. Do not pair points from the same source restating each other, or points about plainly different things.
 
 Reply with JSON only:
 {"pairs": [[3, 17]]}`;
@@ -84,7 +84,7 @@ Its passage:
 Going by the passages, do the two contradict each other?
 - "conflict": they are about the same thing and cannot both be right.
 - "agree": they are about the same thing and are consistent.
-- "unrelated": they are about different things, places, dates or cases, so both can be right.
+- "unrelated": they are about different things, places, dates or cases, so both can be right. Two different companies' prices, two different tours or routes, or two different rooms are different things, however alike.
 
 Reply with JSON only. "note" says in one plain sentence what differs, naming both figures or positions:
 {"verdict": "conflict", "note": "..."}`;
