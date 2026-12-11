@@ -11,13 +11,37 @@ the Mac: the agent reads this folder over `ssh dgx` and writes its result back.
 | `out/` | The built `.dmg` files. Not committed. |
 
 To ask for a build, copy `TEMPLATE.md` to `open/<YYYY-MM-DD>-<slug>.md`, fill it
-in and commit it. That is all: a job on the Mac checks `open/` every five
-minutes and prompts the build agent when the list of waiting requests changes.
+in and commit it. That is all: a job on the Mac checks `open/` every minute,
+also when a request is edited, and prompts the build agent when it is idle.
+Do not edit a request after filing it: file a new one that says it supersedes
+the old. The full rule is in the `mac-build` skill.
+
+## Versions
+
+The build agent sets the version, not the request. Every build adds 1 to the
+patch number (`0.1.0`, `0.1.1`, `0.1.2`…) unless the request's front matter
+says otherwise:
+
+| Front matter | Result |
+| --- | --- |
+| none | patch + 1 |
+| `bump: minor` | `0.1.7` becomes `0.2.0` |
+| `bump: major` | `0.2.3` becomes `1.0.0` |
+| `version: X.Y.Z` | that number; refused unless higher than the last build |
+
+The agent makes the change on a branch `build/<slug>`, in one commit that
+touches only the version in `package.json` and the lockfile, and builds from
+it. The `.dmg` is named with the version and an older `.dmg` is never
+overwritten. A failed build does not use up a version.
+
+When a report says a `build/<slug>` version branch was pushed, the requesting
+agent merges it into `main`, so `main`'s version matches the build.
 
 ## The watcher on the Mac
 
 `watch/watch.sh` is that job and `watch/com.builder.watch.plist` runs it from
-launchd. It is installed once, on the Mac, by the build agent:
+launchd. The copies here are older than the one installed on the Mac at
+`~/dev/builds/watch.sh`, which is the one that runs. It is installed once, on the Mac, by the build agent:
 
 1. Copy `watch.sh` to `~/dev/builds/watch.sh`.
 2. Copy the plist to `~/Library/LaunchAgents/`, replacing `HOME_DIR` with the
@@ -29,6 +53,6 @@ To watch another repo, add its name to `BUILD_REPOS` in the plist (separated by
 spaces) and reload the job. The watcher only reads from the DGX; it remembers
 what it has seen in `~/Library/Application Support/builder-watch/`.
 
-The agent may fix packaging only (the packaging script, its config,
-entitlements, the icon), on a branch named `build/<slug>` that it pushes here
-for review. It never changes app code or `main`.
+Apart from the version, the agent may fix packaging only (the packaging
+script, its config, entitlements, the icon), on a branch named `build/<slug>`
+that it pushes here for review. It never changes app code or `main`.
