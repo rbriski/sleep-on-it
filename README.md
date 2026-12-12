@@ -65,7 +65,9 @@ The model is reached through bundled copies of
 which does the web searches. You sign in to your ChatGPT subscription once, in
 your browser, and both use it. There is no API key and nothing extra to buy. The app never sees
 your password, and what it finds stays on your computer. See
-[docs/architecture.md](docs/architecture.md).
+[docs/architecture.md](docs/architecture.md). The run as a workflow (the jobs, how
+they fan out and merge, what Temporal does, which model does what and why) is
+in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Run it
 
