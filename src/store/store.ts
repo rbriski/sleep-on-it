@@ -680,6 +680,16 @@ export class Store {
     ).map(toPassage);
   }
 
+  /** Every passage kept under a scope or under one that starts with it. */
+  passagesUnder(runId: string, scope: string): WrittenPassage[] {
+    return this.#all(
+      "SELECT * FROM passages WHERE run_id = ? AND (scope = ? OR scope LIKE ?) ORDER BY scope, n",
+      runId,
+      scope,
+      `${scope}:%`,
+    ).map(toPassage);
+  }
+
   judgePassage(id: string, verdict: PassageVerdict, problem: string): void {
     this.#run("UPDATE passages SET verdict = ?, problem = ? WHERE id = ?", verdict, problem, id);
   }

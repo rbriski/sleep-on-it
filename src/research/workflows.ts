@@ -322,17 +322,39 @@ export async function researchRun(input: RunInput): Promise<void> {
     let cycle = 1;
     /** Writes the report, checks each finding against the pages it names, and saves it. */
     const report = async (stepId: string, kind: "draft" | "final") => {
-      const { passageIds } = await writing(() => large.report({ runId, stepId, kind, cycle }));
-      await Promise.all(
-        passageIds.map((passageId) => {
-          const proofId = `${passageId}:proof`;
+      const written = await writing(() => large.report({ runId, stepId, kind, cycle }));
+      /** The passages among these that the Proofreader found unbacked. */
+      const failing = async (passageIds: string[]) => {
+        const verdicts = await Promise.all(
+          passageIds.map((passageId) => {
+            const proofId = `${passageId}:proof`;
+            return optional(
+              proofId,
+              () => large.proof({ runId, stepId: proofId, passageId }),
+              mayWait,
+            );
+          }),
+        );
+        return passageIds.filter((_, index) => verdicts[index]?.unbacked);
+      };
+      // A finding that does not hold up is rewritten once to what its pages say and
+      // checked again; publishing leaves out any that still fails.
+      const amended = await Promise.all(
+        (await failing(written.passageIds)).map((passageId) => {
+          const amendId = `${passageId}:amend`;
           return optional(
-            proofId,
-            () => large.proof({ runId, stepId: proofId, passageId }),
+            amendId,
+            () => large.amend({ runId, stepId: amendId, passageId, cycle }),
             mayWait,
           );
         }),
       );
+      await failing(amended.flatMap((one) => one?.passageId ?? []));
+      // The short answer must rest on the findings that are left.
+      if ((await failing([written.answerId])).length > 0) {
+        const answerId = `${written.answerId}:again`;
+        await optional(answerId, () => large.reanswer({ runId, stepId: answerId, cycle }), mayWait);
+      }
       return local.publish({ runId, kind, cycle });
     };
     const draft = () => report(`${runId}:report:c${cycle}`, "draft");

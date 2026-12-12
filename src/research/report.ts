@@ -30,10 +30,12 @@ export function layOut(
   read: Page[],
   disagreements: string[] = [],
 ): { markdown: string; findings: number; wellBacked: number } {
-  const pages = new Map(read.map((page) => [page.url, page]));
+  // Compared loosely: a model may change the case of an address or drop its last slash.
+  const loosely = (url: string) => url.toLowerCase().replace(/\/+$/, "");
+  const pages = new Map(read.map((page) => [loosely(page.url), page]));
   let wellBacked = 0;
   const findings = given.findings.map((finding) => {
-    const backedBy = [...new Set(finding.urls)].flatMap((url) => pages.get(url) ?? []);
+    const backedBy = [...new Set(finding.urls.map(loosely))].flatMap((url) => pages.get(url) ?? []);
     const sites = new Set(backedBy.map((page) => site(page.url))).size;
     if (sites > 1) wellBacked += 1;
     const links = backedBy.map((page) => `[${page.title || site(page.url)}](${page.url})`);

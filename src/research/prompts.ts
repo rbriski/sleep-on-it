@@ -340,3 +340,48 @@ ${listed(supported, pages) || "(nothing was established)"}
 
 Write the section again. Change only the passages listed: correct each to say what the points say, or take it out if nothing in the points backs it. Leave the rest as it is, keep the heading, and keep every citation as a markdown link exactly as given. Add no facts, figures or sources of your own. Reply with the section only.`;
 }
+
+/** One finding of the report again, to say only what the pages it names were found to say. */
+export function amendPrompt(
+  question: string,
+  finding: string,
+  problem: string,
+  points: string[],
+): string {
+  return `The owner's question:
+"""${question}"""
+
+A finding from the report written for them:
+"""${finding}"""
+
+A check found that it states something the points below do not: ${problem || "a fact in it"}
+
+The checked points from the pages the finding names:
+${points.map((point, i) => `${i + 1}. ${point}`).join("\n") || "(none)"}
+
+Write the finding again so that it says only what the points say: one or two plain sentences, keeping what is backed and dropping or correcting what is not. If the points back nothing in it, give an empty string.
+
+Reply with JSON only:
+{"finding": "the finding, or an empty string"}`;
+}
+
+/** The short answer again, to rest only on the findings that held up. */
+export function reanswerPrompt(
+  question: string,
+  answer: string,
+  problem: string,
+  findings: string[],
+): string {
+  return `The owner's question:
+"""${question}"""
+
+The short answer at the top of the report written for them:
+"""${answer}"""
+
+A check found that it states something the report's findings do not: ${problem || "a fact in it"}
+
+The findings, each checked against the pages it names:
+${findings.map((finding, i) => `${i + 1}. ${finding}`).join("\n") || "(none)"}
+
+Write the short answer again, in at most 120 words, resting only on these findings and on what the owner said in the question. Answer the question directly. A recommendation is welcome; a fact or figure that is not in the findings is not. Reply with the answer only.`;
+}

@@ -33,8 +33,10 @@ model, `npm run eval:proof` for its score) is shown the owner's question, the
 passage and the supported claims of the cited pages. Unbacked passages go back
 to the Writer once (`mend`), the section is checked again, and what still
 fails is cut by code (`trim`). The report is written in three steps for the
-same reason: `report` keeps what the model gave, each finding is proofread,
-and `publish` lays out what held up.
+same reason: `report` keeps what the model gave, each finding is proofread
+(and rewritten once by `amend` if it fails), the short answer is proofread
+against the findings left (and rewritten by `reanswer` if it fails), and
+`publish` lays out what held up.
 
 The account's allowance is watched. `src/providers/usage.ts` asks ChatGPT how
 much of the current window is used (the address Codex's own status uses; it is

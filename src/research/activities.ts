@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { PageReader } from "../providers/browser.ts";
 import type { ModelClient, Purpose } from "../providers/model.ts";
 import { ModelError, retryAt } from "../providers/model.ts";
-import type { ReportKind, StepKind, Store } from "../store/store.ts";
+import type { ReportKind, StepKind, Store, WrittenPassage } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { passages as cut, without } from "./passages.ts";
 import { type Clerk, policy } from "./policy.ts";
@@ -38,6 +38,7 @@ const proofReply = z.object({
   verdict: z.enum(["backed", "unbacked", "no-fact"]),
   problem: z.string().default(""),
 });
+const amendReply = z.object({ finding: z.string().default("") });
 const reportReply = z.object({
   answer: z.string(),
   findings: z
@@ -215,6 +216,54 @@ export function createActivities({
         (conflict) =>
           `${conflict.note} (${link(conflict.claimA)} against ${link(conflict.claimB)})`,
       );
+  };
+
+  /** Web addresses are compared loosely: a model may change the case or drop a last slash. */
+  const loosely = (url: string) => url.toLowerCase().replace(/\/+$/, "");
+  /** What the model gave for one writing of the report, as it now stands. */
+  const outlineOf = (runId: string, cycle: number) => {
+    const outline = store.outline(runId, cycle);
+    if (!outline) throw missing(`report ${cycle} of ${runId}`);
+    return JSON.parse(outline) as Findings;
+  };
+  /** The findings of one writing of the report, without any found unbacked. */
+  const standing = (runId: string, cycle: number) => {
+    const unbacked = new Set(
+      store
+        .passagesUnder(runId, reportScope(runId, cycle))
+        .filter((passage) => passage.verdict === "unbacked")
+        .map((passage) => passage.text),
+    );
+    const given = outlineOf(runId, cycle);
+    return { ...given, findings: given.findings.filter((one) => !unbacked.has(one.text)) };
+  };
+  /**
+   * What a written passage is held against: the supported claims of the pages it cites,
+   * or of the pages cited around it when it cites none. The short answer is held against
+   * the findings that held up.
+   */
+  const pointsFor = (passage: WrittenPassage): string[] => {
+    const answer = /^(.*:report:c(\d+)):answer$/.exec(passage.scope);
+    if (answer) {
+      const given = standing(passage.runId, Number(answer[2]));
+      return [
+        ...given.findings.map((finding) => finding.text),
+        ...given.assumed.map((item) => `Assumed: ${item.assumption} ${item.otherwise}`),
+        ...given.unconfirmed.map((item) => `Not confirmed: ${item}`),
+      ];
+    }
+    const around = store.passages(passage.runId, passage.scope).flatMap((one) => one.urls);
+    const urls = new Set((passage.urls.length ? passage.urls : around).map(loosely));
+    const pageIds = new Set(
+      store
+        .pages(passage.runId)
+        .filter((page) => urls.has(loosely(page.url)))
+        .map((page) => page.id),
+    );
+    return supported(passage.runId)
+      .filter((claim) => pageIds.has(claim.pageId))
+      .slice(0, MOST_POINTS)
+      .map((claim) => claim.text);
   };
 
   return {
@@ -416,18 +465,7 @@ export function createActivities({
           label: `Checking what was written: ${passage.text.slice(0, 80)}`,
         },
         async (model) => {
-          const around = store.passages(args.runId, passage.scope).flatMap((one) => one.urls);
-          const urls = new Set(passage.urls.length ? passage.urls : around);
-          const pageIds = new Set(
-            store
-              .pages(args.runId)
-              .filter((page) => urls.has(page.url))
-              .map((page) => page.id),
-          );
-          const points = supported(args.runId)
-            .filter((claim) => pageIds.has(claim.pageId))
-            .slice(0, MOST_POINTS)
-            .map((claim) => claim.text);
+          const points = pointsFor(passage);
           const prompt = prompts.proofPrompt(
             question(args.runId),
             passage.text,
@@ -571,7 +609,7 @@ export function createActivities({
      */
     async report(
       args: StepArgs & { kind: ReportKind; cycle: number },
-    ): Promise<{ passageIds: string[] } & StepCost> {
+    ): Promise<{ passageIds: string[]; answerId: string } & StepCost> {
       const label =
         args.kind === "final"
           ? "Rewriting the report with your decisions"
@@ -597,8 +635,71 @@ export function createActivities({
           reportScope(args.runId, args.cycle),
           given.findings.map((finding) => ({ text: finding.text, label: "", urls: finding.urls })),
         );
-        return { passageIds };
+        const [answerId] = store.setPassages(
+          args.runId,
+          `${reportScope(args.runId, args.cycle)}:answer`,
+          [{ text: given.answer, label: "", urls: [] }],
+        );
+        return { passageIds, answerId };
       });
+    },
+
+    /**
+     * The Writer again, for one finding the Proofreader found unbacked: the finding
+     * rewritten to say only what its pages say, to be checked once more. Null when
+     * nothing in it was backed.
+     */
+    async amend(
+      args: StepArgs & { passageId: string; cycle: number },
+    ): Promise<{ passageId: string | null } & StepCost> {
+      const passage = store.passage(args.passageId);
+      if (!passage) throw missing(`passage ${args.passageId}`);
+      return step(
+        { ...args, kind: "write", label: "Rewriting a finding that did not hold up" },
+        async (model) => {
+          const prompt = prompts.amendPrompt(
+            question(args.runId),
+            passage.text,
+            passage.problem,
+            pointsFor(passage),
+          );
+          const reply = parseJson(await ask(model, "writer", "mend", prompt), amendReply);
+          const text = reply.finding.trim();
+          if (!text || text === passage.text) return { passageId: null };
+          const given = outlineOf(args.runId, args.cycle);
+          const finding = given.findings.find((one) => one.text === passage.text);
+          if (!finding) return { passageId: null };
+          finding.text = text;
+          store.saveOutline(args.runId, args.cycle, JSON.stringify(given));
+          const [again] = store.setPassages(args.runId, `${args.passageId}:again`, [
+            { text, label: "", urls: passage.urls },
+          ]);
+          return { passageId: again };
+        },
+      );
+    },
+
+    /** The Writer again, for a short answer that said more than the findings that held up. */
+    async reanswer(args: StepArgs & { cycle: number }): Promise<StepCost> {
+      return step(
+        { ...args, kind: "write", label: "Rewriting the short answer to rest on the findings" },
+        async (model) => {
+          const scope = `${reportScope(args.runId, args.cycle)}:answer`;
+          const [passage] = store.passages(args.runId, scope);
+          const given = outlineOf(args.runId, args.cycle);
+          const prompt = prompts.reanswerPrompt(
+            question(args.runId),
+            given.answer,
+            passage?.problem ?? "",
+            standing(args.runId, args.cycle).findings.map((finding) => finding.text),
+          );
+          const answer = (await ask(model, "writer", "mend", prompt)).trim();
+          if (answer) {
+            store.saveOutline(args.runId, args.cycle, JSON.stringify({ ...given, answer }));
+          }
+          return {};
+        },
+      );
     },
 
     /**
@@ -610,16 +711,7 @@ export function createActivities({
       kind: ReportKind;
       cycle: number;
     }): Promise<{ supported: number }> {
-      const outline = store.outline(args.runId, args.cycle);
-      if (!outline) throw missing(`report ${args.cycle} of ${args.runId}`);
-      const given = JSON.parse(outline) as Findings;
-      const unbacked = new Set(
-        store
-          .passages(args.runId, reportScope(args.runId, args.cycle))
-          .filter((passage) => passage.verdict === "unbacked")
-          .map((passage) => passage.text),
-      );
-      given.findings = given.findings.filter((finding) => !unbacked.has(finding.text));
+      const given = standing(args.runId, args.cycle);
       const sections = store.sections(args.runId).map((section) => section.markdown);
       const read = store.pages(args.runId).filter((page) => page.status === "read");
       const laid = layOut(given, sections, read, disagreements(args.runId));
