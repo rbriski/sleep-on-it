@@ -27,6 +27,8 @@ export interface FakeScript {
   next?: (call: number) => string[];
   cost?: Partial<Record<Purpose, number>>;
   delayMs?: number;
+  /** Whether the Proofreader finds this written passage unbacked. Never, when left out. */
+  unbacked?: (passage: string, callNumber: number) => boolean;
   /** Return an error to make a request fail. */
   fail?: (request: ModelRequest, callNumber: number) => Error | undefined;
 }
@@ -93,6 +95,15 @@ export function fakeModel(script: FakeScript = {}) {
         case "write":
           return reply(
             `### About ${quoted[1]}\nSection number ${count("write")}. ${(request.prompt.match(/\[[^\]]*\]\(https:[^)]+\)/g) ?? []).join(" ")}`.trim(),
+          );
+        case "proof":
+          return reply({
+            verdict: script.unbacked?.(quoted[1], count("proof")) ? "unbacked" : "backed",
+            problem: "It says more than the page.",
+          });
+        case "mend":
+          return reply(
+            `### About ${quoted[1]}\nMended section. ${(quoted[2].match(/\[[^\]]*\]\(https:[^)]+\)/g) ?? []).join(" ")}`.trim(),
           );
         case "decide":
           return reply({ parked: script.parked ?? [] });

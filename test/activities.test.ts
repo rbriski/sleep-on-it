@@ -260,6 +260,7 @@ test("a contradiction is recorded only when the comparer finds one, and reaches 
   await activities.write({ runId: "r", stepId: "write1", subId });
   assert.ok(model.calls.at(-1)?.prompt.includes(`contradict each other:\n- ${line}`));
   await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
+  await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
   assert.ok(model.calls.at(-1)?.prompt.includes(`contradict each other:\n- ${line}`));
   assert.ok(store.report("r", "draft")?.endsWith(`### Where sources disagree\n- ${line}`));
 });
@@ -298,12 +299,8 @@ test("the report is short findings, each with its pages counted, then the resear
     await activities.check({ runId: "r", stepId: `check:${pageId}`, claimId: claimIds[0] });
   }
   await activities.write({ runId: "r", stepId: "write1", subId });
-  const result = await activities.report({
-    runId: "r",
-    stepId: "report1",
-    kind: "draft",
-    cycle: 1,
-  });
+  await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
+  const result = await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
   assert.equal(result.supported, 2);
   const report = store.report("r", "draft") ?? "";
   const [findings, support] = report.split("---\n\n## Supporting material");
@@ -354,6 +351,7 @@ test("the director adds only parts not already researched, and no more than allo
     next: () => ["what does it cost?", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `New angle ${n}?`)],
   });
   await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
+  await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
   const { subIds } = await activities.direct({ runId: "r", stepId: "next2", cycle: 2 });
   assert.deepEqual(subIds, ["r:c2.1", "r:c2.2", "r:c2.3", "r:c2.4", "r:c2.5", "r:c2.6"]);
   assert.equal(store.subquestion("r:c2.1")?.text, "New angle 1?");
@@ -366,7 +364,9 @@ test("the director adds only parts not already researched, and no more than allo
 test("finalize lets the draft stand when no final report was written", async () => {
   const { activities, store } = setup();
   await activities.report({ runId: "r", stepId: "r:report", kind: "draft", cycle: 1 });
+  await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
   await activities.finalize({ runId: "r" });
+  assert.match(store.report("r", "draft") ?? "", /The short answer/);
   assert.equal(store.report("r", "final"), store.report("r", "draft"));
   assert.equal(store.run("r")?.status, "done");
 });
@@ -401,4 +401,70 @@ test("failures that differ are not counted together", async () => {
     );
     assert.ok(!error?.nonRetryable);
   }
+});
+
+/** A part with two pages read and checked and its section written, citing both. */
+async function written(script: FakeScript = {}) {
+  const made = await searched(script);
+  for (const pageId of made.pageIds.slice(0, 2)) {
+    const { claimIds } = await made.activities.read({
+      runId: "r",
+      stepId: `read:${pageId}`,
+      pageId,
+    });
+    await made.activities.check({ runId: "r", stepId: `check:${pageId}`, claimId: claimIds[0] });
+  }
+  await made.activities.write({ runId: "r", stepId: "write1", subId: made.subId });
+  return made;
+}
+
+test("a written section is checked passage by passage against the claims of the pages it cites", async () => {
+  const { activities, store, model, subId } = await written();
+  const { ids } = await activities.split({ runId: "r", subId, pass: 1 });
+  assert.equal(ids.length, 1);
+  const result = await activities.proof({ runId: "r", stepId: "proof1", passageId: ids[0] });
+  assert.equal(result.unbacked, false);
+  assert.equal(store.passage(ids[0])?.verdict, "backed");
+  // The Proofreader sees the owner's question, the passage and only the cited pages' claims.
+  const prompt = model.calls.at(-1)?.prompt ?? "";
+  assert.match(prompt, /"""Why\?"""/);
+  assert.match(prompt, /Section number 1\./);
+  assert.equal((prompt.match(/^\d+\. Fact from /gm) ?? []).length, 2);
+  assert.equal(model.calls.at(-1)?.size, "large");
+});
+
+test("an unbacked passage is mended by the writer, and cut if it still does not hold up", async () => {
+  const { activities, store, model, subId } = await written({ unbacked: () => true });
+  const first = await activities.split({ runId: "r", subId, pass: 1 });
+  await activities.proof({ runId: "r", stepId: "proof1", passageId: first.ids[0] });
+  await activities.mend({ runId: "r", stepId: "mend1", subId });
+  const mendPrompt = model.calls.at(-1)?.prompt ?? "";
+  assert.match(mendPrompt, /Not backed: It says more than the page\./);
+  assert.match(store.sections("r")[0].markdown, /Mended section\./);
+
+  const second = await activities.split({ runId: "r", subId, pass: 2 });
+  await activities.proof({ runId: "r", stepId: "proof2", passageId: second.ids[0] });
+  assert.deepEqual(await activities.trim({ runId: "r", subId, pass: 2 }), { cut: 1 });
+  assert.equal(
+    store.sections("r")[0].markdown,
+    "### About What does it cost?\n\nThe research found nothing reliable on this.",
+  );
+  assert.equal(store.receipt("r", 0)?.caught, 2);
+});
+
+test("a finding the proofreader finds unbacked is left out of the report", async () => {
+  const { activities, store } = await written({ unbacked: (passage) => passage === "It holds." });
+  const { passageIds } = await activities.report({
+    runId: "r",
+    stepId: "report1",
+    kind: "draft",
+    cycle: 1,
+  });
+  assert.equal(passageIds.length, 1);
+  await activities.proof({ runId: "r", stepId: "proof1", passageId: passageIds[0] });
+  await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
+  const report = store.report("r", "draft") ?? "";
+  assert.match(report, /## The short answer/);
+  assert.doesNotMatch(report, /## Findings/);
+  assert.doesNotMatch(report, /It holds\./);
 });

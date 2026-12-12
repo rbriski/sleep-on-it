@@ -96,6 +96,8 @@ test("a run plans, then searches, reads and checks each part, and writes one rep
     check: 4,
     sift: 2,
     write: 2,
+    // One passage in each section and one finding in the report, each checked.
+    proof: 3,
     decide: 1,
     report: 1,
   });
@@ -119,6 +121,7 @@ test("a part goes back for what is missing, but only for the rounds it is allowe
     gap: 2,
     sift: 1,
     write: 1,
+    proof: 2,
     decide: 1,
     report: 1,
   });
@@ -154,7 +157,7 @@ test("when nothing a page says holds up, the part is written up without looking 
   assert.equal(run.model.count("gap"), 0);
   assert.equal(run.model.count("find"), 1);
   assert.match(
-    run.model.calls.at(-1)?.prompt ?? "",
+    run.model.calls.findLast((call) => call.purpose === "report")?.prompt ?? "",
     /their own text did not bear out:\n- Fact from/,
   );
 });
@@ -232,7 +235,10 @@ test("an answer that contradicts the assumption is researched as a new part and 
   assert.equal(run.model.count("find"), 2);
   assert.equal(run.store.sections(run.runId).length, 2);
   assert.match(run.store.report(run.runId, "final") ?? "", /Report number 2/);
-  assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
+  assert.match(
+    run.model.calls.findLast((call) => call.purpose === "report")?.prompt ?? "",
+    /The owner decided: Gas/,
+  );
 });
 
 const limit = () => new ModelError("usage-limit", "You have hit your usage limit.");
@@ -341,7 +347,10 @@ test("every answer the owner might give is worked out overnight, so choosing one
   assert.equal(run.status(), "done");
   assert.equal(run.model.count("find"), searches);
   assert.equal(run.store.subquestions(run.runId).length, 2);
-  assert.match(run.model.calls.at(-1)?.prompt ?? "", /The owner decided: Gas/);
+  assert.match(
+    run.model.calls.findLast((call) => call.purpose === "report")?.prompt ?? "",
+    /The owner decided: Gas/,
+  );
   assert.match(run.store.report(run.runId, "final") ?? "", /Report number 3/);
 });
 
@@ -500,4 +509,39 @@ test("when ChatGPT does not say how much is used, the run carries on without a c
   assert.equal(run.model.count("report"), 2);
   assert.equal(run.store.run(run.runId)?.stoppedEarly, null);
   assert.equal(run.store.receipt(run.runId, Date.now())?.allowanceUsed, null);
+});
+
+test("what is written is checked: an unbacked passage is mended, then cut, and an unbacked finding left out", async () => {
+  // The Proofreader passes nothing, so the section is mended once and then cut.
+  const run = await start({ topics: ["only"], unbacked: () => true });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("mend"), 1);
+  // The section as written, the section as mended, and the report's one finding.
+  assert.equal(run.model.count("proof"), 3);
+  const report = run.store.report(run.runId, "final") ?? "";
+  assert.match(report, /### About only\n\nThe research found nothing reliable on this\./);
+  assert.doesNotMatch(report, /Mended section|Section number|It holds\./);
+  assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 3);
+});
+
+test("a section that holds up is left as written, with no second pass", async () => {
+  const run = await start({ topics: ["only"] });
+  await run.finished();
+  assert.equal(run.model.count("mend"), 0);
+  assert.equal(run.model.count("proof"), 2);
+  assert.match(run.store.report(run.runId, "final") ?? "", /Section number 1\./);
+  assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 0);
+});
+
+test("a check that cannot be made leaves what was written as it is", async () => {
+  const run = await start({
+    topics: ["only"],
+    fail: (request) =>
+      request.purpose === "proof" ? new ModelError("temporary", "No answer.") : undefined,
+  });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.match(run.store.report(run.runId, "final") ?? "", /Section number 1\.[\s\S]*/);
+  assert.match(run.store.report(run.runId, "final") ?? "", /It holds\./);
 });

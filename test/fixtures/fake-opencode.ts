@@ -29,6 +29,7 @@ const reply = (prompt: string) => {
     return '{"claims": [{"text": "It is fine.", "quote": "The page says so."}]}';
   }
   if (prompt.includes('{"supported"')) return '{"supported": true}';
+  if (prompt.includes('{"verdict": "backed"')) return '{"verdict": "backed", "problem": ""}';
   if (prompt.includes('{"searches"')) return '{"searches": []}';
   if (prompt.includes('{"parked"')) {
     const parked = instructions.park
