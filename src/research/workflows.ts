@@ -134,9 +134,13 @@ function pacing(input: RunInput, scope: string) {
     spent = true;
   }
   /** A step the run can do without. If it cannot be completed it is dropped. */
-  async function optional<T>(stepId: string, step: () => Promise<T>): Promise<T | undefined> {
+  async function optional<T>(
+    stepId: string,
+    step: () => Promise<T>,
+    mayRest: () => boolean = researching,
+  ): Promise<T | undefined> {
     try {
-      return await patiently(step, researching);
+      return await patiently(step, mayRest);
     } catch (error) {
       // Called off because the run was stopped or the morning came: not a failed step.
       if (isCancellation(error)) throw error;
@@ -159,7 +163,7 @@ function pacing(input: RunInput, scope: string) {
  */
 export async function partRun(input: PartInput): Promise<void> {
   const { runId, subId } = input;
-  const { large, small, search } = steps();
+  const { large, small, search, local } = steps();
   const { researching, optional, patiently, budget, stopped } = pacing(input, subId);
   const searched: string[] = [];
   let next: (string | undefined)[] = [undefined];
@@ -239,11 +243,28 @@ export async function partRun(input: PartInput): Promise<void> {
   }
 
   let rests = 0;
+  const mayWait = () => ++rests <= MOST_WRITING_RESTS;
+  const writing = <T>(step: () => Promise<T>) => patiently(step, mayWait);
   const stepId = `${subId}:write`;
-  await patiently(
-    () => large.write({ runId, stepId, subId }),
-    () => ++rests <= MOST_WRITING_RESTS,
-  );
+  await writing(() => large.write({ runId, stepId, subId }));
+
+  // What was written is checked passage by passage against the claims it cites. What
+  // does not hold up is rewritten once, checked again, and taken out if it still fails.
+  // A check that cannot be made leaves its passage as it is.
+  const proofread = async (pass: number) => {
+    const { ids } = await local.split({ runId, subId, pass });
+    const verdicts = await Promise.all(
+      ids.map((passageId) => {
+        const proofId = `${passageId}:proof`;
+        return optional(proofId, () => large.proof({ runId, stepId: proofId, passageId }), mayWait);
+      }),
+    );
+    return verdicts.filter((verdict) => verdict?.unbacked).length;
+  };
+  if ((await proofread(1)) === 0) return;
+  const mendId = `${subId}:mend`;
+  await optional(mendId, () => large.mend({ runId, stepId: mendId, subId }), mayWait);
+  if ((await proofread(2)) > 0) await local.trim({ runId, subId, pass: 2 });
 }
 
 export async function researchRun(input: RunInput): Promise<void> {
@@ -274,8 +295,8 @@ export async function researchRun(input: RunInput): Promise<void> {
   };
 
   let writingRests = 0;
-  const writing = <T>(step: () => Promise<T>) =>
-    patiently(step, () => ++writingRests <= MOST_WRITING_RESTS);
+  const mayWait = () => ++writingRests <= MOST_WRITING_RESTS;
+  const writing = <T>(step: () => Promise<T>) => patiently(step, mayWait);
 
   try {
     // The first reading is where this run's share of the allowance is counted from.
@@ -299,10 +320,22 @@ export async function researchRun(input: RunInput): Promise<void> {
     }
 
     let cycle = 1;
-    const draft = () =>
-      writing(() =>
-        large.report({ runId, stepId: `${runId}:report:c${cycle}`, kind: "draft", cycle }),
+    /** Writes the report, checks each finding against the pages it names, and saves it. */
+    const report = async (stepId: string, kind: "draft" | "final") => {
+      const { passageIds } = await writing(() => large.report({ runId, stepId, kind, cycle }));
+      await Promise.all(
+        passageIds.map((passageId) => {
+          const proofId = `${passageId}:proof`;
+          return optional(
+            proofId,
+            () => large.proof({ runId, stepId: proofId, passageId }),
+            mayWait,
+          );
+        }),
       );
+      return local.publish({ runId, kind, cycle });
+    };
+    const draft = () => report(`${runId}:report:c${cycle}`, "draft");
     let standing = (await draft()).supported;
 
     // With the night not over, the run reads its own report, researches what would found
@@ -353,9 +386,7 @@ export async function researchRun(input: RunInput): Promise<void> {
           await research(added, { ...input, deadlineMs }, false);
         }
         cycle += 1;
-        await writing(() =>
-          large.report({ runId, stepId: `${runId}:report:final`, kind: "final", cycle }),
-        );
+        await report(`${runId}:report:final`, "final");
       }
     }
     await local.finalize({ runId });

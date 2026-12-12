@@ -10,7 +10,9 @@ export type Purpose =
   | "write"
   | "decide"
   | "next"
-  | "report";
+  | "report"
+  | "proof"
+  | "mend";
 
 /** Which model a job goes to. Small jobs go to the smaller model where one is set. */
 export type ModelSize = "small" | "large";

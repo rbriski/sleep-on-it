@@ -41,6 +41,13 @@ with a short page of findings, each showing the pages behind it and how many
 separate sites agree; the research itself is attached below as supporting
 material.
 
+What is written is checked too. Each section is cut into passages, and each
+passage is held against the checked claims of the pages it cites. A passage
+that says more than they do is rewritten once and, if it still does not hold
+up, taken out. A finding at the top of the report that its pages do not back
+is left out. The receipt counts what was caught. The short answer itself is
+not yet checked this way.
+
 A question cannot use up your ChatGPT plan. The app asks ChatGPT how much of
 your allowance is used; a run stops researching and writes up once it has used
 a fifth of it, will not start when nine tenths is already gone, and tells you

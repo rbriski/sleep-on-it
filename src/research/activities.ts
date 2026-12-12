@@ -5,9 +5,10 @@ import type { ModelClient, Purpose } from "../providers/model.ts";
 import { ModelError, retryAt } from "../providers/model.ts";
 import type { ReportKind, StepKind, Store } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
+import { passages as cut, without } from "./passages.ts";
 import { type Clerk, policy } from "./policy.ts";
 import * as prompts from "./prompts.ts";
-import { findingsOf, layOut } from "./report.ts";
+import { type Findings, findingsOf, layOut } from "./report.ts";
 import type { Branch, ParkedRef, StepCost } from "./types.ts";
 
 const planReply = z.object({ topics: z.array(z.string()).min(1).max(12) });
@@ -33,6 +34,10 @@ const compareReply = z.object({
 const nextReply = z.object({
   parts: z.array(z.object({ text: z.string() })).default([]),
 });
+const proofReply = z.object({
+  verdict: z.enum(["backed", "unbacked", "no-fact"]),
+  problem: z.string().default(""),
+});
 const reportReply = z.object({
   answer: z.string(),
   findings: z
@@ -46,6 +51,10 @@ const reportReply = z.object({
 
 /** How many unsupported claims the report writer is shown; a night gathers hundreds. */
 const MOST_UNSUPPORTED_SHOWN = 30;
+/** The most checked claims a written passage is held against. */
+const MOST_POINTS = 80;
+/** The name under which the findings of one writing of the report are kept for checking. */
+const reportScope = (runId: string, cycle: number) => `${runId}:report:c${cycle}`;
 /** How many disagreements the report writer is shown; all of them are attached. */
 const MOST_DISAGREEMENTS_SHOWN = 20;
 /** How many times in a row a step may fail with the very same reason. */
@@ -383,6 +392,101 @@ export function createActivities({
       });
     },
 
+    /**
+     * Cuts a part's section into passages to be checked, each ending at the pages it
+     * cites. `pass` is 1 for the section as first written and 2 after it was mended.
+     */
+    async split(args: { runId: string; subId: string; pass: number }): Promise<{ ids: string[] }> {
+      const section = store.sections(args.runId).find((one) => one.subId === args.subId);
+      const found = cut(section?.markdown ?? "");
+      return { ids: store.setPassages(args.runId, `${args.subId}:p${args.pass}`, found) };
+    },
+
+    /**
+     * The Proofreader: does one written passage say only what the pages it cites were
+     * found to say? A passage that cites nothing is held against the pages cited around it.
+     */
+    async proof(args: StepArgs & { passageId: string }): Promise<{ unbacked: boolean } & StepCost> {
+      const passage = store.passage(args.passageId);
+      if (!passage) throw missing(`passage ${args.passageId}`);
+      return step(
+        {
+          ...args,
+          kind: "proof",
+          label: `Checking what was written: ${passage.text.slice(0, 80)}`,
+        },
+        async (model) => {
+          const around = store.passages(args.runId, passage.scope).flatMap((one) => one.urls);
+          const urls = new Set(passage.urls.length ? passage.urls : around);
+          const pageIds = new Set(
+            store
+              .pages(args.runId)
+              .filter((page) => urls.has(page.url))
+              .map((page) => page.id),
+          );
+          const points = supported(args.runId)
+            .filter((claim) => pageIds.has(claim.pageId))
+            .slice(0, MOST_POINTS)
+            .map((claim) => claim.text);
+          const prompt = prompts.proofPrompt(
+            question(args.runId),
+            passage.text,
+            passage.label,
+            points,
+          );
+          const reply = parseJson(await ask(model, "proofreader", "proof", prompt), proofReply);
+          store.judgePassage(passage.id, reply.verdict, reply.problem);
+          return { unbacked: reply.verdict === "unbacked" };
+        },
+      );
+    },
+
+    /** The Writer again: the section rewritten without what the Proofreader found unbacked. */
+    async mend(args: StepArgs & { subId: string }): Promise<StepCost> {
+      const sub = part(args.subId);
+      return step(
+        { ...args, kind: "write", label: `Rewriting what did not hold up: ${sub.text}` },
+        async (model) => {
+          const section = store.sections(args.runId).find((one) => one.subId === sub.id);
+          const problems = store
+            .passages(args.runId, `${sub.id}:p1`)
+            .filter((passage) => passage.verdict === "unbacked")
+            .map((passage) => ({ passage: passage.text, problem: passage.problem }));
+          if (!section || problems.length === 0) return {};
+          const prompt = prompts.mendPrompt(
+            question(args.runId),
+            sub.text,
+            section.markdown,
+            problems,
+            supported(args.runId, sub.id),
+            pagesById(args.runId),
+          );
+          const mended = (await ask(model, "writer", "mend", prompt)).trim();
+          // A reply that is not a section (no heading, or next to nothing) is not kept.
+          if (mended.startsWith("#") && mended.length > section.markdown.length / 3) {
+            store.saveSection(sub, mended);
+          }
+          return {};
+        },
+      );
+    },
+
+    /** Takes out of a part's section whatever is still unbacked after it was mended. */
+    async trim(args: { runId: string; subId: string; pass: number }): Promise<{ cut: number }> {
+      const section = store.sections(args.runId).find((one) => one.subId === args.subId);
+      const unbacked = store
+        .passages(args.runId, `${args.subId}:p${args.pass}`)
+        .filter((passage) => passage.verdict === "unbacked")
+        .map((passage) => passage.text);
+      if (section && unbacked.length > 0) {
+        store.saveSection(
+          { id: args.subId, runId: args.runId },
+          without(section.markdown, unbacked),
+        );
+      }
+      return { cut: unbacked.length };
+    },
+
     /** The Decider: judgment calls only the owner can make. */
     async decide(
       args: StepArgs & { parkedLeft: number },
@@ -467,7 +571,7 @@ export function createActivities({
      */
     async report(
       args: StepArgs & { kind: ReportKind; cycle: number },
-    ): Promise<{ supported: number } & StepCost> {
+    ): Promise<{ passageIds: string[] } & StepCost> {
       const label =
         args.kind === "final"
           ? "Rewriting the report with your decisions"
@@ -486,12 +590,43 @@ export function createActivities({
         );
         const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
         given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);
-        const read = store.pages(args.runId).filter((page) => page.status === "read");
-        const laid = layOut(given, sections, read, disagreements(args.runId));
-        store.saveReport(args.runId, args.kind, laid.markdown, now());
-        store.saveCycle(args.runId, { n: args.cycle, ...laid }, now());
-        return { supported: claims.filter((claim) => claim.status === "supported").length };
+        // Kept as given until each finding has been checked against the pages it names.
+        store.saveOutline(args.runId, args.cycle, JSON.stringify(given));
+        const passageIds = store.setPassages(
+          args.runId,
+          reportScope(args.runId, args.cycle),
+          given.findings.map((finding) => ({ text: finding.text, label: "", urls: finding.urls })),
+        );
+        return { passageIds };
       });
+    },
+
+    /**
+     * Lays the report out from what the model gave, without any finding the Proofreader
+     * found unbacked, and saves it.
+     */
+    async publish(args: {
+      runId: string;
+      kind: ReportKind;
+      cycle: number;
+    }): Promise<{ supported: number }> {
+      const outline = store.outline(args.runId, args.cycle);
+      if (!outline) throw missing(`report ${args.cycle} of ${args.runId}`);
+      const given = JSON.parse(outline) as Findings;
+      const unbacked = new Set(
+        store
+          .passages(args.runId, reportScope(args.runId, args.cycle))
+          .filter((passage) => passage.verdict === "unbacked")
+          .map((passage) => passage.text),
+      );
+      given.findings = given.findings.filter((finding) => !unbacked.has(finding.text));
+      const sections = store.sections(args.runId).map((section) => section.markdown);
+      const read = store.pages(args.runId).filter((page) => page.status === "read");
+      const laid = layOut(given, sections, read, disagreements(args.runId));
+      store.saveReport(args.runId, args.kind, laid.markdown, now());
+      store.saveCycle(args.runId, { n: args.cycle, ...laid }, now());
+      const claims = store.claims(args.runId);
+      return { supported: claims.filter((claim) => claim.status === "supported").length };
     },
 
     /** Noted in the step log: the account's usage limit was reached and the run is waiting. */

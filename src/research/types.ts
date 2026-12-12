@@ -17,7 +17,7 @@ export const queues = (base: string) => ({
  * Raised whenever the research workflow changes shape. A run started by an older version
  * cannot be continued by this one, so the app closes such runs when it starts.
  */
-export const WORKFLOW_VERSION = 7;
+export const WORKFLOW_VERSION = 8;
 
 export interface RunInput {
   runId: string;

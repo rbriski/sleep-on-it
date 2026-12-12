@@ -14,6 +14,7 @@ export type StepKind =
   | "decide"
   | "next"
   | "report"
+  | "proof"
   | "rest";
 export type StepStatus = "running" | "done" | "failed";
 export type ReportKind = "draft" | "final";
@@ -86,6 +87,21 @@ export interface Page {
   status: PageStatus;
 }
 
+export type PassageVerdict = "backed" | "unbacked" | "no-fact";
+
+/** A piece of something written, and whether the claims it cites were found to back it. */
+export interface WrittenPassage {
+  id: string;
+  runId: string;
+  scope: string;
+  text: string;
+  /** The bold label its line starts with, which says what the words are about. */
+  label: string;
+  urls: string[];
+  verdict: PassageVerdict | null;
+  problem: string;
+}
+
 export type ClaimStatus = "found" | "supported" | "unsupported";
 
 /** Something a page says, with the passage that says it. */
@@ -151,6 +167,8 @@ export interface Receipt {
   cycles: Cycle[];
   /** The share of the account's allowance the run used, in percent, when ChatGPT says. */
   allowanceUsed: number | null;
+  /** Written passages found to say more than their sources, then rewritten or taken out. */
+  caught: number;
 }
 
 type Row = Record<string, string | number | null>;
@@ -192,6 +210,16 @@ CREATE TABLE IF NOT EXISTS sections (
   sub_id TEXT PRIMARY KEY REFERENCES subquestions(id), run_id TEXT NOT NULL,
   markdown TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS passages (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), scope TEXT NOT NULL,
+  n INTEGER NOT NULL, text TEXT NOT NULL, label TEXT NOT NULL, urls TEXT NOT NULL,
+  verdict TEXT, problem TEXT
+);
+CREATE INDEX IF NOT EXISTS passages_scope ON passages(run_id, scope);
+CREATE TABLE IF NOT EXISTS outlines (
+  run_id TEXT NOT NULL REFERENCES runs(id), cycle INTEGER NOT NULL, json TEXT NOT NULL,
+  PRIMARY KEY (run_id, cycle)
+);
 CREATE TABLE IF NOT EXISTS cycles (
   run_id TEXT NOT NULL REFERENCES runs(id), n INTEGER NOT NULL, at_ms INTEGER NOT NULL,
   parts INTEGER NOT NULL, pages_read INTEGER NOT NULL, supported INTEGER NOT NULL,
@@ -219,6 +247,17 @@ const toRun = (row: Row): Run => ({
   finishedMs: row.finished_ms as number | null,
   version: row.version as number,
   stoppedEarly: (row.stopped_early as Run["stoppedEarly"]) ?? null,
+});
+
+const toPassage = (row: Row): WrittenPassage => ({
+  id: row.id as string,
+  runId: row.run_id as string,
+  scope: row.scope as string,
+  text: row.text as string,
+  label: row.label as string,
+  urls: JSON.parse(row.urls as string) as string[],
+  verdict: (row.verdict as PassageVerdict | null) ?? null,
+  problem: (row.problem as string | null) ?? "",
 });
 
 const toPage = (row: Row): Page => ({
@@ -600,6 +639,70 @@ export class Store {
     );
   }
 
+  /**
+   * The passages of something written, to be checked one by one against what they cite.
+   * `scope` names what was written: a part's section on one pass, or one writing of the
+   * report. Setting a scope again replaces its passages.
+   */
+  setPassages(
+    runId: string,
+    scope: string,
+    passages: Pick<WrittenPassage, "text" | "label" | "urls">[],
+  ): string[] {
+    this.#run("DELETE FROM passages WHERE run_id = ? AND scope = ?", runId, scope);
+    return passages.map((passage, index) => {
+      const id = `${scope}:${index + 1}`;
+      this.#run(
+        "INSERT INTO passages (id, run_id, scope, n, text, label, urls) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        id,
+        runId,
+        scope,
+        index + 1,
+        passage.text,
+        passage.label,
+        JSON.stringify(passage.urls),
+      );
+      return id;
+    });
+  }
+
+  passage(id: string): WrittenPassage | undefined {
+    const [row] = this.#all("SELECT * FROM passages WHERE id = ?", id);
+    return row && toPassage(row);
+  }
+
+  /** The passages of one written thing, in the order they stand in it. */
+  passages(runId: string, scope: string): WrittenPassage[] {
+    return this.#all(
+      "SELECT * FROM passages WHERE run_id = ? AND scope = ? ORDER BY n",
+      runId,
+      scope,
+    ).map(toPassage);
+  }
+
+  judgePassage(id: string, verdict: PassageVerdict, problem: string): void {
+    this.#run("UPDATE passages SET verdict = ?, problem = ? WHERE id = ?", verdict, problem, id);
+  }
+
+  /** What the model gave for one writing of the report, kept until its findings are checked. */
+  saveOutline(runId: string, cycle: number, json: string): void {
+    this.#run(
+      "INSERT OR REPLACE INTO outlines (run_id, cycle, json) VALUES (?, ?, ?)",
+      runId,
+      cycle,
+      json,
+    );
+  }
+
+  outline(runId: string, cycle: number): string | undefined {
+    const [row] = this.#all(
+      "SELECT json FROM outlines WHERE run_id = ? AND cycle = ?",
+      runId,
+      cycle,
+    );
+    return row?.json as string | undefined;
+  }
+
   saveSection(sub: Pick<Subquestion, "id" | "runId">, markdown: string): void {
     this.#run(
       "INSERT OR REPLACE INTO sections (sub_id, run_id, markdown) VALUES (?, ?, ?)",
@@ -745,6 +848,10 @@ export class Store {
       finishedMs: run.finishedMs,
       cycles: this.cycles(runId),
       allowanceUsed: this.allowanceUsed(runId),
+      caught: this.#all(
+        "SELECT COUNT(*) AS n FROM passages WHERE run_id = ? AND verdict = 'unbacked'",
+        runId,
+      )[0].n as number,
     };
   }
 }

@@ -26,6 +26,16 @@ process, so the host offers the reader to it on a local address with a token
 page, and then, or when there is no browser (tests, `npm run live-run`), the
 model fetches the page itself through OpenCode.
 
+Writing is checked after the fact. `src/research/passages.ts` cuts a section
+into passages by code, each ending at the links it cites, so a passage can be
+taken out again exactly. The Proofreader (one call per passage, the large
+model, `npm run eval:proof` for its score) is shown the owner's question, the
+passage and the supported claims of the cited pages. Unbacked passages go back
+to the Writer once (`mend`), the section is checked again, and what still
+fails is cut by code (`trim`). The report is written in three steps for the
+same reason: `report` keeps what the model gave, each finding is proofread,
+and `publish` lays out what held up.
+
 The account's allowance is watched. `src/providers/usage.ts` asks ChatGPT how
 much of the current window is used (the address Codex's own status uses; it is
 not a published interface, so no answer means no cap). The workflow reads it

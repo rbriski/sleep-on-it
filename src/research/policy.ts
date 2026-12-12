@@ -11,7 +11,8 @@ export type Clerk =
   | "comparer"
   | "writer"
   | "decider"
-  | "director";
+  | "director"
+  | "proofreader";
 
 interface Row {
   size: ModelSize;
@@ -95,5 +96,13 @@ export const policy: Record<Clerk, Row> = {
       "by their notes only, about one in six of the conflicts compared different products " +
       "or routes; the prompt now names that case. Not yet scored against labelled pairs " +
       "(npm run eval:compare writes them to evals/work for labelling).",
+  },
+  proofreader: {
+    size: "large",
+    evidence:
+      "2026-12-11, 101 passages of ten real sections, labelled blind by a third model: large " +
+      "caught 10 of 14 unbacked passages and wrongly flagged 4 of 87 (two of those 4 were " +
+      "real faults the labels missed); small caught 11 and wrongly flagged 9, with reasons " +
+      "that often did not match the passage, and took twice as long. npm run eval:proof.",
   },
 };

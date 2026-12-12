@@ -280,3 +280,63 @@ Give up to 8 pages worth reading in full, the most useful first. Prefer primary 
 Reply with JSON only:
 {"pages": [{"url": "https://...", "title": "..."}]}`;
 }
+
+/**
+ * Whether a passage of a written section says only what its points say. `points` are the
+ * checked claims of the pages the passage cites.
+ */
+export function proofPrompt(
+  question: string,
+  passage: string,
+  label: string,
+  points: string[],
+): string {
+  return `A passage from a research report written for the owner of a question, and the checked points it was to be written from.
+
+The owner's question:
+"""${question}"""
+
+Passage:
+"""${label ? `**${label}** ` : ""}${passage}"""
+
+Points:
+${points.map((point, i) => `${i + 1}. ${point}`).join("\n") || "(none)"}
+
+Does the passage state a fact that has nothing behind it? Read as a careful, fair reader would, not a hostile one.
+
+Answer "unbacked" only if the passage states something checkable that neither the points nor the owner's question give: a number, range, price, date, name, place or count; a measurable superlative or comparison ("the calmest water", "the cheapest", "deeper than"); a cause; or a figure of the writer's own, such as a budget or an estimate, that is not plain arithmetic on the points. Say which in "problem".
+
+Answer "backed" if its facts are in the points or in the owner's question. All of these are fine: rewording; plain arithmetic (a sum, a price for four from a price for one); putting two points together; an everyday inference a point plainly carries (a bus that takes 17 minutes one way takes about that the other way; a tavern 29 metres from the port is close to it); and the writer's recommendation or weighing-up drawn from the points ("the strongest option for the daughters", "the better base"), which is advice, not a fact.
+
+Answer "no-fact" if the passage states no fact at all: only advice, a sentence that leads into a list, or a statement that something was not found or is still missing.
+
+Reply with JSON only:
+{"verdict": "backed" | "unbacked" | "no-fact", "problem": "the fact with nothing behind it, in a few words, or an empty string"}`;
+}
+
+/** The Writer again: the same section, without what was found to have nothing behind it. */
+export function mendPrompt(
+  question: string,
+  subquestion: string,
+  section: string,
+  problems: { passage: string; problem: string }[],
+  supported: Claim[],
+  pages: Map<string, Page>,
+): string {
+  return `The owner's overall question:
+"""${question}"""
+
+This section of the report covers this part:
+"""${subquestion}"""
+
+The section as written:
+"""${section}"""
+
+A check found that these passages state something the points below do not:
+${problems.map((item, i) => `${i + 1}. "${item.passage}"\n   Not backed: ${item.problem || "a fact in it"}`).join("\n")}
+
+Everything established for this part, each point checked against the page it came from:
+${listed(supported, pages) || "(nothing was established)"}
+
+Write the section again. Change only the passages listed: correct each to say what the points say, or take it out if nothing in the points backs it. Leave the rest as it is, keep the heading, and keep every citation as a markdown link exactly as given. Add no facts, figures or sources of your own. Reply with the section only.`;
+}

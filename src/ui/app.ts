@@ -133,6 +133,7 @@ function statusHtml(run: RunView): string {
     ["Claims checked", String(receipt.claims)],
     ["Held up", String(receipt.supported)],
     ["Contradictions found", String(receipt.conflicts)],
+    ["Unbacked statements caught after writing", String(receipt.caught)],
     ["Times the report was written", String(receipt.cycles.length)],
     ...(receipt.allowanceUsed === null
       ? []
