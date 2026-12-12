@@ -22,7 +22,8 @@
     "live-run": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-run.ts",
     "package:mac": "node scripts/package-mac.mjs",
     "fetch:node": "node scripts/fetch-node.mjs",
-    "eval:compare": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-compare.ts"
+    "eval:compare": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-compare.ts",
+    "eval:clerks": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-clerks.ts"
   },
   "dependencies": {
     "@openai/codex": "0.177.0",

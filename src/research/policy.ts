@@ -24,7 +24,12 @@ interface Row {
  * it is good enough; `npm run eval` and `npm run eval:collect` produce the numbers.
  */
 export const policy: Record<Clerk, Row> = {
-  planner: { size: "large", evidence: "Not measured. One call per run." },
+  planner: {
+    size: "large",
+    evidence:
+      "2026-12-11, both models given the same job from stored runs, judged blind: large better in 4 of 5 plans (one clearly). Small dropped details the owner " +
+      "gave, such as the birthday and the ages.",
+  },
   searcher: {
     size: "small",
     evidence:
@@ -47,12 +52,32 @@ export const policy: Record<Clerk, Row> = {
       '"latest". Before that it was wrong 5 times in 104 (4.8%). Large, on the earlier prompt: ' +
       "1 in 100 and 99 of 101. Bar: under 5% wrong; fewer wrong matters more than fewer missed.",
   },
-  "gap-finder": { size: "large", evidence: "Not measured. A few calls per part of the question." },
-  writer: { size: "large", evidence: "Not measured. The owner reads its words." },
-  decider: { size: "large", evidence: "Not measured. One call per run." },
+  "gap-finder": {
+    size: "large",
+    evidence:
+      "2026-12-11, both models given the same job from stored runs, judged blind: large better in 5 of 5 (two clearly). Small's searches were broader and " +
+      "repeated what the claims already covered.",
+  },
+  writer: {
+    size: "large",
+    evidence:
+      "2026-12-11, both models given the same job from stored runs, judged blind: large better in 4 of 5 sections (two clearly). Small stated things no claim " +
+      "backed 14 times against large's 10, including invented budget ranges. It also " +
+      "writes the report: there large was better in 3 of 3 (two clearly), and small cited " +
+      "links it was not given.",
+  },
+  decider: {
+    size: "large",
+    evidence:
+      "2026-12-11, both models given the same job from stored runs, judged blind: large " +
+      "better in 2 of 3 by a model judge and 3 of 3 by a person. A person also picked large " +
+      "in all 5 report and section pairs shown, matching the model judge on each.",
+  },
   director: {
     size: "large",
-    evidence: "Not measured. One call each time the report is rewritten.",
+    evidence:
+      "2026-12-11, both models given the same job from stored runs, judged blind: large " +
+      "better in 2 of 3 (both clearly). Small asked again for parts already researched.",
   },
   sifter: {
     size: "large",

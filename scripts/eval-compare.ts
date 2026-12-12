@@ -2,7 +2,7 @@
 // contradictions each way of asking finds and whether the Comparer's verdicts hold up.
 // Writes what it found to evals/work/compare-<run>.jsonl for labelling.
 //
-//   npm run eval:compare -- <run id>
+//   npm run eval:compare -- <run id> [small]      (small: the small model does the sifting too)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
@@ -13,6 +13,7 @@ import { signedIn } from "./signed-in.ts";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const runId = process.argv[2];
 if (!runId) throw new Error("Give a run id.");
+const sifter = process.argv[3] === "small" ? "small" : "large";
 const store = new Store(here("../.data/app/sleep-on-it.sqlite"));
 const question = store.run(runId)?.question ?? "";
 const claims = store.claims(runId).filter((claim) => claim.status === "supported");
@@ -28,11 +29,12 @@ await signedIn(async (server) => {
   for (const part of parts) {
     const mine = claims.filter((claim) => claim.subId === part.id);
     if (mine.length < 2) continue;
-    const reply = await large.complete({
+    const reply = await (sifter === "small" ? small : large).complete({
       purpose: "sift",
       system,
       prompt: siftPrompt(question, part.text, mine),
       search: false,
+      size: sifter,
     });
     const pairs = ((json(reply.text).pairs ?? []) as number[][])
       .map(([a, b]) => [mine[a - 1], mine[b - 1]])
@@ -64,7 +66,7 @@ await signedIn(async (server) => {
   }
   mkdirSync(here("../evals/work"), { recursive: true });
   writeFileSync(
-    here(`../evals/work/compare-${runId}.jsonl`),
+    here(`../evals/work/compare-${runId}${sifter === "small" ? "-small-sifter" : ""}.jsonl`),
     out.map((line) => JSON.stringify(line)).join("\n"),
   );
   console.log(`${parts.length} parts, ${candidates} candidates, ${conflicts} called conflicts`);
