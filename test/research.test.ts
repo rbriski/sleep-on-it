@@ -96,8 +96,8 @@ test("a run plans, then searches, reads and checks each part, and writes one rep
     check: 4,
     sift: 2,
     write: 2,
-    // One passage in each section and one finding in the report, each checked.
-    proof: 3,
+    // One passage in each section, one finding in the report and its short answer.
+    proof: 4,
     decide: 1,
     report: 1,
   });
@@ -121,7 +121,7 @@ test("a part goes back for what is missing, but only for the rounds it is allowe
     gap: 2,
     sift: 1,
     write: 1,
-    proof: 2,
+    proof: 3,
     decide: 1,
     report: 1,
   });
@@ -511,25 +511,40 @@ test("when ChatGPT does not say how much is used, the run carries on without a c
   assert.equal(run.store.receipt(run.runId, Date.now())?.allowanceUsed, null);
 });
 
-test("what is written is checked: an unbacked passage is mended, then cut, and an unbacked finding left out", async () => {
-  // The Proofreader passes nothing, so the section is mended once and then cut.
+test("what is written is checked: what does not hold up is rewritten once, then cut or left out", async () => {
+  // The Proofreader passes nothing.
   const run = await start({ topics: ["only"], unbacked: () => true });
   await run.finished();
   assert.equal(run.status(), "done");
-  assert.equal(run.model.count("mend"), 1);
-  // The section as written, the section as mended, and the report's one finding.
-  assert.equal(run.model.count("proof"), 3);
+  // The section mended, the finding amended, the short answer rewritten.
+  assert.equal(run.model.count("mend"), 3);
+  // The section as written and as mended, the finding as written and as amended, the answer.
+  assert.equal(run.model.count("proof"), 5);
   const report = run.store.report(run.runId, "final") ?? "";
+  assert.match(report, /## The short answer\nAnswer rewritten \d\./);
   assert.match(report, /### About only\n\nThe research found nothing reliable on this\./);
-  assert.doesNotMatch(report, /Mended section|Section number|It holds\./);
-  assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 3);
+  assert.doesNotMatch(report, /Mended section|Section number|It holds\.|## Findings/);
+  assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 5);
 });
 
-test("a section that holds up is left as written, with no second pass", async () => {
+test("a finding that holds up once rewritten stays in the report as rewritten", async () => {
+  const run = await start({
+    topics: ["only"],
+    unbacked: (passage) => passage === "It holds.",
+    amended: "It mostly holds.",
+  });
+  await run.finished();
+  const report = run.store.report(run.runId, "final") ?? "";
+  assert.match(report, /## Findings\n- It mostly holds\. /);
+  assert.match(report, /## The short answer\nReport number 1\./);
+  assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 1);
+});
+
+test("what holds up is left as written, with no second pass", async () => {
   const run = await start({ topics: ["only"] });
   await run.finished();
   assert.equal(run.model.count("mend"), 0);
-  assert.equal(run.model.count("proof"), 2);
+  assert.equal(run.model.count("proof"), 3);
   assert.match(run.store.report(run.runId, "final") ?? "", /Section number 1\./);
   assert.equal(run.store.receipt(run.runId, Date.now())?.caught, 0);
 });

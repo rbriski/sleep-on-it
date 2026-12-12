@@ -103,11 +103,11 @@ test("a question becomes a finished report with a receipt", async () => {
       check: 2,
       sift: 2,
       write: 2,
-      proof: 3,
+      proof: 4,
       decide: 1,
       report: 1,
     });
-    assert.equal(run.receipt.steps, 16);
+    assert.equal(run.receipt.steps, 17);
     assert.equal(run.receipt.searches, 4);
     // The same page served both parts: read twice, one source.
     assert.equal(run.receipt.sources, 1);
@@ -121,7 +121,7 @@ test("a question becomes a finished report with a receipt", async () => {
       const agent = call.body.agent ?? "";
       agents[agent] = (agents[agent] ?? 0) + 1;
     }
-    assert.deepEqual(agents, { reader: 2, thinker: 10 });
+    assert.deepEqual(agents, { reader: 2, thinker: 11 });
     // The screens are sent the same state within a second.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     assert.equal(it.latest()?.run?.status, "done");

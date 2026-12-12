@@ -468,3 +468,46 @@ test("a finding the proofreader finds unbacked is left out of the report", async
   assert.doesNotMatch(report, /## Findings/);
   assert.doesNotMatch(report, /It holds\./);
 });
+
+test("a finding is held against its pages even when the address differs in case or a last slash", async () => {
+  const { activities, store, model } = await written();
+  const [url] = store.pages("r").map((page) => page.url);
+  const [id] = store.setPassages("r", "r:report:c1", [
+    { text: "It holds.", label: "", urls: [`${url.replace("example.com", "Example.COM")}/`] },
+  ]);
+  await activities.proof({ runId: "r", stepId: "proof1", passageId: id });
+  assert.equal((model.calls.at(-1)?.prompt.match(/^\d+\. Fact from /gm) ?? []).length, 1);
+});
+
+test("an unbacked finding is rewritten to what its pages say, and the short answer to the findings left", async () => {
+  const { activities, store, model } = await written({
+    unbacked: () => true,
+    amended: "It mostly holds.",
+  });
+  const { passageIds, answerId } = await activities.report({
+    runId: "r",
+    stepId: "report1",
+    kind: "draft",
+    cycle: 1,
+  });
+  await activities.proof({ runId: "r", stepId: "proof1", passageId: passageIds[0] });
+  const amended = await activities.amend({
+    runId: "r",
+    stepId: "amend1",
+    passageId: passageIds[0],
+    cycle: 1,
+  });
+  assert.ok(amended.passageId);
+  assert.equal(store.passage(amended.passageId ?? "")?.text, "It mostly holds.");
+
+  // The answer is held against the findings as they now stand.
+  await activities.proof({ runId: "r", stepId: "proof2", passageId: answerId });
+  const proofPrompt = model.calls.at(-1)?.prompt ?? "";
+  assert.match(proofPrompt, /"""Report number 1\."""/);
+  assert.match(proofPrompt, /1\. It mostly holds\./);
+  await activities.reanswer({ runId: "r", stepId: "answer1", cycle: 1 });
+  await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
+  const report = store.report("r", "draft") ?? "";
+  assert.match(report, /## The short answer\nAnswer rewritten \d\./);
+  assert.match(report, /## Findings\n- It mostly holds\. /);
+});

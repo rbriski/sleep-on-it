@@ -29,6 +29,8 @@ export interface FakeScript {
   delayMs?: number;
   /** Whether the Proofreader finds this written passage unbacked. Never, when left out. */
   unbacked?: (passage: string, callNumber: number) => boolean;
+  /** What a finding found unbacked is rewritten to. The finding with "(amended)" when left out. */
+  amended?: string;
   /** Return an error to make a request fail. */
   fail?: (request: ModelRequest, callNumber: number) => Error | undefined;
 }
@@ -102,6 +104,13 @@ export function fakeModel(script: FakeScript = {}) {
             problem: "It says more than the page.",
           });
         case "mend":
+          // The same clerk mends a section, a finding or the short answer.
+          if (request.prompt.includes('{"finding"')) {
+            return reply({ finding: script.amended ?? `${quoted[1]} (amended)` });
+          }
+          if (request.prompt.includes("Write the short answer again")) {
+            return reply(`Answer rewritten ${count("mend")}.`);
+          }
           return reply(
             `### About ${quoted[1]}\nMended section. ${(quoted[2].match(/\[[^\]]*\]\(https:[^)]+\)/g) ?? []).join(" ")}`.trim(),
           );
