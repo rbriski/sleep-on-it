@@ -84,7 +84,9 @@ export const policy: Record<Clerk, Row> = {
     evidence:
       "2026-12-11, 21 parts and 3,045 checked claims of a real run: the first prompt " +
       "proposed 1 pair in 8 parts; the present, generous one proposed 140 pairs in 21. How " +
-      "many contradictions it still passes over is not measured.",
+      "many contradictions it still passes over is not measured. Same day, same run, one " +
+      "try each: large's 135 pairs led to 51 conflicts, small's 132 pairs to 33, of which 24 " +
+      "were the same ones.",
   },
   comparer: {
     size: "small",
