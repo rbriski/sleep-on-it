@@ -41,3 +41,9 @@ test("a nap writes its report once; a night keeps looking further and rewriting 
   assert.equal(schedule("nap", now).cycles, 1);
   assert.ok(schedule("overnight", now).cycles > 10);
 });
+
+test("a night waits ten minutes for the owner before it starts; a nap does not wait", () => {
+  const now = at("2026-12-10T22:00:00");
+  assert.equal(schedule("nap", now).briefMs, 0);
+  assert.equal(schedule("overnight", now).briefMs, 10 * 60_000);
+});

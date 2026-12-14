@@ -219,3 +219,40 @@ test("each part of the question is counted: pages read, claims that held, contra
     },
   ]);
 });
+
+test("matters are kept in order, replaced whole, and marked as they are covered and looked into", () => {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 2, createdMs: 1, version: 1 });
+  store.setMatters("r", ["Weather", "Costs"]);
+  store.setMatters("r", [" Crowds ", "Costs", "", "costs"]);
+  const [crowds, costs] = store.matters("r");
+  assert.deepEqual(
+    store.matters("r").map((matter) => [matter.text, matter.coverage, matter.looks]),
+    [
+      ["Crowds", null, 0],
+      ["Costs", null, 0],
+    ],
+  );
+  store.coverMatter(crowds.id, "thin");
+  store.coverMatter(costs.id, "settled");
+  store.lookedAt([crowds.id]);
+  assert.deepEqual(
+    store.matters("r").map((matter) => [matter.coverage, matter.looks]),
+    [
+      ["thin", 1],
+      ["settled", 0],
+    ],
+  );
+  const receipt = store.receipt("r", 5);
+  assert.equal(receipt?.matters, 2);
+  assert.equal(receipt?.settled, 1);
+});
+
+test("a run that is asking the owner before it starts says until when", () => {
+  const store = new Store(":memory:");
+  store.createRun({ id: "r", question: "Why?", deadlineMs: 2, createdMs: 1, version: 1 });
+  assert.equal(store.run("r")?.askingUntilMs, null);
+  store.setAsking("r", 900);
+  assert.equal(store.run("r")?.status, "asking");
+  assert.equal(store.run("r")?.askingUntilMs, 900);
+});

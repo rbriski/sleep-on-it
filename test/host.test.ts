@@ -97,6 +97,7 @@ test("a question becomes a finished report with a receipt", async () => {
     for (const step of run.steps) kinds[step.kind] = (kinds[step.kind] ?? 0) + 1;
     // Two parts, one page found for each, one claim on each page.
     assert.deepEqual(kinds, {
+      brief: 2,
       plan: 1,
       find: 2,
       read: 2,
@@ -106,8 +107,17 @@ test("a question becomes a finished report with a receipt", async () => {
       proof: 4,
       decide: 1,
       report: 1,
+      // The two matters a full answer should cover, held against the report.
+      cover: 2,
     });
-    assert.equal(run.receipt.steps, 17);
+    assert.equal(run.receipt.steps, 21);
+    assert.deepEqual(
+      run.matters.map((matter) => [matter.text, matter.coverage]),
+      [
+        ["Running costs", "settled"],
+        ["Noise", "settled"],
+      ],
+    );
     assert.equal(run.receipt.searches, 4);
     // The same page served both parts: read twice, one source.
     assert.equal(run.receipt.sources, 1);
@@ -121,7 +131,7 @@ test("a question becomes a finished report with a receipt", async () => {
       const agent = call.body.agent ?? "";
       agents[agent] = (agents[agent] ?? 0) + 1;
     }
-    assert.deepEqual(agents, { reader: 2, thinker: 11 });
+    assert.deepEqual(agents, { reader: 2, thinker: 15 });
     // The screens are sent the same state within a second.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     assert.equal(it.latest()?.run?.status, "done");
@@ -269,6 +279,47 @@ test("a free ChatGPT account is said to be one, so the owner can be warned befor
   try {
     assert.equal(it.host.state().connected, true);
     assert.equal(it.host.state().freeAccount, true);
+  } finally {
+    await it.close();
+  }
+});
+
+test("an overnight question asks first; the owner answers, changes what is covered and says go", async () => {
+  const it = await app({ signedIn: true });
+  try {
+    await it.host.handle({
+      type: "start",
+      question: "Which heat pump should I buy? Ask me first.",
+      mode: "overnight",
+    });
+    const asking = (await it.until((s) => s.run?.status === "asking", "the run to ask")).run;
+    assert.ok(asking);
+    assert.ok((asking.askingUntilMs ?? 0) > Date.now());
+    assert.deepEqual(
+      asking.matters.map((matter) => matter.text),
+      ["Running costs", "Noise"],
+    );
+    const [parked] = asking.parked;
+    assert.equal(parked.question, "Ducted or ductless?");
+    assert.ok(!asking.steps.some((step) => step.kind === "plan"));
+    await it.host.handle({
+      type: "begin",
+      runId: asking.id,
+      answers: [{ parkedId: parked.id, answer: "Ductless" }],
+      matters: ["Noise", "Installers near me"],
+    });
+    const begun = (await it.until((s) => s.run?.status === "running", "the run to begin")).run;
+    assert.ok(begun);
+    assert.equal(begun.askingUntilMs, null);
+    assert.equal(begun.parked[0].answer, "Ductless");
+    assert.deepEqual(
+      begun.matters.map((matter) => matter.text),
+      ["Noise", "Installers near me"],
+    );
+    // Saying go twice, or after the start, changes nothing.
+    await it.host.handle({ type: "begin", runId: asking.id, answers: [], matters: ["Other"] });
+    assert.match(it.host.state().notice ?? "", /already started/);
+    assert.equal(it.host.state().run?.matters.length, 2);
   } finally {
     await it.close();
   }

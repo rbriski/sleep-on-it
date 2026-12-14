@@ -185,3 +185,19 @@ test("the step list keeps what is under way or failed and the latest finished st
   );
   assert.equal(latest(steps, 10).earlier, 0);
 });
+
+test("what is worked out before the start is one stage of two marks, ahead of the plan", () => {
+  const run = {
+    steps: [
+      step("matters", "brief"),
+      step("ask", "brief"),
+      step("plan", "plan"),
+      step("report", "report"),
+      step("cover 1", "cover"),
+    ],
+    parts: [part("costs")],
+    parked: [],
+  };
+  // Holding each matter against the report is in the step log, not the drawing.
+  assert.deepEqual(shape(run), ["Before starting:2", "Plan:1", "Research each part:1", "Report:1"]);
+});

@@ -23,6 +23,12 @@ export interface FakeScript {
   /** What comparing two claims finds. Left out, they conflict. */
   verdict?: (first: string, second: string) => string;
   parked?: FakeParked[];
+  /** What a full answer should cover, named before any research. None, when left out. */
+  matters?: string[];
+  /** What the owner is asked before the research starts. Nothing, when left out. */
+  asks?: FakeParked[];
+  /** How well the findings cover a matter. Settled, when left out. */
+  coverage?: (matter: string, call: number) => "settled" | "thin" | "missing";
   /** New parts the director asks for. `call` counts its calls, from 1. */
   /** What the Director names, by call and by whether it was asked to look wider or deeper. */
   next?: (call: number, aim: "wider" | "deeper") => string[];
@@ -117,12 +123,18 @@ export function fakeModel(script: FakeScript = {}) {
           );
         case "decide":
           return reply({ parked: script.parked ?? [] });
+        case "brief":
+          return reply({ perspectives: ["a careful adviser"], matters: script.matters ?? [] });
+        case "clarify":
+          return reply({ questions: script.asks ?? [] });
+        case "cover":
+          return reply({ coverage: script.coverage?.(quoted[1], count("cover")) ?? "settled" });
         case "next":
           return reply({
             parts: (
               script.next?.(
                 count("next"),
-                request.prompt.includes("has not covered") ? "wider" : "deeper",
+                /has not covered|do not settle/.test(request.prompt) ? "wider" : "deeper",
               ) ?? []
             ).map((text) => ({ text })),
           });

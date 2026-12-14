@@ -61,7 +61,18 @@ async function start(
   const handle = await env.client.workflow.start("researchRun", {
     taskQueue,
     workflowId: runId,
-    args: [{ runId, deadlineMs, reportMarginMs: 0, restMs: 300, rounds: 1, cycles: 1, ...input }],
+    args: [
+      {
+        runId,
+        deadlineMs,
+        reportMarginMs: 0,
+        restMs: 300,
+        rounds: 1,
+        cycles: 1,
+        briefMs: 0,
+        ...input,
+      },
+    ],
   });
   const status = () => store.run(runId)?.status;
   return {
@@ -90,6 +101,8 @@ test("a run plans, then searches, reads and checks each part, and writes one rep
   await run.finished();
   assert.equal(run.status(), "done");
   assert.deepEqual(kinds(run), {
+    // What a full answer should cover, and what to ask first.
+    brief: 2,
     plan: 1,
     find: 2,
     read: 4,
@@ -114,6 +127,8 @@ test("a part goes back for what is missing, but only for the rounds it is allowe
   assert.equal(run.status(), "done");
   // Three rounds: three searches with two gap-finding steps between them.
   assert.deepEqual(kinds(run), {
+    // What a full answer should cover, and what to ask first.
+    brief: 2,
     plan: 1,
     find: 3,
     read: 6,
@@ -244,9 +259,11 @@ test("an answer that contradicts the assumption is researched as a new part and 
 const limit = () => new ModelError("usage-limit", "You have hit your usage limit.");
 
 test("a usage limit is waited out and the same job tried again", async () => {
+  // The first search meets the limit. (Counted by job, as the opening jobs run side by side.)
+  let searches = 0;
   const run = await start({
     topics: ["only"],
-    fail: (_request, call) => (call === 2 ? limit() : undefined),
+    fail: (request) => (request.purpose === "find" && ++searches === 1 ? limit() : undefined),
   });
   await run.finished();
   assert.equal(run.status(), "done");
@@ -593,4 +610,114 @@ test("a check that cannot be made leaves what was written as it is", async () =>
   assert.equal(run.status(), "done");
   assert.match(run.store.report(run.runId, "final") ?? "", /Section number 1\.[\s\S]*/);
   assert.match(run.store.report(run.runId, "final") ?? "", /It holds\./);
+});
+
+const asks = [{ question: "Beach or city?", options: ["Beach", "City"], assumption: "Beach" }];
+const prompts = (run: Run, purpose: string) =>
+  run.model.calls.filter((call) => call.purpose === purpose).map((call) => call.prompt);
+
+test("before researching, the run works out what a full answer covers and what to ask first", async () => {
+  const run = await start({ topics: ["only"], matters: ["Weather", "Costs"], asks });
+  await until(() => run.status() === "waiting", "the draft");
+  assert.deepEqual(
+    run.store.matters(run.runId).map((matter) => [matter.text, matter.coverage]),
+    [
+      ["Weather", "settled"],
+      ["Costs", "settled"],
+    ],
+  );
+  const [parked] = run.store.parked(run.runId);
+  assert.equal(parked.question, "Beach or city?");
+  // The plan is made knowing both.
+  const [plan] = prompts(run, "plan");
+  assert.match(plan, /- Weather\n- Costs/);
+  assert.match(plan, /Beach or city\?\n {2}Not answered yet\. Assume: Beach/);
+  assert.equal(kinds(run).brief, 2);
+  // One draft, two matters held against it.
+  assert.equal(kinds(run).cover, 2);
+  const receipt = run.store.receipt(run.runId, Date.now());
+  assert.equal(receipt?.matters, 2);
+  assert.equal(receipt?.settled, 2);
+  run.store.answerParked(parked.id, "Beach");
+  await run.handle.signal("answer", { id: parked.id, answer: "Beach" });
+  await run.finished();
+  assert.equal(run.status(), "done");
+});
+
+test("a run that waits for the owner before planning starts on its own when they do not come", async () => {
+  const run = await start(
+    { topics: ["only"], matters: ["Weather"], delayMs: 20 },
+    { briefMs: 1500 },
+  );
+  await until(() => run.status() === "asking", "the run to ask");
+  assert.equal(kinds(run).plan, undefined);
+  assert.ok((run.store.run(run.runId)?.askingUntilMs ?? 0) > Date.now());
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(kinds(run).plan, 1);
+});
+
+test("what the owner answers and changes before the start shapes the plan", async () => {
+  const run = await start({ topics: ["only"], matters: ["Weather"], asks }, { briefMs: 60_000 });
+  await until(() => run.status() === "asking", "the run to ask");
+  const [parked] = run.store.parked(run.runId);
+  run.store.setMatters(run.runId, ["Crowds"]);
+  run.store.answerParked(parked.id, "City");
+  await run.handle.signal("begin", { answers: [{ id: parked.id, answer: "City" }] });
+  await run.finished();
+  // Answered before the start: nothing is left to decide, and nothing to rework.
+  assert.equal(run.status(), "done");
+  const [plan] = prompts(run, "plan");
+  assert.match(plan, /- Crowds/);
+  assert.doesNotMatch(plan, /- Weather/);
+  assert.match(plan, /The owner decided: City/);
+  assert.equal(run.model.count("report"), 1);
+});
+
+test("a widening look goes to the matters the findings do not settle", async () => {
+  const run = await start(
+    {
+      topics: ["only"],
+      matters: ["Weather", "Costs"],
+      coverage: (matter) => (matter === "Weather" ? "missing" : "settled"),
+      next: (call) => (call === 1 ? ["What is the weather like?"] : []),
+    },
+    { cycles: 2 },
+  );
+  await run.finished();
+  const [wider] = prompts(run, "next");
+  assert.match(wider, /do not settle/);
+  assert.match(wider, /- Weather/);
+  assert.doesNotMatch(wider, /- Costs/);
+  assert.deepEqual(
+    run.store.matters(run.runId).map((matter) => [matter.text, matter.coverage, matter.looks]),
+    [
+      ["Weather", "missing", 1],
+      ["Costs", "settled", 0],
+    ],
+  );
+  const receipt = run.store.receipt(run.runId, Date.now());
+  assert.equal(receipt?.matters, 2);
+  assert.equal(receipt?.settled, 1);
+});
+
+test("a matter looked into twice and still not settled is left alone", async () => {
+  let asked = 0;
+  const run = await start(
+    {
+      topics: ["only"],
+      matters: ["Weather"],
+      coverage: () => "thin",
+      next: () => [`Another angle ${++asked}?`],
+    },
+    { cycles: 7 },
+  );
+  await run.finished();
+  const wider = prompts(run, "next").filter((_, index) => index % 2 === 0);
+  assert.equal(wider.length, 3);
+  assert.match(wider[0], /- Weather/);
+  assert.match(wider[1], /- Weather/);
+  // The third widening look is free to go anywhere.
+  assert.match(wider[2], /has not covered/);
+  assert.equal(run.store.matters(run.runId)[0].looks, 2);
 });

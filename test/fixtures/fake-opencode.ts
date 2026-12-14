@@ -24,6 +24,15 @@ const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !
 const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
+  if (prompt.includes('{"perspectives"')) return '{"matters": ["Running costs", "Noise"]}';
+  if (prompt.includes('{"questions"')) {
+    // Only a question that invites it is answered with a question.
+    const questions = prompt.includes("Ask me first")
+      ? [{ question: "Ducted or ductless?", options: ["Ducted", "Ductless"], assumption: "Ducted" }]
+      : [];
+    return JSON.stringify({ questions });
+  }
+  if (prompt.includes('{"coverage"')) return '{"coverage": "settled"}';
   if (prompt.includes('{"topics"')) return '{"topics": ["costs", "risks"]}';
   if (prompt.includes('{"claims"')) {
     return '{"claims": [{"text": "It is fine.", "quote": "The page says so."}]}';
