@@ -355,6 +355,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     },
   };
 
+  let closed = false;
   await reconcile();
   watch(false);
   const timer = setInterval(refresh, 1000);
@@ -372,10 +373,13 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     },
     state,
     active() {
+      // The window's timer can ask once more after the record has been closed on quit.
+      if (closed) return false;
       watch(true);
       return [...seen.values()].some((run) => run.work !== null);
     },
     activity() {
+      if (closed) return { progress: null, needsYou: 0 };
       watch(true);
       const runs = store.runs();
       const working = runs.find((run) => seen.get(run.id)?.work);
@@ -384,8 +388,11 @@ export async function startHost(deps: HostDeps): Promise<Host> {
         needsYou: runs.filter((run) => run.status === "waiting" && !seen.get(run.id)?.work).length,
       };
     },
-    woke: () => store.recordWake(now()),
+    woke: () => {
+      if (!closed) store.recordWake(now());
+    },
     async close() {
+      closed = true;
       clearInterval(timer);
       await engine.stop();
       await pageService?.close();
