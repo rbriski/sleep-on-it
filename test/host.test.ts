@@ -324,3 +324,12 @@ test("an overnight question asks first; the owner answers, changes what is cover
     await it.close();
   }
 });
+
+test("asked what it is doing after it has closed, the host answers that it is idle", async () => {
+  const it = await app({ signedIn: true });
+  await it.close();
+  // The window's timer can fire once more between closing and quitting.
+  assert.equal(it.host.active(), false);
+  assert.deepEqual(it.host.activity(), { progress: null, needsYou: 0 });
+  it.host.woke();
+});
