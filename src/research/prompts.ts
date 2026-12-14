@@ -15,7 +15,7 @@ export function mattersPrompt(question: string): string {
 
 No research has been done yet. Work out what a thorough answer would have to cover.
 
-First name 3 to 5 people who would each look at this question differently and know something the others do not: for example someone who has done it, a specialist in the subject, someone who has seen it go wrong, someone who watches the cost. Then, thinking as each of them in turn, list what they would want settled before the owner acts, whether or not the owner mentioned it: the conditions and timing that affect the answer, what it is like in practice, what commonly goes wrong, the costs, and the main alternatives.
+First name 3 to 5 kinds of people (roles, never named individuals) who would each look at this question differently and know something the others do not: for example someone who has done it, a specialist in the subject, someone who has seen it go wrong, someone who watches the cost. Then, thinking as each of them in turn, list what they would want settled before the owner acts, whether or not the owner mentioned it: the conditions and timing that affect the answer, what it is like in practice, what commonly goes wrong, the costs, and the main alternatives.
 
 Merge these into 10 to ${MOST_MATTERS} matters, most important first. Each is a short plain phrase that names its subject, and no two overlap.
 
@@ -257,7 +257,7 @@ const AIMS: Record<Aim, string> = {
 - overlooked: something the owner said or implied that the findings pass over.
 - option: a different answer to the question that no part has considered.`,
   deeper: `Name up to ${MOST_NEW_PARTS} further parts to research that would make the findings better founded or more specific. Kinds of part worth adding:
-- depth: the recommended answer in specifics the owner can act on (named places, providers, prices, schedules, how to book).
+- depth: the recommended answer in specifics the owner can act on (names, figures, dates, the steps to take).
 - rival: an alternative the findings mention but did not examine as seriously as the recommendation.
 - missing: something the findings say could not be confirmed, when a web page could hold it.
 - confirm: a finding that rests on one source, above all a number or a seller's own claim: look for independent confirmation or contradiction.`,
