@@ -58,6 +58,15 @@ test("the worker built for the installed app runs a question with plain Node", a
     const deadline = Date.now() + 90_000;
     while (host.state().run?.status !== "done") {
       if (Date.now() > deadline) throw new Error("Timed out waiting for the run to finish");
+      const run = host.state().run;
+      // The run waits for its owner before it starts: say go, changing nothing.
+      if (run?.status === "asking")
+        await host.handle({
+          type: "begin",
+          runId: run.id,
+          answers: [],
+          matters: run.matters.map((matter) => matter.text),
+        });
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.match(host.state().run?.report ?? "", /The short answer/);

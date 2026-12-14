@@ -81,12 +81,25 @@ const signedIn = JSON.stringify({ openai: { type: "oauth", access: "good", accou
 
 const ask = { type: "start", question: "Which heat pump should I buy?", mode: "nap" };
 
+/** Asks the question, then says go without answering or changing what is covered. */
+async function go(it: Awaited<ReturnType<typeof app>>): Promise<void> {
+  await it.host.handle(ask);
+  const asking = (await it.until((s) => s.run?.status === "asking", "the run to ask")).run;
+  assert.ok(asking);
+  await it.host.handle({
+    type: "begin",
+    runId: asking.id,
+    answers: [],
+    matters: asking.matters.map((matter) => matter.text),
+  });
+}
+
 test("a question becomes a finished report with a receipt", async () => {
   const it = await app({ signedIn: true });
   try {
     assert.equal(it.host.state().connected, true);
     assert.equal(it.host.state().freeAccount, false);
-    await it.host.handle(ask);
+    await go(it);
     assert.equal(it.host.active(), true);
     const state = await it.until((s) => s.run?.status === "done", "the run to finish");
     const run = state.run;
@@ -155,7 +168,7 @@ test("without a sign-in a question is refused; signing in makes it work, signing
     await it.host.handle({ type: "connect" });
     assert.deepEqual(it.opened, ["https://auth.example/chatgpt"]);
     assert.equal(it.host.state().connected, true);
-    await it.host.handle(ask);
+    await go(it);
     await it.until((s) => s.run?.status === "done", "the run to finish");
 
     await it.host.handle({ type: "disconnect" });
@@ -209,7 +222,7 @@ test("a malformed command is rejected", async () => {
 test("decisions are sent together: a changed one is followed up and the report rewritten", async () => {
   const it = await app({ signedIn: true, park: true });
   try {
-    await it.host.handle(ask);
+    await go(it);
     const waiting = await it.until((s) => s.run?.status === "waiting", "the draft");
     const run = waiting.run;
     assert.ok(run);
@@ -247,7 +260,7 @@ test("decisions are sent together: a changed one is followed up and the report r
 test("a decision left alone, or answered with something not offered, goes ahead as assumed", async () => {
   const it = await app({ signedIn: true, park: true });
   try {
-    await it.host.handle(ask);
+    await go(it);
     const waiting = await it.until((s) => s.run?.status === "waiting", "the draft");
     const run = waiting.run;
     assert.ok(run);
@@ -279,6 +292,20 @@ test("a free ChatGPT account is said to be one, so the owner can be warned befor
   try {
     assert.equal(it.host.state().connected, true);
     assert.equal(it.host.state().freeAccount, true);
+  } finally {
+    await it.close();
+  }
+});
+
+test("a nap asks first too, and waits for the owner", async () => {
+  const it = await app({ signedIn: true });
+  try {
+    await it.host.handle({ ...ask, question: "Which heat pump should I buy? Ask me first." });
+    const asking = (await it.until((s) => s.run?.status === "asking", "the run to ask")).run;
+    assert.ok(asking);
+    assert.equal(asking.parked[0].question, "Ducted or ductless?");
+    assert.ok((asking.askingUntilMs ?? 0) > Date.now() + 4 * 60_000);
+    assert.ok(!asking.steps.some((step) => step.kind === "plan"));
   } finally {
     await it.close();
   }

@@ -4,9 +4,9 @@ import { schedule } from "../src/host/schedule.ts";
 
 const at = (text: string) => new Date(text).getTime();
 
-test("a nap is fifteen minutes", () => {
+test("a nap is fifteen minutes of research, after up to five waiting for the owner", () => {
   const now = at("2026-12-10T22:00:00");
-  assert.equal(schedule("nap", now).deadlineMs, at("2026-12-10T22:15:00"));
+  assert.equal(schedule("nap", now).deadlineMs, at("2026-12-10T22:20:00"));
 });
 
 test("overnight in the evening means six the next morning", () => {
@@ -42,8 +42,8 @@ test("a nap writes its report once; a night keeps looking further and rewriting 
   assert.ok(schedule("overnight", now).cycles > 10);
 });
 
-test("a night waits ten minutes for the owner before it starts; a nap does not wait", () => {
+test("a night waits ten minutes for the owner before it starts; a nap waits five", () => {
   const now = at("2026-12-10T22:00:00");
-  assert.equal(schedule("nap", now).briefMs, 0);
+  assert.equal(schedule("nap", now).briefMs, 5 * 60_000);
   assert.equal(schedule("overnight", now).briefMs, 10 * 60_000);
 });
