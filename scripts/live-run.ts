@@ -63,6 +63,12 @@ if (!host.state().connected) {
   console.log("Not signed in. Run `npm run live-check` first.");
   await stop(1);
 }
+// An earlier run left unfinished would carry on beside this one: have it write up and end.
+for (const earlier of host.state().runs) {
+  if (earlier.status !== "running" && earlier.status !== "asking") continue;
+  console.log(`Stopping an unfinished earlier run: ${earlier.id}`);
+  await host.handle({ type: "stop", runId: earlier.id });
+}
 const started = Date.now();
 const stamp = () => `${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s`;
 await host.handle({ type: "start", question, mode });
@@ -84,6 +90,19 @@ for (;;) {
     seen.set(step.id, line);
     console.log(`${stamp()}  ${line}`);
   }
+  if (run.status === "asking") {
+    // As if the owner looked it over, changed nothing and pressed start.
+    console.log(`${stamp()}  Asked before starting:`);
+    for (const parked of run.parked) console.log(`        ? ${parked.question}`);
+    for (const matter of run.matters) console.log(`        - ${matter.text}`);
+    await host.handle({
+      type: "begin",
+      runId: run.id,
+      answers: [],
+      matters: run.matters.map((matter) => matter.text),
+    });
+    continue;
+  }
   if (run.status !== "running") {
     console.log(`\n${stamp()}  Status: ${run.status}${run.failure ? ` (${run.failure})` : ""}`);
     const { cycles, ...receipt } = run.receipt;
@@ -99,6 +118,7 @@ for (;;) {
         `Decision: ${parked.question}\n  options: ${parked.options.join(" | ")}\n  assumed: ${parked.assumption}`,
       );
     }
+    for (const matter of run.matters) console.log(`Matter (${matter.coverage}): ${matter.text}`);
     console.log(`\n${run.report ?? "(no report)"}`);
     break;
   }
