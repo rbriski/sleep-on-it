@@ -63,6 +63,14 @@ writing its section the child has a model name pairs of checked claims that
 look contradictory, and each pair is compared with its two passages; confirmed
 contradictions are recorded and must be stated in the section and the report.
 
+Before planning, two jobs work from the question alone: what a full answer
+should cover (the `matters` table) and up to three questions for the owner
+(kept with the decisions, in `parked`). Overnight the workflow waits up to ten
+minutes for a `begin` signal carrying the owner's answers; the host writes any
+change to the matters before sending it. After each draft, one small job per
+matter marks it settled, thin or missing against the findings, and the
+widening looks below are sent to the unsettled ones first.
+
 Overnight the parent then loops until the deadline: it adds a part for each
 answer the owner might give to a decision, asks a model to read the findings
 and name further parts, researches them as more children, and rewrites the

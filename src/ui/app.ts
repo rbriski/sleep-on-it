@@ -18,6 +18,14 @@ let state: AppState | undefined;
 let screen = "";
 let stopping = "";
 const shown = new Map<string, string>();
+/** What the run is to cover, as the owner has changed it before the start. */
+let covering: { runId: string; texts: string[] } | null = null;
+const covered = (run: RunView) => {
+  if (covering?.runId !== run.id) {
+    covering = { runId: run.id, texts: run.matters.map((matter) => matter.text) };
+  }
+  return covering.texts;
+};
 
 const examples = [
   "Which heat pump should I buy for a 1,900 sq ft house in a cold climate, and what will it really cost to run?",
@@ -27,6 +35,7 @@ const examples = [
 
 const statusWords = {
   running: "Thinking",
+  asking: "Before I start",
   waiting: "Needs you",
   done: "Done",
   failed: "Stopped",
@@ -97,6 +106,7 @@ const runScreen = `
   <p id="notice" class="notice"></p>
   <section id="decisions"></section>
   <article id="report" class="report"></article>
+  <section id="coverage"></section>
   <section class="graph">
     <h2 id="graph-title"></h2>
     <p class="quiet">Each dot is one step. Steps side by side ran at the same time; hover for what each one did.</p>
@@ -106,6 +116,8 @@ const runScreen = `
 
 function statusHtml(run: RunView): string {
   const { receipt } = run;
+  // Nothing has been researched yet: there is nothing to count.
+  if (run.status === "asking") return "";
   if (run.status === "running") {
     return `
       <div class="thinking">
@@ -134,6 +146,14 @@ function statusHtml(run: RunView): string {
     ["Held up", String(receipt.supported)],
     ["Contradictions found", String(receipt.conflicts)],
     ["Unbacked statements caught after writing", String(receipt.caught)],
+    ...(receipt.matters > 0
+      ? [
+          ["Of what a full answer should cover", `${receipt.settled} of ${receipt.matters}`] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
     ["Times the report was written", String(receipt.cycles.length)],
     ...(receipt.allowanceUsed === null
       ? []
@@ -162,7 +182,69 @@ function statusHtml(run: RunView): string {
 /** What the owner has picked on this screen and not yet sent, by decision. */
 const picks = new Map<string, string>();
 
+/**
+ * Before the research starts: what the run means to cover, which the owner can change,
+ * and the few things it would like to know first. Nothing here has to be answered.
+ */
+function briefHtml(run: RunView): string {
+  const covering = covered(run);
+  const cards = run.parked
+    .map((p) => {
+      const options = p.options
+        .map((option) => {
+          const chosen = picks.get(p.id) === option;
+          const assumed = option === p.assumption ? `<small>what I'll assume</small>` : "";
+          return `<button data-action="pick" data-parked="${h(p.id)}" data-answer="${h(option)}"
+            class="${chosen ? "chosen" : ""}" aria-pressed="${chosen}">${h(option)} ${assumed}</button>`;
+        })
+        .join("");
+      return `<div class="decision"><h3>${h(p.question)}</h3>
+        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div></div>`;
+    })
+    .join("");
+  const questions =
+    run.parked.length === 0
+      ? ""
+      : `<h3 class="part">${plural(run.parked.length, "quick question")}</h3>
+         <p>Answer any you like. What you leave, I'll assume for now and ask again in the morning.</p>${cards}`;
+  const list = covering
+    .map(
+      (text, index) =>
+        `<li><span>${h(text)}</span><button class="link" data-action="drop" data-matter="${index}" aria-label="Remove ${h(text)}">Remove</button></li>`,
+    )
+    .join("");
+  const starts = run.askingUntilMs
+    ? ` I'll start on my own at ${h(clock(run.askingUntilMs))}.`
+    : "";
+  return `<div class="decisions brief"><h2>Before I start</h2>
+    ${questions}
+    <h3 class="part">What I mean to cover</h3>
+    <p>A full answer should settle each of these. Remove what does not matter to you, and add what I have missed.</p>
+    <ul class="matters">${list}</ul>
+    <div class="add"><input id="matter" type="text" maxlength="300" placeholder="Something else I should cover" aria-label="Something else I should cover">
+      <button data-action="add">Add</button></div>
+    <div class="send"><p>${starts}</p>
+      <button class="primary" data-action="begin">Start researching</button></div></div>`;
+}
+
+/** How well the findings cover what the run set out to cover. */
+function coverageHtml(run: RunView): string {
+  if (run.status === "asking" || run.matters.length === 0) return "";
+  const words = { settled: "Covered", thin: "Thin", missing: "Not covered" } as const;
+  const judged = run.matters.filter((matter) => matter.coverage !== null);
+  if (judged.length === 0) return "";
+  const settled = judged.filter((matter) => matter.coverage === "settled").length;
+  const rows = run.matters
+    .map(
+      (matter) =>
+        `<li class="${matter.coverage ?? "unjudged"}"><span>${h(matter.text)}</span><small>${matter.coverage ? words[matter.coverage] : ""}</small></li>`,
+    )
+    .join("");
+  return `<details class="coverage"><summary>What I set out to cover: ${settled} of ${run.matters.length} covered</summary><ul class="matters">${rows}</ul></details>`;
+}
+
 function decisionsHtml(run: RunView): string {
+  if (run.status === "asking") return briefHtml(run);
   if (run.parked.length === 0) return "";
   if (run.status === "running") {
     return `<div class="later"><h2>I'll ask you about this in the morning</h2>
@@ -250,6 +332,7 @@ function showRun(run: RunView) {
   );
   set("status", statusHtml(run));
   set("decisions", decisionsHtml(run));
+  set("coverage", coverageHtml(run));
   const early =
     run.stoppedEarly === "allowance"
       ? `<p class="draft">I stopped researching early, to keep within your ChatGPT allowance.</p>`
@@ -332,7 +415,8 @@ function render() {
     document.body.className = "";
     window.scrollTo(0, 0);
   }
-  const mood = state.run?.status === "running" ? "night" : state.run ? "morning" : "dusk";
+  const status = state.run?.status;
+  const mood = status === "running" ? "night" : status && status !== "asking" ? "morning" : "dusk";
   if (document.body.className !== mood) {
     document.body.className = mood;
     // The step log is the main thing to watch at night, and a footnote in the morning.
@@ -389,6 +473,22 @@ app.addEventListener("click", (event) => {
     case "pick":
       picks.set(button.dataset.parked ?? "", button.dataset.answer ?? "");
       return render();
+    case "drop":
+      if (state.run) covered(state.run).splice(Number(button.dataset.matter), 1);
+      return render();
+    case "add": {
+      const box = document.getElementById("matter") as HTMLInputElement;
+      const text = box.value.trim();
+      if (text && state.run) covered(state.run).push(text);
+      return render();
+    }
+    case "begin":
+      return send({
+        type: "begin",
+        runId,
+        answers: [...picks].map(([parkedId, answer]) => ({ parkedId, answer })),
+        matters: state.run ? covered(state.run) : [],
+      });
     case "decide":
       // The bar at the top is where the work now shows; bring it into view.
       window.scrollTo({ top: 0, behavior: "smooth" });

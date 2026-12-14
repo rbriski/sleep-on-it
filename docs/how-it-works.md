@@ -47,6 +47,8 @@ Each job is one model call. The app calls the roles "clerks".
 | Writer | one part's supported claims and conflicts | that part's section, every fact cited | large |
 | Decider | all sections | up to 3 choices only the owner can make, each with an assumption | large |
 | Director | the report's findings and the parts so far | up to 6 new parts to research | large |
+| Briefer | the question alone, before any research | what a full answer should cover (10 to 18 matters), and up to 3 questions for the owner | large |
+| Coverer | one matter and the findings | covered, thin or not covered | small |
 | Writer (report) | all sections, decisions, conflicts | a short answer and up to 12 findings, as data | large |
 | Proofreader | one written passage and the claims of the pages it cites | backed, unbacked or no fact to check | large |
 
@@ -118,6 +120,24 @@ part; the Sifter is there to propose the few worth comparing.
 Then the Writer writes the part's section from its supported claims and its
 recorded conflicts, and the section is proofread.
 
+### Before the research starts
+
+Two jobs run side by side on the question alone. The Briefer names three to
+five kinds of people who would see the question differently, lists what each
+would want settled, and merges that into 10 to 18 matters. It also names up
+to three questions only the owner can answer. Both are optional: if either
+fails, the run goes on without it.
+
+Overnight the workflow then sets the run to "asking" and waits on a Temporal
+condition for a `begin` signal, for at most ten minutes. The owner can answer
+any question, edit the list of matters and press start; the app writes those
+to the record and sends the signal. With no signal the run starts on its own,
+and unanswered questions become decisions for the morning, exactly like the
+Decider's. A nap does not wait.
+
+The Planner is given the matters and the owner's answers, and its parts must
+take up every matter between them.
+
 ### The overnight loop
 
 A nap ends after the first report. A night goes on:
@@ -125,9 +145,13 @@ A nap ends after the first report. A night goes on:
 - **Pass 2** adds one part for each answer the owner might give to an open
   decision, other than the one assumed. If the owner picks that answer in the
   morning, the research is already done.
+- **After every draft**, the Coverer holds each matter not yet covered
+  against the findings: one small job per matter.
 - **Every pass**, the Director reads the findings and names up to six new
-  parts. Even passes widen: sides of the question that no part has examined,
-  including what a careful adviser would raise unasked. Odd passes deepen:
+  parts. Even passes widen: code hands it the matters the findings do not
+  cover, missing ones before thin ones, and it writes a part for each. A
+  matter is given up on after two looks. With none left, it is asked for
+  sides of the question nobody listed. Odd passes deepen:
   something thin, a rival option, something missing, or a claim to confirm
   from a better source. Code chooses which, not the model.
 - The new parts are researched as children, exactly like the first ones, and
@@ -268,6 +292,8 @@ of 2026-12-11:
 | Director | large | blind trial: large better in 2 of 3 |
 | Sifter | large | same run: large's pairs led to 51 conflicts, small's to 33 |
 | Proofreader | large | 101 labelled passages: caught 10 of 14, wrongly flagged 4 of 87; small flagged 9 |
+| Briefer | large | one real question: named 18 matters, among them the weather and crowds a night had left thin; not tried on small |
+| Coverer | small | 18 matters against a real report, twice per model: small and large agreed on 14 or 15 |
 
 The blind trials gave both models the same job from stored runs, and a judge
 that did not know which wrote which picked the better answer. A person then

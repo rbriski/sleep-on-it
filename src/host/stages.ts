@@ -13,6 +13,8 @@ const names: Record<string, string> = {
   next: "Read the draft for what to look into",
 };
 
+const BEFORE = "Before starting";
+
 /** The most marks drawn for one stage. */
 const MOST_NODES = 16;
 
@@ -83,6 +85,11 @@ export function stages(run: {
             : "Report";
       found.push({ name, nodes: [node] });
       if (!final && step.status === "done") askedAfter = found.length;
+    } else if (step.kind === "brief") {
+      // What a full answer should cover and what to ask first, worked out side by side.
+      const last = found.at(-1);
+      if (last?.name === BEFORE) last.nodes.push(node);
+      else found.push({ name: BEFORE, nodes: [node] });
     } else if (names[step.kind]) {
       found.push({ name: names[step.kind], nodes: [node] });
       if (step.kind === "plan" && step.status === "done") research(1);

@@ -5,14 +5,71 @@ export const system =
   "about what you could not find, you prefer primary sources, and you never invent facts, " +
   "numbers or sources.";
 
-export function planPrompt(question: string): string {
+/** The most matters a full answer is held to. */
+export const MOST_MATTERS = 18;
+
+/** Before any research: what a thorough answer would cover, seen by several kinds of people. */
+export function mattersPrompt(question: string): string {
   return `The owner's question:
 """${question}"""
 
-Break this into 4 to 8 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
+No research has been done yet. Work out what a thorough answer would have to cover.
+
+First name 3 to 5 people who would each look at this question differently and know something the others do not: for example someone who has done it, a specialist in the subject, someone who has seen it go wrong, someone who watches the cost. Then, thinking as each of them in turn, list what they would want settled before the owner acts, whether or not the owner mentioned it: the conditions and timing that affect the answer, what it is like in practice, what commonly goes wrong, the costs, and the main alternatives.
+
+Merge these into 10 to ${MOST_MATTERS} matters, most important first. Each is a short plain phrase that names its subject, and no two overlap.
+
+Reply with JSON only:
+{"perspectives": ["..."], "matters": ["..."]}`;
+}
+
+/** Before any research: the few things worth asking the owner first. */
+export function clarifyPrompt(question: string, most: number): string {
+  return `The owner's question:
+"""${question}"""
+
+Before the research starts, the owner can be asked at most ${most} quick questions. Ask only what would send the research in a different direction and that only the owner can know: what they want out of it, a constraint, a preference between kinds of answer. Do not ask for anything the question already says, anything that can be looked up, or anything that can wait until the report. For each, give 2 to 4 short options, the one to assume if the owner does not answer, and why it matters. Many questions need none.
+
+Reply with JSON only:
+{"questions": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
+}
+
+const bulleted = (lines: string[]) => lines.map((line) => `- ${line}`).join("\n");
+
+export function planPrompt(question: string, matters: string[] = [], asked: Parked[] = []): string {
+  return `The owner's question:
+"""${question}"""
+
+What a thorough answer is expected to cover:
+${bulleted(matters) || "(nothing listed)"}
+
+What the owner was asked first:
+${decisionsListed(asked) || "(nothing)"}
+
+Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
 
 Reply with JSON only:
 {"topics": ["sub-question", "..."]}`;
+}
+
+/** One matter held against the findings: is it covered? */
+export function coverPrompt(question: string, matter: string, findings: string): string {
+  return `The owner's question:
+"""${question}"""
+
+One matter a thorough answer should cover:
+"""${matter}"""
+
+The findings as they stand:
+${findings || "(none yet)"}
+
+How well do the findings cover this matter?
+- "settled": they say something specific about it that the owner could act on.
+- "thin": they touch it, but vaguely or in passing, or only to say it was not established.
+- "missing": they do not address it.
+
+Reply with JSON only:
+{"coverage": "settled"}`;
 }
 
 /** Claims as a numbered list, each with the page it came from. */
@@ -158,6 +215,7 @@ export function reportPrompt(
   parked: Parked[],
   unsupported: Claim[],
   disagreements: string[] = [],
+  matters: string[] = [],
 ): string {
   return `The owner's question:
 """${question}"""
@@ -167,6 +225,9 @@ ${sections.join("\n\n") || "(no sections: say plainly that the research found no
 
 Decisions:
 ${decisionsListed(parked) || "(none)"}
+
+What a thorough answer was expected to cover:
+${bulleted(matters) || "(nothing listed)"}
 
 Where pages were found to contradict each other:
 ${disagreements.map((line) => `- ${line}`).join("\n") || "(nowhere)"}
@@ -178,7 +239,7 @@ Write the findings: the page the owner reads first, plain and specific. It cover
 - "answer": a direct recommendation or answer in under 120 words, resting only on the research above. Honour every decision the owner made. Where a part works out a decision the owner has made, use it; where it works out an option they did not choose, leave it to the supporting material.
 - "findings": up to ${MOST_FINDINGS} facts, grouped by topic. First the facts the answer rests on. Then every other matter the research examined that bears on the question: the conditions and timing that affect it, costs, risks and what could go wrong, the practical detail of acting on it, and the alternatives with why they were not chosen. Each finding is one or two plain sentences with the specifics (names, figures); "topic" is a short plain heading shared by the findings that belong together; "urls" lists every page above that backs the finding, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding. Do not pad: a topic the research did not examine gets no finding.
 - "assumed": for each decision not answered yet, the assumption and how the answer changes if it is wrong. Empty if every decision is answered.
-- "unconfirmed": at most 6 things that matter and could not be established, each with whom to ask or where to look.
+- "unconfirmed": at most 8 things that matter and could not be established, each with whom to ask or where to look. Include any matter a thorough answer was expected to cover that the research did not settle.
 
 Reply with JSON only:
 {"answer": "...", "findings": [{"topic": "...", "text": "...", "urls": ["https://..."]}], "assumed": [{"assumption": "...", "otherwise": "..."}], "unconfirmed": ["..."]}`;
@@ -208,7 +269,16 @@ export function nextPrompt(
   parked: Parked[],
   parts: string[],
   aim: Aim,
+  /** Matters a thorough answer should cover that the findings do not settle. */
+  open: string[] = [],
 ): string {
+  const ask =
+    aim === "wider" && open.length > 0
+      ? `A thorough answer should cover these matters, and the findings do not settle them:
+${bulleted(open)}
+
+Name up to ${MOST_NEW_PARTS} further parts to research, one for each matter that web research could help settle. Make each specific to the owner's situation, and ask for the particulars that would let the findings say something definite about it.`
+      : AIMS[aim];
   return `The owner's question:
 """${question}"""
 
@@ -221,7 +291,7 @@ ${decisionsListed(parked) || "(none)"}
 Parts of the question already researched:
 ${parts.map((part) => `- ${part}`).join("\n")}
 
-There is time left tonight. ${AIMS[aim]}
+There is time left tonight. ${ask}
 
 Each part is a full question that stands on its own (name the subject) and differs in substance from every part already researched. Leave out anything only the owner or a phone call can settle. If nothing would improve the findings, give none.
 

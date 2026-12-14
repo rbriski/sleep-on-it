@@ -16,6 +16,8 @@ import type { Activities } from "./activities.ts";
 import { type ParkedRef, type PartInput, queues, type RunInput } from "./types.ts";
 
 export const answerSignal = defineSignal<[{ id: string; answer: string }]>("answer");
+/** The owner has looked over the questions asked before the start, and says go. */
+export const beginSignal = defineSignal<[{ answers: { id: string; answer: string }[] }]>("begin");
 /** Stop researching and write up what there is. */
 export const stopSignal = defineSignal("stop");
 
@@ -272,10 +274,15 @@ const MOST_DRY_LOOKS = 3;
 
 export async function researchRun(input: RunInput): Promise<void> {
   const { runId } = input;
-  const { large, local } = steps();
+  const { large, small, local } = steps();
   const { researching, patiently, optional, budget, stopped } = pacing(input, runId);
   const answers = new Map<string, string>();
   setHandler(answerSignal, ({ id, answer }) => void answers.set(id, answer));
+  let begun = false;
+  setHandler(beginSignal, ({ answers: given }) => {
+    for (const { id, answer } of given) answers.set(id, answer);
+    begun = true;
+  });
 
   /** Researches parts of the question side by side, each as its own workflow. */
   const research = async (subIds: string[], bounds: RunInput = input, heedStop = true) => {
@@ -304,18 +311,36 @@ export async function researchRun(input: RunInput): Promise<void> {
   try {
     // The first reading is where this run's share of the allowance is counted from.
     await budget();
+    // Before any research: what a full answer should cover, and what to ask the owner
+    // first. The run can do without either.
+    const mattersId = `${runId}:brief:matters`;
+    const askId = `${runId}:brief:ask`;
+    const [, asked] = await Promise.all([
+      optional(mattersId, () => large.matters({ runId, stepId: mattersId })),
+      optional(askId, () => large.clarify({ runId, stepId: askId, most: MOST_PARKED })),
+    ]);
+    if (input.briefMs > 0 && researching()) {
+      // The owner may answer, change what is to be covered, and say go. If they do not
+      // come, the run starts on its own and their questions wait for the morning.
+      await local.ask({ runId, untilMs: Date.now() + input.briefMs });
+      await condition(() => begun || stopped(), input.briefMs);
+      await local.begin({ runId });
+    }
+    /** Asked before the start and not answered then: decisions for the morning. */
+    const unanswered = (asked?.parked ?? []).filter((p) => !answers.has(p.id));
     const planId = `${runId}:plan`;
     const { subIds } = await patiently(() => large.plan({ runId, stepId: planId }), researching);
     await research(subIds);
 
     const decideId = `${runId}:decide`;
-    let parked: ParkedRef[] = [];
+    let parked: ParkedRef[] = unanswered;
     try {
       const decided = await patiently(
-        () => large.decide({ runId, stepId: decideId, parkedLeft: MOST_PARKED }),
+        () =>
+          large.decide({ runId, stepId: decideId, parkedLeft: MOST_PARKED - unanswered.length }),
         researching,
       );
-      parked = decided.parked;
+      parked = [...unanswered, ...decided.parked];
     } catch (error) {
       // Decisions are extra. Without them the report states what it assumed.
       if (!(error instanceof ActivityFailure) || failureOf(error) === "not-signed-in") throw error;
@@ -360,7 +385,18 @@ export async function researchRun(input: RunInput): Promise<void> {
       }
       return local.publish({ runId, kind, cycle });
     };
-    const draft = () => report(`${runId}:report:c${cycle}`, "draft");
+    /** A draft, then each matter not yet settled held against it. */
+    const draft = async () => {
+      const written = await report(`${runId}:report:c${cycle}`, "draft");
+      const { matterIds } = await local.unsettled({ runId });
+      await Promise.all(
+        matterIds.map((matterId) => {
+          const stepId = `${matterId}:cover:c${cycle}`;
+          return optional(stepId, () => small.cover({ runId, stepId, matterId }), mayWait);
+        }),
+      );
+      return written;
+    };
     let standing = (await draft()).supported;
 
     // With the night not over, the run reads its own report, researches what it does not

@@ -519,3 +519,41 @@ body.night .log {
 .warning:empty {
   display: none;
 }
+
+.brief h3.part {
+  margin-top: 1.4rem;
+}
+.matters {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0;
+}
+.matters li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line, rgba(128, 128, 128, 0.25));
+}
+.matters li small {
+  white-space: nowrap;
+  opacity: 0.75;
+}
+.matters li.missing small,
+.matters li.thin small {
+  font-weight: 600;
+  opacity: 1;
+}
+.brief .add {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.6rem 0 1rem;
+}
+.brief .add input {
+  flex: 1;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+}
+.coverage {
+  margin: 1.5rem 0;
+}

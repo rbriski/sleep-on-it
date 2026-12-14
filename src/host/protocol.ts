@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Parked, Receipt, RunStatus, StepKind, StepStatus } from "../store/store.ts";
+import type { Coverage, Parked, Receipt, RunStatus, StepKind, StepStatus } from "../store/store.ts";
 
 /** Everything the screens can ask for. */
 import type { Work } from "./activity.ts";
@@ -20,6 +20,17 @@ export const commandSchema = z.discriminatedUnion("type", [
     answers: z
       .array(z.strictObject({ parkedId: z.string(), answer: z.string().trim().min(1).max(500) }))
       .max(10),
+  }),
+  // Before the research starts: the answers the owner gave to what was asked first, and
+  // what a full answer should cover as they left it. A question not answered waits for
+  // the morning.
+  z.strictObject({
+    type: z.literal("begin"),
+    runId: z.string(),
+    answers: z
+      .array(z.strictObject({ parkedId: z.string(), answer: z.string().trim().min(1).max(500) }))
+      .max(10),
+    matters: z.array(z.string().trim().min(1).max(300)).max(30),
   }),
   z.strictObject({ type: z.literal("export"), runId: z.string() }),
 ]);
@@ -69,6 +80,10 @@ export interface RunView extends RunSummary {
   /** Every step, grouped for the drawing of the run. */
   stages: Stage[];
   parked: Parked[];
+  /** What a full answer should cover, and how well the findings cover each so far. */
+  matters: { text: string; coverage: Coverage | null }[];
+  /** While the run is asking before it starts: when it starts on its own. */
+  askingUntilMs: number | null;
   /** The report in markdown: the final one when there is one, otherwise the draft. */
   report: string | null;
   reportIsFinal: boolean;

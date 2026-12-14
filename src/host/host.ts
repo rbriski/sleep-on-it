@@ -160,6 +160,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
         over: run.status === "done" || run.status === "failed",
       }),
       parked,
+      matters: store.matters(id).map(({ text, coverage }) => ({ text, coverage })),
+      askingUntilMs: run.askingUntilMs,
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,
       receipt,
@@ -219,7 +221,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
    */
   const reconcile = async () => {
     for (const run of store.runs()) {
-      if (run.status !== "running" && run.status !== "waiting") continue;
+      if (run.status === "done" || run.status === "failed") continue;
       // A run begun by an older version of the app cannot be carried on by this one.
       if (run.version < WORKFLOW_VERSION) {
         await engine.client.workflow
@@ -290,12 +292,12 @@ export async function startHost(deps: HostDeps): Promise<Host> {
         return;
       }
       const runId = `run-${createdMs.toString(36)}`;
-      const { deadlineMs, reportMarginMs, rounds, cycles } = schedule(mode, createdMs);
+      const { deadlineMs, reportMarginMs, rounds, cycles, briefMs } = schedule(mode, createdMs);
       store.createRun({ id: runId, question, deadlineMs, createdMs, version: WORKFLOW_VERSION });
       await engine.client.workflow.start("researchRun", {
         taskQueue: TASK_QUEUE,
         workflowId: runId,
-        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS, rounds, cycles }],
+        args: [{ runId, deadlineMs, reportMarginMs, restMs: REST_MS, rounds, cycles, briefMs }],
       });
       selected = runId;
     },
@@ -304,6 +306,25 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     },
     async stop({ runId }) {
       await signal(runId, "stop");
+    },
+    async begin({ runId, answers, matters }) {
+      if (store.run(runId)?.status !== "asking") {
+        notice = "That run has already started.";
+        return;
+      }
+      store.setMatters(runId, matters);
+      const given = new Map(answers.map(({ parkedId, answer }) => [parkedId, answer]));
+      const answered: { id: string; answer: string }[] = [];
+      for (const parked of store.parked(runId)) {
+        const answer = given.get(parked.id);
+        // Only an option that was offered counts; anything else waits for the morning.
+        if (parked.answer !== null || !answer || !parked.options.includes(answer)) continue;
+        store.answerParked(parked.id, answer);
+        answered.push({ id: parked.id, answer });
+      }
+      // Shown as started at once; the run itself follows within a moment.
+      store.setRunStatus(runId, "running", now());
+      await signal(runId, "begin", { answers: answered });
     },
     async decide({ runId, answers }) {
       if (store.run(runId)?.status !== "waiting") {

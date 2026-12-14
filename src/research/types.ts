@@ -17,7 +17,7 @@ export const queues = (base: string) => ({
  * Raised whenever the research workflow changes shape. A run started by an older version
  * cannot be continued by this one, so the app closes such runs when it starts.
  */
-export const WORKFLOW_VERSION = 9;
+export const WORKFLOW_VERSION = 10;
 
 export interface RunInput {
   runId: string;
@@ -34,6 +34,11 @@ export interface RunInput {
    * report, researches what would make it better founded, and writes it again.
    */
   cycles: number;
+  /**
+   * How long the run waits for the owner to answer its first questions and look over
+   * what it means to cover, before it starts on its own. Zero: it does not wait.
+   */
+  briefMs: number;
 }
 
 export interface PartInput extends RunInput {

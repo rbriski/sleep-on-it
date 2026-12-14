@@ -31,9 +31,19 @@ quote that is not on its page is thrown away by code. Which model does which
 job is decided by measurement (`npm run eval`): the smaller model reads and
 checks, the larger one plans and writes.
 
+Before it researches anything, the app works out from the question alone what
+a full answer should cover, as several kinds of people who know the subject
+would see it, and up to three things worth asking you first. Overnight it
+shows you both and waits ten minutes: you can answer, remove what does not
+matter and add what it missed, then say go. If you have gone to bed it starts
+on its own and keeps the questions for the morning. After every draft, each
+item on that list is held against the findings and marked covered, thin or
+not covered; the report's receipt says how many are covered.
+
 Overnight, the first report is only the start. The app reads its own draft and
-looks further, turn about in two ways. One look widens it: sides of the
-question no part has examined, whether or not you asked about them. The next
+looks further, turn about in two ways. One look widens it: first whatever on
+the list the findings do not cover yet, then sides of the question nobody
+listed. The next
 deepens it: the recommended answer in specifics, the alternatives it passed
 over, what it could not confirm, a second source for anything resting on one.
 It also researches every answer you might give to the decisions it left you.

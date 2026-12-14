@@ -1,7 +1,8 @@
 import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-export type RunStatus = "running" | "waiting" | "done" | "failed";
+/** `asking`: the run has put its questions to the owner and has not begun researching. */
+export type RunStatus = "running" | "asking" | "waiting" | "done" | "failed";
 export type StepKind =
   | "plan"
   | "find"
@@ -12,6 +13,8 @@ export type StepKind =
   | "compare"
   | "write"
   | "decide"
+  | "brief"
+  | "cover"
   | "next"
   | "report"
   | "proof"
@@ -34,6 +37,22 @@ export interface Run {
    * account's allowance, or the account's usage limit would not lift in time.
    */
   stoppedEarly: "allowance" | "limit" | null;
+  /** While the run is asking the owner before it starts: when it starts on its own. */
+  askingUntilMs: number | null;
+}
+
+/** How well the findings cover a matter. */
+export type Coverage = "settled" | "thin" | "missing";
+
+/** Something a full answer to the question should cover, named before any research. */
+export interface Matter {
+  id: string;
+  runId: string;
+  text: string;
+  /** Null until a report has been held against it. */
+  coverage: Coverage | null;
+  /** How many times a look further has been sent after it. */
+  looks: number;
 }
 
 export interface Step {
@@ -163,6 +182,9 @@ export interface Receipt {
   costUsd: number;
   startedMs: number;
   finishedMs: number | null;
+  /** What a full answer should cover, and how much of it the findings settle. */
+  matters: number;
+  settled: number;
   /** One entry for each time the report was written. */
   cycles: Cycle[];
   /** The share of the account's allowance the run used, in percent, when ChatGPT says. */
@@ -225,6 +247,10 @@ CREATE TABLE IF NOT EXISTS cycles (
   parts INTEGER NOT NULL, pages_read INTEGER NOT NULL, supported INTEGER NOT NULL,
   findings INTEGER NOT NULL, well_backed INTEGER NOT NULL, PRIMARY KEY (run_id, n)
 );
+CREATE TABLE IF NOT EXISTS matters (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL,
+  n INTEGER NOT NULL, coverage TEXT, looks INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS parked (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), question TEXT NOT NULL,
   options TEXT NOT NULL, assumption TEXT NOT NULL, why TEXT NOT NULL, answer TEXT,
@@ -247,6 +273,7 @@ const toRun = (row: Row): Run => ({
   finishedMs: row.finished_ms as number | null,
   version: row.version as number,
   stoppedEarly: (row.stopped_early as Run["stoppedEarly"]) ?? null,
+  askingUntilMs: row.status === "asking" ? ((row.asking_until_ms as number | null) ?? null) : null,
 });
 
 const toPassage = (row: Row): WrittenPassage => ({
@@ -329,6 +356,7 @@ export class Store {
     add("runs", "allowance_start", "REAL");
     add("runs", "allowance_now", "REAL");
     add("runs", "stopped_early", "TEXT");
+    add("runs", "asking_until_ms", "INTEGER");
   }
 
   close(): void {
@@ -405,6 +433,52 @@ export class Store {
   limitUntil(runId: string): number | undefined {
     const [row] = this.#all("SELECT limit_until_ms FROM runs WHERE id = ?", runId);
     return (row?.limit_until_ms as number | null) ?? undefined;
+  }
+
+  /** The run has put its questions to the owner, and starts on its own at `untilMs`. */
+  setAsking(runId: string, untilMs: number): void {
+    this.#run(
+      "UPDATE runs SET status = 'asking', asking_until_ms = ? WHERE id = ?",
+      untilMs,
+      runId,
+    );
+  }
+
+  /** What a full answer should cover: the whole list, replacing any there was. */
+  setMatters(runId: string, texts: string[]): void {
+    this.#run("DELETE FROM matters WHERE run_id = ?", runId);
+    const seen = new Set<string>();
+    for (const given of texts) {
+      const text = given.trim();
+      if (!text || seen.has(text.toLowerCase())) continue;
+      seen.add(text.toLowerCase());
+      this.#run(
+        "INSERT INTO matters (id, run_id, text, n) VALUES (?, ?, ?, ?)",
+        `${runId}:m${seen.size}`,
+        runId,
+        text,
+        seen.size,
+      );
+    }
+  }
+
+  matters(runId: string): Matter[] {
+    return this.#all("SELECT * FROM matters WHERE run_id = ? ORDER BY n", runId).map((row) => ({
+      id: row.id as string,
+      runId: row.run_id as string,
+      text: row.text as string,
+      coverage: (row.coverage as Coverage | null) ?? null,
+      looks: row.looks as number,
+    }));
+  }
+
+  coverMatter(id: string, coverage: Coverage): void {
+    this.#run("UPDATE matters SET coverage = ? WHERE id = ?", coverage, id);
+  }
+
+  /** Notes that a look further was sent after each of these matters. */
+  lookedAt(ids: string[]): void {
+    for (const id of ids) this.#run("UPDATE matters SET looks = looks + 1 WHERE id = ?", id);
   }
 
   setRunStatus(id: string, status: RunStatus, nowMs: number, failure: string | null = null): void {
@@ -844,7 +918,10 @@ export class Store {
        FROM claims WHERE run_id = ?`,
       runId,
     );
+    const matters = this.matters(runId);
     return {
+      matters: matters.length,
+      settled: matters.filter((matter) => matter.coverage === "settled").length,
       steps: totals.steps as number,
       retries: totals.retries as number,
       sleeps: wakes.n as number,

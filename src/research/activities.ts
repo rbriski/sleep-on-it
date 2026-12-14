@@ -12,19 +12,21 @@ import { type Findings, findingsOf, layOut } from "./report.ts";
 import type { Branch, ParkedRef, StepCost } from "./types.ts";
 
 const planReply = z.object({ topics: z.array(z.string()).min(1).max(12) });
+const mattersReply = z.object({ matters: z.array(z.string()).default([]) });
+const coverReply = z.object({ coverage: z.enum(["settled", "thin", "missing"]) });
 const gapReply = z.object({ searches: z.array(z.string()).default([]) });
-const decideReply = z.object({
-  parked: z
-    .array(
-      z.object({
-        question: z.string(),
-        options: z.array(z.string()).min(2).max(4),
-        assumption: z.string(),
-        why: z.string().default(""),
-      }),
-    )
-    .default([]),
-});
+const asked = z
+  .array(
+    z.object({
+      question: z.string(),
+      options: z.array(z.string()).min(2).max(4),
+      assumption: z.string(),
+      why: z.string().default(""),
+    }),
+  )
+  .default([]);
+const decideReply = z.object({ parked: asked });
+const clarifyReply = z.object({ questions: asked });
 
 const siftReply = z.object({ pairs: z.array(z.array(z.number())).default([]) });
 const compareReply = z.object({
@@ -60,6 +62,8 @@ const reportReply = z.object({
 const MOST_UNSUPPORTED_SHOWN = 30;
 /** The most checked claims a written passage is held against. */
 const MOST_POINTS = 80;
+/** How many looks further are sent after one matter before it is left as not settled. */
+const MOST_LOOKS = 2;
 /** The name under which the findings of one writing of the report are kept for checking. */
 const reportScope = (runId: string, cycle: number) => `${runId}:report:c${cycle}`;
 /** How many disagreements the report writer is shown; all of them are attached. */
@@ -272,13 +276,93 @@ export function createActivities({
       .map((claim) => claim.text);
   };
 
+  /** Sets questions aside for the owner, each going ahead on its assumption meanwhile. */
+  const park = (args: StepArgs, items: z.infer<typeof asked>): ParkedRef[] =>
+    items.map((item, index) => {
+      const assumption = item.options.includes(item.assumption) ? item.assumption : item.options[0];
+      const id = `${args.stepId}:p${index + 1}`;
+      store.addParked({ id, runId: args.runId, ...item, assumption }, now());
+      return { id, question: item.question, assumption };
+    });
+
   return {
+    /**
+     * The Briefer, before any research: what a thorough answer would cover. The list is
+     * what the report is later held against, and the owner may change it first.
+     */
+    async matters(args: StepArgs): Promise<{ matters: number } & StepCost> {
+      return step(
+        { ...args, kind: "brief", label: "Working out what a full answer should cover" },
+        async (model) => {
+          const prompt = prompts.mattersPrompt(question(args.runId));
+          const reply = parseJson(await ask(model, "briefer", "brief", prompt), mattersReply);
+          store.setMatters(args.runId, reply.matters.slice(0, prompts.MOST_MATTERS));
+          return { matters: store.matters(args.runId).length };
+        },
+      );
+    },
+
+    /** The Briefer again: the few things worth asking the owner before the research starts. */
+    async clarify(args: StepArgs & { most: number }): Promise<{ parked: ParkedRef[] } & StepCost> {
+      return step(
+        { ...args, kind: "brief", label: "Working out what to ask you first" },
+        async (model) => {
+          const prompt = prompts.clarifyPrompt(question(args.runId), args.most);
+          const reply = parseJson(await ask(model, "briefer", "clarify", prompt), clarifyReply);
+          return { parked: park(args, reply.questions.slice(0, Math.max(0, args.most))) };
+        },
+      );
+    },
+
+    /** The questions are put to the owner; the run starts on its own at `untilMs`. */
+    async ask(args: { runId: string; untilMs: number }): Promise<void> {
+      store.setAsking(args.runId, args.untilMs);
+    },
+
+    /** The owner said go, or did not come: the research begins. */
+    async begin(args: { runId: string }): Promise<void> {
+      store.setRunStatus(args.runId, "running", now());
+    },
+
+    /** The matters the findings do not settle yet. */
+    async unsettled(args: { runId: string }): Promise<{ matterIds: string[] }> {
+      return {
+        matterIds: store
+          .matters(args.runId)
+          .filter((matter) => matter.coverage !== "settled")
+          .map((matter) => matter.id),
+      };
+    },
+
+    /** The Coverer: one matter held against the findings as they stand. */
+    async cover(args: StepArgs & { matterId: string }): Promise<StepCost> {
+      const matter = store.matters(args.runId).find((one) => one.id === args.matterId);
+      if (!matter) throw missing(`matter ${args.matterId}`);
+      return step(
+        { ...args, kind: "cover", label: `Checking the report covers: ${matter.text}` },
+        async (model) => {
+          const prompt = prompts.coverPrompt(
+            question(args.runId),
+            matter.text,
+            findingsOf(store.report(args.runId, "draft") ?? ""),
+          );
+          const reply = parseJson(await ask(model, "coverer", "cover", prompt), coverReply);
+          store.coverMatter(matter.id, reply.coverage);
+          return {};
+        },
+      );
+    },
+
     /** The Planner: the question, cut into parts that are researched on their own. */
     async plan(args: StepArgs): Promise<{ subIds: string[] } & StepCost> {
       return step(
         { ...args, kind: "plan", label: "Working out how to tackle your question" },
         async (model) => {
-          const prompt = prompts.planPrompt(question(args.runId));
+          const prompt = prompts.planPrompt(
+            question(args.runId),
+            store.matters(args.runId).map((matter) => matter.text),
+            store.parked(args.runId),
+          );
           const reply = parseJson(await ask(model, "planner", "plan", prompt), planReply);
           const subIds = reply.topics.map((text, index) => {
             const id = `${args.runId}:q${index + 1}`;
@@ -545,15 +629,7 @@ export function createActivities({
             args.parkedLeft,
           );
           const reply = parseJson(await ask(model, "decider", "decide", prompt), decideReply);
-          const parked = reply.parked.slice(0, Math.max(0, args.parkedLeft)).map((item, index) => {
-            const assumption = item.options.includes(item.assumption)
-              ? item.assumption
-              : item.options[0];
-            const id = `${args.stepId}:p${index + 1}`;
-            store.addParked({ id, runId: args.runId, ...item, assumption }, now());
-            return { id, question: item.question, assumption };
-          });
-          return { parked };
+          return { parked: park(args, reply.parked.slice(0, Math.max(0, args.parkedLeft))) };
         },
       );
     },
@@ -589,13 +665,28 @@ export function createActivities({
         { ...args, kind: "next", label: "Reading the draft for what to look into next" },
         async (model) => {
           const parts = store.subquestions(args.runId);
+          // A widening look goes first to what a full answer should cover and the findings
+          // do not settle: what is missing before what is thin. A matter is given up on
+          // after it has been looked into a few times.
+          const unsettled = store
+            .matters(args.runId)
+            .filter((matter) => matter.coverage !== "settled" && matter.looks < MOST_LOOKS);
+          const open =
+            args.aim === "wider"
+              ? [
+                  ...unsettled.filter((matter) => matter.coverage !== "thin"),
+                  ...unsettled.filter((matter) => matter.coverage === "thin"),
+                ].slice(0, prompts.MOST_NEW_PARTS)
+              : [];
           const prompt = prompts.nextPrompt(
             question(args.runId),
             findingsOf(store.report(args.runId, "draft") ?? ""),
             store.parked(args.runId),
             parts.map((part) => part.text),
             args.aim,
+            open.map((matter) => matter.text),
           );
+          store.lookedAt(open.map((matter) => matter.id));
           const reply = parseJson(await ask(model, "director", "next", prompt), nextReply);
           const known = new Set(parts.map((part) => part.text.trim().toLowerCase()));
           const subIds: string[] = [];
@@ -637,6 +728,7 @@ export function createActivities({
           store.parked(args.runId),
           claims.filter((claim) => claim.status === "unsupported").slice(0, MOST_UNSUPPORTED_SHOWN),
           disagreements(args.runId).slice(0, MOST_DISAGREEMENTS_SHOWN),
+          store.matters(args.runId).map((matter) => matter.text),
         );
         const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
         given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);

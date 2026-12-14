@@ -7,6 +7,8 @@ export interface Schedule {
   rounds: number;
   /** The most times the report is written, each after looking further into the last. */
   cycles: number;
+  /** How long the run waits for the owner to answer its first questions before it starts. */
+  briefMs: number;
 }
 
 const MINUTE = 60_000;
@@ -21,7 +23,14 @@ const MOST_CYCLES = 60;
  */
 export function schedule(mode: Mode, nowMs: number): Schedule {
   if (mode === "nap")
-    return { deadlineMs: nowMs + 15 * MINUTE, reportMarginMs: 2 * MINUTE, rounds: 1, cycles: 1 };
+    return {
+      deadlineMs: nowMs + 15 * MINUTE,
+      reportMarginMs: 2 * MINUTE,
+      rounds: 1,
+      cycles: 1,
+      // A nap is too short to wait: its questions come with the draft.
+      briefMs: 0,
+    };
   const morning = new Date(nowMs);
   morning.setHours(6, 0, 0, 0);
   while (morning.getTime() - nowMs < 60 * MINUTE) morning.setDate(morning.getDate() + 1);
@@ -30,5 +39,6 @@ export function schedule(mode: Mode, nowMs: number): Schedule {
     reportMarginMs: 15 * MINUTE,
     rounds: 3,
     cycles: MOST_CYCLES,
+    briefMs: 10 * MINUTE,
   };
 }

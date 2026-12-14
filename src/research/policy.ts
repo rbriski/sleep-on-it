@@ -12,7 +12,9 @@ export type Clerk =
   | "writer"
   | "decider"
   | "director"
-  | "proofreader";
+  | "proofreader"
+  | "briefer"
+  | "coverer";
 
 interface Row {
   size: ModelSize;
@@ -104,5 +106,19 @@ export const policy: Record<Clerk, Row> = {
       "caught 10 of 14 unbacked passages and wrongly flagged 4 of 87 (two of those 4 were " +
       "real faults the labels missed); small caught 11 and wrongly flagged 9, with reasons " +
       "that often did not match the passage, and took twice as long. npm run eval:proof.",
+  },
+  briefer: {
+    size: "large",
+    evidence:
+      "2026-12-14, one trial on a real question: from the question alone the large model " +
+      "named 18 matters, among them the weather and crowds a night of research had left " +
+      "thin. Not scored against the small model.",
+  },
+  coverer: {
+    size: "small",
+    evidence:
+      "2026-12-14, 18 matters held twice by each model against a real 40-finding report: " +
+      "small and large gave the same verdict on 14 or 15 of 18, and each agreed with its own " +
+      "second try on 16 or 17. Both call most compound matters thin. Not scored against labels.",
   },
 };
