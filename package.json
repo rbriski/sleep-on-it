@@ -1,6 +1,6 @@
 {
   "name": "sleep-on-it",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "description": "Give it a question at night. Read the answer in the morning.",
