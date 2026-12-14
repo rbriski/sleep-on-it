@@ -290,12 +290,12 @@ test("a lost sign-in fails the run with the reason and keeps what was found", as
 test("with the night not over, the run reads its draft, looks further and rewrites it", async () => {
   const run = await start(
     { topics: ["only"], next: (call) => (call === 1 ? ["A rival worth a look?"] : []) },
-    { cycles: 5 },
+    { cycles: 10 },
   );
   await run.finished();
   assert.equal(run.status(), "done");
-  // Written, looked further once, rewritten; the second look found nothing more to ask.
-  assert.equal(run.model.count("next"), 2);
+  // Written, looked further once, rewritten; then three looks in a row found nothing to ask.
+  assert.equal(run.model.count("next"), 4);
   assert.equal(run.model.count("report"), 2);
   assert.equal(run.model.count("find"), 2);
   assert.deepEqual(
@@ -314,7 +314,7 @@ test("with the night not over, the run reads its draft, looks further and rewrit
   );
 });
 
-test("looking further stops when a look adds nothing that holds up", async () => {
+test("one look that adds nothing does not end the night; three in a row do", async () => {
   let asked = 0;
   const run = await start(
     {
@@ -327,8 +327,42 @@ test("looking further stops when a look adds nothing that holds up", async () =>
   );
   await run.finished();
   assert.equal(run.status(), "done");
-  assert.equal(run.model.count("next"), 1);
-  assert.equal(run.model.count("report"), 2);
+  assert.equal(run.model.count("next"), 3);
+  assert.equal(run.model.count("report"), 4);
+});
+
+test("a look that adds something after a dry one starts the count again", async () => {
+  let asked = 0;
+  const run = await start(
+    {
+      topics: ["only"],
+      next: () => [`Another angle ${++asked}?`],
+      // The first search holds up, the next two do not, the fourth does, then nothing.
+      supported: (claim) => /example\.com\/(1|4)\//.test(claim),
+    },
+    { cycles: 10 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  // Dry, dry, found, dry, dry, dry.
+  assert.equal(run.model.count("next"), 6);
+});
+
+test("looks alternate between widening the report and deepening it", async () => {
+  const aims: string[] = [];
+  let asked = 0;
+  const run = await start(
+    {
+      topics: ["only"],
+      next: (_call, aim) => {
+        aims.push(aim);
+        return [`Another angle ${++asked}?`];
+      },
+    },
+    { cycles: 5 },
+  );
+  await run.finished();
+  assert.deepEqual(aims, ["wider", "deeper", "wider", "deeper"]);
 });
 
 test("every answer the owner might give is worked out overnight, so choosing one needs no more research", async () => {

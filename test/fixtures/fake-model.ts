@@ -24,7 +24,8 @@ export interface FakeScript {
   verdict?: (first: string, second: string) => string;
   parked?: FakeParked[];
   /** New parts the director asks for. `call` counts its calls, from 1. */
-  next?: (call: number) => string[];
+  /** What the Director names, by call and by whether it was asked to look wider or deeper. */
+  next?: (call: number, aim: "wider" | "deeper") => string[];
   cost?: Partial<Record<Purpose, number>>;
   delayMs?: number;
   /** Whether the Proofreader finds this written passage unbacked. Never, when left out. */
@@ -117,7 +118,14 @@ export function fakeModel(script: FakeScript = {}) {
         case "decide":
           return reply({ parked: script.parked ?? [] });
         case "next":
-          return reply({ parts: (script.next?.(count("next")) ?? []).map((text) => ({ text })) });
+          return reply({
+            parts: (
+              script.next?.(
+                count("next"),
+                request.prompt.includes("has not covered") ? "wider" : "deeper",
+              ) ?? []
+            ).map((text) => ({ text })),
+          });
         case "report": {
           // Each finding names every page the sections cite, as a careful writer would.
           const urls = [

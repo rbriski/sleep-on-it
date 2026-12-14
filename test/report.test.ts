@@ -64,3 +64,37 @@ test("with no research there is no supporting material", () => {
   );
   assert.equal(laid.markdown, "## The short answer\nNothing found.");
 });
+
+test("findings that share a topic are laid out under it, in the order topics first appear", () => {
+  const laid = layOut(
+    {
+      answer: "Go.",
+      findings: [
+        { topic: "Getting there", text: "Ferries run daily.", urls: [] },
+        { topic: "Weather", text: "June is dry.", urls: [] },
+        { topic: "Getting there", text: "The flight takes 40 minutes.", urls: [] },
+        { text: "It costs 40.", urls: [] },
+      ],
+      assumed: [],
+      unconfirmed: [],
+    },
+    [],
+    [],
+  );
+  assert.equal(laid.findings, 4);
+  assert.equal(
+    laid.markdown,
+    `## The short answer
+Go.
+
+## Findings
+- It costs 40. *no page kept for this*
+
+### Getting there
+- Ferries run daily. *no page kept for this*
+- The flight takes 40 minutes. *no page kept for this*
+
+### Weather
+- June is dry. *no page kept for this*`,
+  );
+});
