@@ -65,8 +65,8 @@ contradictions are recorded and must be stated in the section and the report.
 
 Before planning, two jobs work from the question alone: what a full answer
 should cover (the `matters` table) and up to three questions for the owner
-(kept with the decisions, in `parked`). Overnight the workflow waits up to ten
-minutes for a `begin` signal carrying the owner's answers; the host writes any
+(kept with the decisions, in `parked`). The workflow waits up to ten minutes (five
+for a nap) for a `begin` signal carrying the owner's answers; the host writes any
 change to the matters before sending it. After each draft, one small job per
 matter marks it settled, thin or missing against the findings, and the
 widening looks below are sent to the unsettled ones first.

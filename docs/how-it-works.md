@@ -128,12 +128,12 @@ would want settled, and merges that into 10 to 18 matters. It also names up
 to three questions only the owner can answer. Both are optional: if either
 fails, the run goes on without it.
 
-Overnight the workflow then sets the run to "asking" and waits on a Temporal
-condition for a `begin` signal, for at most ten minutes. The owner can answer
+The workflow then sets the run to "asking" and waits on a Temporal condition
+for a `begin` signal, for at most ten minutes overnight and five for a nap. The owner can answer
 any question, edit the list of matters and press start; the app writes those
 to the record and sends the signal. With no signal the run starts on its own,
 and unanswered questions become decisions for the morning, exactly like the
-Decider's. A nap does not wait.
+Decider's. The time a nap may wait is on top of its fifteen minutes.
 
 The Planner is given the matters and the owner's answers, and its parts must
 take up every matter between them.

@@ -33,10 +33,10 @@ checks, the larger one plans and writes.
 
 Before it researches anything, the app works out from the question alone what
 a full answer should cover, as several kinds of people who know the subject
-would see it, and up to three things worth asking you first. Overnight it
-shows you both and waits ten minutes: you can answer, remove what does not
-matter and add what it missed, then say go. If you have gone to bed it starts
-on its own and keeps the questions for the morning. After every draft, each
+would see it, and up to three things worth asking you first. It shows you
+both and waits (ten minutes overnight, five for a nap): you can answer, remove
+what does not matter and add what it missed, then say go. If you have gone to
+bed it starts on its own and keeps the questions for later. After every draft, each
 item on that list is held against the findings and marked covered, thin or
 not covered; the report's receipt says how many are covered.
 
