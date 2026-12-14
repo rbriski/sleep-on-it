@@ -3,7 +3,8 @@ import type { Page } from "../store/store.ts";
 /** What the model gives for the top of the report. Code checks it and lays it out. */
 export interface Findings {
   answer: string;
-  findings: { text: string; urls: string[] }[];
+  /** `topic` is a short heading shared by findings that belong together. */
+  findings: { topic?: string; text: string; urls: string[] }[];
   assumed: { assumption: string; otherwise: string }[];
   unconfirmed: string[];
 }
@@ -20,7 +21,7 @@ function backing(sites: number): string {
 }
 
 /**
- * The report: a short page of findings, each with the pages that back it and a count of
+ * The report: a page of findings by topic, each with the pages that back it and a count of
  * the separate sites they are on, then the research itself as supporting material. A page
  * the run did not read is not accepted as backing, whatever the model says.
  */
@@ -34,19 +35,27 @@ export function layOut(
   const loosely = (url: string) => url.toLowerCase().replace(/\/+$/, "");
   const pages = new Map(read.map((page) => [loosely(page.url), page]));
   let wellBacked = 0;
-  const findings = given.findings.map((finding) => {
+  // Findings with no topic come first; the rest sit under their topic, topics in the
+  // order they first appear.
+  const topics = new Map<string, string[]>([["", []]]);
+  for (const finding of given.findings) {
     const backedBy = [...new Set(finding.urls.map(loosely))].flatMap((url) => pages.get(url) ?? []);
     const sites = new Set(backedBy.map((page) => site(page.url))).size;
     if (sites > 1) wellBacked += 1;
     const links = backedBy.map((page) => `[${page.title || site(page.url)}](${page.url})`);
-    return `- ${finding.text.trim()} ${[...links, `*${backing(sites)}*`].join(" · ")}`;
-  });
+    const topic = finding.topic?.trim() ?? "";
+    const line = `- ${finding.text.trim()} ${[...links, `*${backing(sites)}*`].join(" · ")}`;
+    topics.set(topic, [...(topics.get(topic) ?? []), line]);
+  }
+  const findings = [...topics]
+    .filter(([, lines]) => lines.length > 0)
+    .map(([topic, lines]) => (topic ? `### ${topic}\n` : "") + lines.join("\n"));
   const assumed = given.assumed.map(
     (item) => `- **${item.assumption.trim()}** ${item.otherwise.trim()}`,
   );
   const parts = [
     `## The short answer\n${given.answer.trim()}`,
-    findings.length ? `## Findings\n${findings.join("\n")}` : "",
+    findings.length ? `## Findings\n${findings.join("\n\n")}` : "",
     assumed.length ? `## What I assumed\n${assumed.join("\n")}` : "",
     given.unconfirmed.length
       ? `## What I could not confirm\n${given.unconfirmed.map((item) => `- ${item.trim()}`).join("\n")}`
@@ -59,7 +68,11 @@ export function layOut(
       ? `### Where sources disagree\n${disagreements.map((line) => `- ${line}`).join("\n")}`
       : "",
   ];
-  return { markdown: parts.filter(Boolean).join("\n\n"), findings: findings.length, wellBacked };
+  return {
+    markdown: parts.filter(Boolean).join("\n\n"),
+    findings: given.findings.length,
+    wellBacked,
+  };
 }
 
 /** The findings alone: the report without its supporting material. */

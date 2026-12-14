@@ -149,8 +149,8 @@ const decisionsListed = (parked: Parked[]) =>
     )
     .join("\n");
 
-/** The most findings a report states. More research makes them better founded, not more. */
-export const MOST_FINDINGS = 12;
+/** The most findings a report states. They grow with the research, up to this. */
+export const MOST_FINDINGS = 40;
 
 export function reportPrompt(
   question: string,
@@ -174,24 +174,40 @@ ${disagreements.map((line) => `- ${line}`).join("\n") || "(nowhere)"}
 Some claims that pages made but their own text did not bear out:
 ${unsupported.map((claim) => `- ${claim.text}`).join("\n") || "(none)"}
 
-Write the findings: the page the owner reads first, short and plain. It must not grow as the research grows; more research should make it more certain and more specific.
+Write the findings: the page the owner reads first, plain and specific. It covers the question as widely as the research does, so as the research grows the findings cover more; a matter the research examined that the owner would want to know before acting must not be left only in the supporting material.
 - "answer": a direct recommendation or answer in under 120 words, resting only on the research above. Honour every decision the owner made. Where a part works out a decision the owner has made, use it; where it works out an option they did not choose, leave it to the supporting material.
-- "findings": the ${MOST_FINDINGS} or fewer facts the answer rests on, most important first. Each is one or two plain sentences with the specifics (names, figures), and "urls" lists every page above that backs it, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding.
+- "findings": up to ${MOST_FINDINGS} facts, grouped by topic. First the facts the answer rests on. Then every other matter the research examined that bears on the question: the conditions and timing that affect it, costs, risks and what could go wrong, the practical detail of acting on it, and the alternatives with why they were not chosen. Each finding is one or two plain sentences with the specifics (names, figures); "topic" is a short plain heading shared by the findings that belong together; "urls" lists every page above that backs the finding, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding. Do not pad: a topic the research did not examine gets no finding.
 - "assumed": for each decision not answered yet, the assumption and how the answer changes if it is wrong. Empty if every decision is answered.
 - "unconfirmed": at most 6 things that matter and could not be established, each with whom to ask or where to look.
 
 Reply with JSON only:
-{"answer": "...", "findings": [{"text": "...", "urls": ["https://..."]}], "assumed": [{"assumption": "...", "otherwise": "..."}], "unconfirmed": ["..."]}`;
+{"answer": "...", "findings": [{"topic": "...", "text": "...", "urls": ["https://..."]}], "assumed": [{"assumption": "...", "otherwise": "..."}], "unconfirmed": ["..."]}`;
 }
 
 /** The most new parts one look at the report may add. */
 export const MOST_NEW_PARTS = 6;
+
+/** What a look at the report is for: covering more of the question, or founding it better. */
+export type Aim = "wider" | "deeper";
+
+const AIMS: Record<Aim, string> = {
+  wider: `Name up to ${MOST_NEW_PARTS} further parts to research, each an aspect of the question that the research has not covered. Think of what a careful adviser who knows this subject well would raise with the owner before they act, whether or not the owner asked: the conditions and timing that affect the answer, what it is like in practice, what commonly goes wrong, costs that are easy to miss, options nobody has considered, and anything in the owner's own words that no part has taken up. Do not go further into a matter the parts above already examine. Kinds of part worth adding:
+- aspect: a side of the question no part examines.
+- overlooked: something the owner said or implied that the findings pass over.
+- option: a different answer to the question that no part has considered.`,
+  deeper: `Name up to ${MOST_NEW_PARTS} further parts to research that would make the findings better founded or more specific. Kinds of part worth adding:
+- depth: the recommended answer in specifics the owner can act on (named places, providers, prices, schedules, how to book).
+- rival: an alternative the findings mention but did not examine as seriously as the recommendation.
+- missing: something the findings say could not be confirmed, when a web page could hold it.
+- confirm: a finding that rests on one source, above all a number or a seller's own claim: look for independent confirmation or contradiction.`,
+};
 
 export function nextPrompt(
   question: string,
   findings: string,
   parked: Parked[],
   parts: string[],
+  aim: Aim,
 ): string {
   return `The owner's question:
 """${question}"""
@@ -205,16 +221,12 @@ ${decisionsListed(parked) || "(none)"}
 Parts of the question already researched:
 ${parts.map((part) => `- ${part}`).join("\n")}
 
-There is time left tonight. Name up to ${MOST_NEW_PARTS} further parts to research that would make the findings better founded or more specific. The aim is a better researched answer, not a longer one. Kinds of part worth adding:
-- depth: the recommended answer in specifics the owner can act on (named places, providers, prices, schedules, how to book).
-- rival: an alternative the findings mention but did not examine as seriously as the recommendation.
-- missing: something the findings say could not be confirmed, when a web page could hold it.
-- confirm: a finding that rests on one source, above all a number or a seller's own claim: look for independent confirmation or contradiction.
+There is time left tonight. ${AIMS[aim]}
 
 Each part is a full question that stands on its own (name the subject) and differs in substance from every part already researched. Leave out anything only the owner or a phone call can settle. If nothing would improve the findings, give none.
 
 Reply with JSON only:
-{"parts": [{"kind": "depth", "text": "..."}]}`;
+{"parts": [{"kind": "${aim === "wider" ? "aspect" : "depth"}", "text": "..."}]}`;
 }
 
 /**

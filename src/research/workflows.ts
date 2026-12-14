@@ -267,6 +267,9 @@ export async function partRun(input: PartInput): Promise<void> {
   if ((await proofread(2)) > 0) await local.trim({ runId, subId, pass: 2 });
 }
 
+/** Looks at the report in a row that add nothing before the run stops looking. */
+const MOST_DRY_LOOKS = 3;
+
 export async function researchRun(input: RunInput): Promise<void> {
   const { runId } = input;
   const { large, local } = steps();
@@ -360,11 +363,13 @@ export async function researchRun(input: RunInput): Promise<void> {
     const draft = () => report(`${runId}:report:c${cycle}`, "draft");
     let standing = (await draft()).supported;
 
-    // With the night not over, the run reads its own report, researches what would found
-    // it better, and writes it again, until morning or until a look adds nothing.
+    // With the night not over, the run reads its own report, researches what it does not
+    // cover and what would found it better, turn about, and writes it again. It goes on
+    // until morning, or until several looks in a row add nothing.
     /** The parts that work out an answer the owner might give, by decision and answer. */
     const workedOut = new Map<string, string>();
-    while (cycle < input.cycles) {
+    let dry = 0;
+    while (cycle < input.cycles && dry < MOST_DRY_LOOKS) {
       await budget();
       if (!researching()) break;
       cycle += 1;
@@ -377,12 +382,18 @@ export async function researchRun(input: RunInput): Promise<void> {
         }
       }
       const nextId = `${runId}:next:c${cycle}`;
-      const directed = await optional(nextId, () => large.direct({ runId, stepId: nextId, cycle }));
+      const aim = cycle % 2 === 0 ? "wider" : "deeper";
+      const directed = await optional(nextId, () =>
+        large.direct({ runId, stepId: nextId, cycle, aim }),
+      );
       added.push(...(directed?.subIds ?? []));
-      if (added.length === 0) break;
+      if (added.length === 0) {
+        dry += 1;
+        continue;
+      }
       await research(added);
       const { supported } = await draft();
-      if (supported === standing) break;
+      dry = supported === standing ? dry + 1 : 0;
       standing = supported;
     }
 

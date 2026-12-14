@@ -65,12 +65,14 @@ contradictions are recorded and must be stated in the section and the report.
 
 Overnight the parent then loops until the deadline: it adds a part for each
 answer the owner might give to a decision, asks a model to read the findings
-and name further parts (depth on the recommendation, rivals, what is missing,
-a second source), researches them as more children, and rewrites the report. A
-loop that adds no supported claim ends the night early. The report is laid out
-by code (`src/research/report.ts`): the model gives findings and the pages each
-rests on; code drops any page the run did not read, counts the separate sites,
-and attaches the sections as supporting material.
+and name further parts, researches them as more children, and rewrites the
+report. Code alternates what the model is asked for: sides of the question not
+yet covered, then what would found the findings better (depth on the
+recommendation, rivals, what is missing, a second source). Three loops in a
+row that add nothing end the night early. The report is laid out by code
+(`src/research/report.ts`): the model gives findings by topic and the pages
+each rests on; code drops any page the run did not read, counts the separate
+sites, and attaches the sections as supporting material.
 
 Every job is one model call with no memory of any other, and its step ID names
 its input (`read:<page>`, `check:<claim>`), so the same job cannot be issued

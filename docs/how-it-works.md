@@ -126,18 +126,21 @@ A nap ends after the first report. A night goes on:
   decision, other than the one assumed. If the owner picks that answer in the
   morning, the research is already done.
 - **Every pass**, the Director reads the findings and names up to six new
-  parts: going deeper on something thin, a rival option, something missing,
-  or a claim to confirm from a better source.
+  parts. Even passes widen: sides of the question that no part has examined,
+  including what a careful adviser would raise unasked. Odd passes deepen:
+  something thin, a rival option, something missing, or a claim to confirm
+  from a better source. Code chooses which, not the model.
 - The new parts are researched as children, exactly like the first ones, and
-  the report is written again from all sections.
+  the report is written again from all sections. The findings grow with the
+  research, up to 40, grouped by topic.
 
 The loop stops when any of these is true:
 
 - the time for research is up (15 minutes before 6am);
 - the owner pressed stop;
 - the run has used its share of the ChatGPT allowance;
-- the Director names nothing new;
-- a pass added no supported claim.
+- three passes in a row added nothing: the Director named no new part, or
+  the new parts added no supported claim.
 
 ### Decisions
 

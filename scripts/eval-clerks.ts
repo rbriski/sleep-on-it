@@ -90,7 +90,11 @@ const cases: Case[] = [
       prepare: (db) => db.prepare("DELETE FROM parked WHERE run_id = ?").run(runId),
       run: (a) => a.decide({ ...step(runId), parkedLeft: 3 }),
     },
-    { clerk: "director", name: runId, run: (a) => a.direct({ ...step(runId), cycle: 99 }) },
+    {
+      clerk: "director",
+      name: runId,
+      run: (a) => a.direct({ ...step(runId), cycle: 99, aim: "deeper" }),
+    },
     {
       clerk: "reporter",
       name: runId,

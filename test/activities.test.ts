@@ -352,7 +352,12 @@ test("the director adds only parts not already researched, and no more than allo
   });
   await activities.report({ runId: "r", stepId: "report1", kind: "draft", cycle: 1 });
   await activities.publish({ runId: "r", kind: "draft", cycle: 1 });
-  const { subIds } = await activities.direct({ runId: "r", stepId: "next2", cycle: 2 });
+  const { subIds } = await activities.direct({
+    runId: "r",
+    stepId: "next2",
+    cycle: 2,
+    aim: "wider",
+  });
   assert.deepEqual(subIds, ["r:c2.1", "r:c2.2", "r:c2.3", "r:c2.4", "r:c2.5", "r:c2.6"]);
   assert.equal(store.subquestion("r:c2.1")?.text, "New angle 1?");
   const prompt = model.calls.at(-1)?.prompt ?? "";

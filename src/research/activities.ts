@@ -42,7 +42,13 @@ const amendReply = z.object({ finding: z.string().default("") });
 const reportReply = z.object({
   answer: z.string(),
   findings: z
-    .array(z.object({ text: z.string(), urls: z.array(z.string()).default([]) }))
+    .array(
+      z.object({
+        topic: z.string().optional(),
+        text: z.string(),
+        urls: z.array(z.string()).default([]),
+      }),
+    )
     .default([]),
   assumed: z
     .array(z.object({ assumption: z.string(), otherwise: z.string().default("") }))
@@ -572,8 +578,13 @@ export function createActivities({
       return { branches };
     },
 
-    /** The Director: reads the findings and names what to research next to found them better. */
-    async direct(args: StepArgs & { cycle: number }): Promise<{ subIds: string[] } & StepCost> {
+    /**
+     * The Director: reads the findings and names what to research next, either aspects of
+     * the question they do not cover yet or what would found them better.
+     */
+    async direct(
+      args: StepArgs & { cycle: number; aim: prompts.Aim },
+    ): Promise<{ subIds: string[] } & StepCost> {
       return step(
         { ...args, kind: "next", label: "Reading the draft for what to look into next" },
         async (model) => {
@@ -583,6 +594,7 @@ export function createActivities({
             findingsOf(store.report(args.runId, "draft") ?? ""),
             store.parked(args.runId),
             parts.map((part) => part.text),
+            args.aim,
           );
           const reply = parseJson(await ask(model, "director", "next", prompt), nextReply);
           const known = new Set(parts.map((part) => part.text.trim().toLowerCase()));
@@ -602,7 +614,7 @@ export function createActivities({
     },
 
     /**
-     * The report: the model writes a short page of findings, code checks the pages each
+     * The report: the model writes the findings by topic, code checks the pages each
      * one names and attaches the research as supporting material. `cycle` counts the
      * times the report has been written. Returns how many claims stand, so the run can
      * tell whether the last look added anything.

@@ -32,14 +32,16 @@ job is decided by measurement (`npm run eval`): the smaller model reads and
 checks, the larger one plans and writes.
 
 Overnight, the first report is only the start. The app reads its own draft and
-researches what would make it better founded: the recommended answer in
-specifics, the alternatives it passed over, what it could not confirm, a second
-source for anything resting on one, and every answer you might give to the
-decisions it left you. Then it rewrites the report, and repeats until 6am or
-until a look adds nothing. The report does not grow with the night. It opens
-with a short page of findings, each showing the pages behind it and how many
-separate sites agree; the research itself is attached below as supporting
-material.
+looks further, turn about in two ways. One look widens it: sides of the
+question no part has examined, whether or not you asked about them. The next
+deepens it: the recommended answer in specifics, the alternatives it passed
+over, what it could not confirm, a second source for anything resting on one.
+It also researches every answer you might give to the decisions it left you.
+After each look it rewrites the report, and repeats until 6am or until three
+looks in a row add nothing. The report grows with the night: it opens with a
+short answer, then up to 40 findings grouped by topic, each showing the pages
+behind it and how many separate sites agree. The research itself is attached
+below as supporting material.
 
 What is written is checked too. Each section is cut into passages, and each
 passage is held against the checked claims of the pages it cites. A passage
