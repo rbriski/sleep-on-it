@@ -98,3 +98,30 @@ Go.
 - June is dry. *no page kept for this*`,
   );
 });
+
+test("what the owner asked to be handed sits under the short answer, above the findings", () => {
+  const laid = layOut(
+    {
+      answer: "Go.",
+      delivered: "### The plan\n1. Book.\n2. Go.\n",
+      findings: [{ text: "Ferries run daily.", urls: [] }],
+      assumed: [],
+      unconfirmed: [],
+    },
+    [],
+    [],
+  );
+  assert.equal(
+    laid.markdown,
+    `## The short answer
+Go.
+
+## What you asked for
+### The plan
+1. Book.
+2. Go.
+
+## Findings
+- Ferries run daily. *no page kept for this*`,
+  );
+});

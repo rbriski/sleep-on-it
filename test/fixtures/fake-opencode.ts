@@ -24,7 +24,10 @@ const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !
 const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
-  if (prompt.includes('{"perspectives"')) return '{"matters": ["Running costs", "Noise"]}';
+  if (prompt.includes('{"perspectives"')) {
+    return '{"matters": ["Running costs", "Noise"], "asked": ["A recommendation"]}';
+  }
+  if (prompt.includes("Reply with the markdown only")) return "### Recommendation\nIt is fine.";
   if (prompt.includes('{"questions"')) {
     // Only a question that invites it is answered with a question.
     const questions = prompt.includes("Ask me first")

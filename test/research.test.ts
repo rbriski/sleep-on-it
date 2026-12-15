@@ -721,3 +721,94 @@ test("a matter looked into twice and still not settled is left alone", async () 
   assert.match(wider[2], /has not covered/);
   assert.equal(run.store.matters(run.runId)[0].looks, 2);
 });
+
+test("what the owner asked to be handed is made from the findings and put under the short answer", async () => {
+  const run = await start({ topics: ["only"], askedFor: ["A plan", "A plan", " A shortlist "] });
+  await run.finished();
+  assert.deepEqual(run.store.run(run.runId)?.askedFor, ["A plan", "A shortlist"]);
+  const made = run.model.calls.filter((call) => call.purpose === "deliver");
+  assert.equal(made.length, 1);
+  assert.match(made[0].prompt, /- A plan\n- A shortlist/);
+  assert.match(made[0].prompt, /1\. It holds\./);
+  assert.match(
+    run.store.report(run.runId, "final") ?? "",
+    /## The short answer\n.*\n\n## What you asked for\n### What you wanted\nDelivery number 1\.\n\n## Findings/,
+  );
+  // The planner and the look for what to research next are told what is to be handed over.
+  const plan = run.model.calls.find((call) => call.purpose === "plan");
+  assert.match(plan?.prompt ?? "", /asked to be handed:\n- A plan\n- A shortlist/);
+});
+
+test("a run whose owner asked for nothing beyond an answer makes nothing more", async () => {
+  const run = await start({ topics: ["only"] });
+  await run.finished();
+  assert.equal(run.model.count("deliver"), 0);
+  assert.doesNotMatch(run.store.report(run.runId, "final") ?? "", /What you asked for/);
+});
+
+test("what is handed over is checked: made once more if it says too much, left out if it still does", async () => {
+  const once = await start({
+    topics: ["only"],
+    askedFor: ["A plan"],
+    unbacked: (passage) => passage.includes("Delivery number 1."),
+  });
+  await once.finished();
+  assert.equal(once.model.count("deliver"), 2);
+  assert.match(
+    once.model.calls.findLast((call) => call.purpose === "deliver")?.prompt ?? "",
+    /It says more than the page/,
+  );
+  assert.match(once.store.report(once.runId, "final") ?? "", /Delivery number 2\./);
+
+  const never = await start({
+    topics: ["only"],
+    askedFor: ["A plan"],
+    unbacked: (passage) => passage.includes("Delivery number"),
+  });
+  await never.finished();
+  assert.equal(never.model.count("deliver"), 2);
+  assert.doesNotMatch(never.store.report(never.runId, "final") ?? "", /What you asked for/);
+});
+
+test("the findings are carried from one writing to the next, and what is carried is not checked twice", async () => {
+  const run = await start(
+    { topics: ["only"], next: (call) => (call === 1 ? ["A rival worth a look?"] : []) },
+    { cycles: 3 },
+  );
+  await run.finished();
+  const [first, second] = run.model.calls.filter((call) => call.purpose === "report");
+  assert.match(first.prompt, /\(this is the first writing\)/);
+  assert.match(
+    second.prompt,
+    /after the last writing, each already checked:\n- \{"text":"It holds\."/,
+  );
+  // The fake writer gives the same finding again: it was checked the first time only.
+  const checked = run.model.calls.filter(
+    (call) => call.purpose === "proof" && call.prompt.includes('"""It holds."""'),
+  );
+  assert.equal(checked.length, 1);
+  assert.match(run.store.report(run.runId, "final") ?? "", /- It holds\./);
+});
+
+test("up to five things are asked before the start, and what is left unanswered leaves less to ask in the morning", async () => {
+  const asks = [1, 2, 3, 4, 5, 6].map((n) => ({
+    question: `Question ${n}?`,
+    options: ["Yes", "No"],
+    assumption: "Yes",
+  }));
+  const run = await start({
+    topics: ["only"],
+    asks,
+    parked: [{ question: "Later?", options: ["Yes", "No"], assumption: "Yes" }],
+  });
+  await until(() => run.status() === "waiting", "the draft");
+  assert.deepEqual(
+    run.store.parked(run.runId).map((p) => p.question),
+    ["Question 1?", "Question 2?", "Question 3?", "Question 4?", "Question 5?"],
+  );
+  for (const parked of run.store.parked(run.runId)) {
+    run.store.answerParked(parked.id, "Yes");
+    await run.handle.signal("answer", { id: parked.id, answer: "Yes" });
+  }
+  await run.finished();
+});

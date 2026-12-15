@@ -25,6 +25,8 @@ export interface FakeScript {
   parked?: FakeParked[];
   /** What a full answer should cover, named before any research. None, when left out. */
   matters?: string[];
+  /** What the owner asked to be handed. Nothing beyond an answer, when left out. */
+  askedFor?: string[];
   /** What the owner is asked before the research starts. Nothing, when left out. */
   asks?: FakeParked[];
   /** How well the findings cover a matter. Settled, when left out. */
@@ -124,7 +126,13 @@ export function fakeModel(script: FakeScript = {}) {
         case "decide":
           return reply({ parked: script.parked ?? [] });
         case "brief":
-          return reply({ perspectives: ["a careful adviser"], matters: script.matters ?? [] });
+          return reply({
+            perspectives: ["a careful adviser"],
+            matters: script.matters ?? [],
+            asked: script.askedFor ?? [],
+          });
+        case "deliver":
+          return reply(`### What you wanted\nDelivery number ${count("deliver")}.`);
         case "clarify":
           return reply({ questions: script.asks ?? [] });
         case "cover":

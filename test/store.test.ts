@@ -256,3 +256,19 @@ test("a run that is asking the owner before it starts says until when", () => {
   assert.equal(store.run("r")?.status, "asking");
   assert.equal(store.run("r")?.askingUntilMs, 900);
 });
+
+test("what the owner asked to be handed is kept without blanks or repeats, and is empty until named", () => {
+  const store = storeWithRun();
+  assert.deepEqual(store.run("r")?.askedFor, []);
+  store.setAskedFor("r", [" A plan ", "", "A plan", "A shortlist"]);
+  assert.deepEqual(store.run("r")?.askedFor, ["A plan", "A shortlist"]);
+});
+
+test("the writing of the report before this one is the latest earlier one", () => {
+  const store = storeWithRun();
+  assert.equal(store.outlineBefore("r", 1), undefined);
+  store.saveOutline("r", 1, "one");
+  store.saveOutline("r", 3, "three");
+  assert.deepEqual(store.outlineBefore("r", 3), { cycle: 1, json: "one" });
+  assert.deepEqual(store.outlineBefore("r", 5), { cycle: 3, json: "three" });
+});

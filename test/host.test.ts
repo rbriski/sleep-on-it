@@ -106,6 +106,8 @@ test("a question becomes a finished report with a receipt", async () => {
     assert.ok(run);
     assert.equal(run.reportIsFinal, true);
     assert.match(run.report ?? "", /The short answer/);
+    assert.deepEqual(run.askedFor, ["A recommendation"]);
+    assert.match(run.report ?? "", /## What you asked for\n### Recommendation\nIt is fine\./);
     const kinds: Record<string, number> = {};
     for (const step of run.steps) kinds[step.kind] = (kinds[step.kind] ?? 0) + 1;
     // Two parts, one page found for each, one claim on each page.
@@ -116,14 +118,16 @@ test("a question becomes a finished report with a receipt", async () => {
       read: 2,
       check: 2,
       sift: 2,
-      write: 2,
-      proof: 4,
+      // Each part written up, then what the owner asked to be handed.
+      write: 3,
+      // Each section, the finding, the short answer and what was handed over.
+      proof: 5,
       decide: 1,
       report: 1,
       // The two matters a full answer should cover, held against the report.
       cover: 2,
     });
-    assert.equal(run.receipt.steps, 21);
+    assert.equal(run.receipt.steps, 23);
     assert.deepEqual(
       run.matters.map((matter) => [matter.text, matter.coverage]),
       [
@@ -138,13 +142,14 @@ test("a question becomes a finished report with a receipt", async () => {
     assert.equal(run.receipt.supported, 2);
     assert.equal(run.receipt.costUsd, 0);
     assert.equal(it.host.active(), false);
-    // Searches went through Codex; OpenCode read the pages and did the thinking.
+    // Searches went through Codex; OpenCode read the pages and did the thinking, now
+    // with what the owner asked for made and checked as well.
     const agents: Record<string, number> = {};
     for (const call of it.modelCalls()) {
       const agent = call.body.agent ?? "";
       agents[agent] = (agents[agent] ?? 0) + 1;
     }
-    assert.deepEqual(agents, { reader: 2, thinker: 15 });
+    assert.deepEqual(agents, { reader: 2, thinker: 17 });
     // The screens are sent the same state within a second.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     assert.equal(it.latest()?.run?.status, "done");
