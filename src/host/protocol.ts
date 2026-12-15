@@ -82,6 +82,8 @@ export interface RunView extends RunSummary {
   parked: Parked[];
   /** What a full answer should cover, and how well the findings cover each so far. */
   matters: { text: string; coverage: Coverage | null }[];
+  /** What the owner asked to be handed, as the run understood it. */
+  askedFor: string[];
   /** While the run is asking before it starts: when it starts on its own. */
   askingUntilMs: number | null;
   /** The report in markdown: the final one when there is one, otherwise the draft. */

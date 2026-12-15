@@ -5,6 +5,9 @@ export const system =
   "about what you could not find, you prefer primary sources, and you never invent facts, " +
   "numbers or sources.";
 
+/** The most things the owner is taken to have asked to be handed. */
+export const MOST_ASKED_FOR = 4;
+
 /** The most matters a full answer is held to. */
 export const MOST_MATTERS = 18;
 
@@ -19,8 +22,10 @@ First name 3 to 5 kinds of people (roles, never named individuals) who would eac
 
 Merge these into 10 to ${MOST_MATTERS} matters, most important first. Each is a short plain phrase that names its subject, and no two overlap.
 
+Last, say what the owner asked to be handed: the 1 to ${MOST_ASKED_FOR} things they should have in hand at the end, each named in a few words by its form (for example a recommendation with reasons, a side-by-side comparison, a step-by-step plan, a schedule, a shortlist, a cost estimate). Take them from the owner's own words first; add one only if the owner could not act without it.
+
 Reply with JSON only:
-{"perspectives": ["..."], "matters": ["..."]}`;
+{"perspectives": ["..."], "matters": ["..."], "asked": ["..."]}`;
 }
 
 /** Before any research: the few things worth asking the owner first. */
@@ -28,7 +33,7 @@ export function clarifyPrompt(question: string, most: number): string {
   return `The owner's question:
 """${question}"""
 
-Before the research starts, the owner can be asked at most ${most} quick questions. Ask only what would send the research in a different direction and that only the owner can know: what they want out of it, a constraint, a preference between kinds of answer. Do not ask for anything the question already says, anything that can be looked up, or anything that can wait until the report. For each, give 2 to 4 short options, the one to assume if the owner does not answer, and why it matters. Many questions need none.
+Before the research starts, the owner can be asked at most ${most} quick questions. Ask only what would send the research in a different direction and that only the owner can know. First, any plain fact the answer depends on that the question leaves open or vague: which of these apply depends on the question, but think of when, for how long, how much, from where, for whom, and what they already have. Then what they want out of it, or a preference between kinds of answer. Do not ask for anything the question already says, anything that can be looked up, or anything that can wait until the report. For each, give 2 to 4 short options, the one to assume if the owner does not answer, and why it matters. Many questions need none.
 
 Reply with JSON only:
 {"questions": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
@@ -36,9 +41,17 @@ Reply with JSON only:
 
 const bulleted = (lines: string[]) => lines.map((line) => `- ${line}`).join("\n");
 
-export function planPrompt(question: string, matters: string[] = [], asked: Parked[] = []): string {
+export function planPrompt(
+  question: string,
+  matters: string[] = [],
+  asked: Parked[] = [],
+  askedFor: string[] = [],
+): string {
   return `The owner's question:
 """${question}"""
+
+What the owner asked to be handed:
+${bulleted(askedFor) || "(an answer to the question)"}
 
 What a thorough answer is expected to cover:
 ${bulleted(matters) || "(nothing listed)"}
@@ -46,7 +59,7 @@ ${bulleted(matters) || "(nothing listed)"}
 What the owner was asked first:
 ${decisionsListed(asked) || "(nothing)"}
 
-Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
+Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
 
 Reply with JSON only:
 {"topics": ["sub-question", "..."]}`;
@@ -64,8 +77,8 @@ The findings as they stand:
 ${findings || "(none yet)"}
 
 How well do the findings cover this matter?
-- "settled": they say something specific about it that the owner could act on.
-- "thin": they touch it, but vaguely or in passing, or only to say it was not established.
+- "settled": they answer it specifically enough that the owner could act on it without looking further. Where the matter names several things, every one of them is answered.
+- "thin": they touch it but vaguely or in passing; or they answer only some of what it names; or they say, anywhere, that part of it was not established or still needs checking.
 - "missing": they do not address it.
 
 Reply with JSON only:
@@ -207,7 +220,14 @@ const decisionsListed = (parked: Parked[]) =>
     .join("\n");
 
 /** The most findings a report states. They grow with the research, up to this. */
-export const MOST_FINDINGS = 40;
+export const MOST_FINDINGS = 80;
+
+/** A finding as the writer is shown it and gives it. */
+interface Finding {
+  topic?: string;
+  text: string;
+  urls: string[];
+}
 
 export function reportPrompt(
   question: string,
@@ -216,6 +236,8 @@ export function reportPrompt(
   unsupported: Claim[],
   disagreements: string[] = [],
   matters: string[] = [],
+  /** The findings of the last writing that held up. */
+  earlier: Finding[] = [],
 ): string {
   return `The owner's question:
 """${question}"""
@@ -235,9 +257,13 @@ ${disagreements.map((line) => `- ${line}`).join("\n") || "(nowhere)"}
 Some claims that pages made but their own text did not bear out:
 ${unsupported.map((claim) => `- ${claim.text}`).join("\n") || "(none)"}
 
+The findings as they stood after the last writing, each already checked:
+${earlier.map((one) => `- ${JSON.stringify(one)}`).join("\n") || "(this is the first writing)"}
+
 Write the findings: the page the owner reads first, plain and specific. It covers the question as widely as the research does, so as the research grows the findings cover more; a matter the research examined that the owner would want to know before acting must not be left only in the supporting material.
-- "answer": a direct recommendation or answer in under 120 words, resting only on the research above. Honour every decision the owner made. Where a part works out a decision the owner has made, use it; where it works out an option they did not choose, leave it to the supporting material.
-- "findings": up to ${MOST_FINDINGS} facts, grouped by topic. First the facts the answer rests on. Then every other matter the research examined that bears on the question: the conditions and timing that affect it, costs, risks and what could go wrong, the practical detail of acting on it, and the alternatives with why they were not chosen. Each finding is one or two plain sentences with the specifics (names, figures); "topic" is a short plain heading shared by the findings that belong together; "urls" lists every page above that backs the finding, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding. Do not pad: a topic the research did not examine gets no finding.
+- "answer": a direct recommendation or answer in under 120 words, resting only on the research above. Say it plainly, as advice to act on, without a list of caveats. Honour every decision the owner made. Where a part works out a decision the owner has made, use it; where it works out an option they did not choose, leave it to the supporting material.
+- "findings": up to ${MOST_FINDINGS} facts, grouped by topic. First the facts the answer rests on. Then every other matter the research examined that bears on the question: the conditions and timing that affect it, costs, risks and what could go wrong, the practical detail of acting on it, and the alternatives with why they were not chosen. Each finding is one or two plain sentences with the specifics (names, figures); "topic" is a short plain heading shared by the findings that belong together; "urls" lists every page above that backs the finding, copied exactly. Prefer facts that pages on different sites agree on. Where sources disagree, say so in the finding. Do not pad: a topic the research did not examine gets no finding. State each finding as what is known. Do not end a finding with what was not confirmed, what still needs checking, or advice to verify it: what could not be established goes once, in "unconfirmed", and a statement that something was not found is not a finding.
+- The findings grow from one writing to the next. Give every earlier finding again, in the same words with its topic and urls, unless the research since corrects it or makes it more specific; then add findings for what the research now covers and they do not. Merge two only when they say the same thing.
 - "assumed": for each decision not answered yet, the assumption and how the answer changes if it is wrong. Empty if every decision is answered.
 - "unconfirmed": at most 8 things that matter and could not be established, each with whom to ask or where to look. Include any matter a thorough answer was expected to cover that the research did not settle.
 
@@ -257,6 +283,7 @@ const AIMS: Record<Aim, string> = {
 - overlooked: something the owner said or implied that the findings pass over.
 - option: a different answer to the question that no part has considered.`,
   deeper: `Name up to ${MOST_NEW_PARTS} further parts to research that would make the findings better founded or more specific. Kinds of part worth adding:
+- deliver: something still needed to produce, in full, a thing the owner asked to be handed.
 - depth: the recommended answer in specifics the owner can act on (names, figures, dates, the steps to take).
 - rival: an alternative the findings mention but did not examine as seriously as the recommendation.
 - missing: something the findings say could not be confirmed, when a web page could hold it.
@@ -271,6 +298,7 @@ export function nextPrompt(
   aim: Aim,
   /** Matters a thorough answer should cover that the findings do not settle. */
   open: string[] = [],
+  askedFor: string[] = [],
 ): string {
   const ask =
     aim === "wider" && open.length > 0
@@ -281,6 +309,9 @@ Name up to ${MOST_NEW_PARTS} further parts to research, one for each matter that
       : AIMS[aim];
   return `The owner's question:
 """${question}"""
+
+What the owner asked to be handed:
+${bulleted(askedFor) || "(an answer to the question)"}
 
 The findings as they stand:
 ${findings || "(none yet)"}
@@ -466,4 +497,29 @@ The findings, each checked against the pages it names:
 ${findings.map((finding, i) => `${i + 1}. ${finding}`).join("\n") || "(none)"}
 
 Write the short answer again, in at most 120 words, resting only on these findings and on what the owner said in the question. Answer the question directly. A recommendation is welcome; a fact or figure that is not in the findings is not. Reply with the answer only.`;
+}
+
+/** What the owner asked to be handed, produced from the findings that held up. */
+export function deliverPrompt(
+  question: string,
+  askedFor: string[],
+  findings: string[],
+  parked: Parked[],
+  problem = "",
+): string {
+  return `The owner's question:
+"""${question}"""
+
+What the owner asked to be handed:
+${bulleted(askedFor)}
+
+Decisions:
+${decisionsListed(parked) || "(none)"}
+
+The findings, each checked against the pages it names:
+${findings.map((finding, i) => `${i + 1}. ${finding}`).join("\n") || "(none)"}
+${problem ? `\nA check found that an earlier version stated something the findings do not: ${problem}. Leave it out this time.\n` : ""}
+Produce each thing the owner asked for, in full and in the form it calls for: a schedule as a numbered or dated sequence, a comparison as a table, a plan as steps in order, a shortlist as a list with a line on each. This is the part the owner will use, so make it complete enough to act on. Build it only from the findings and from what the owner said or decided: add no fact, name or figure that is not in them. Honour every decision the owner made, and go by what is assumed where they have not answered. Where the findings leave one part open, keep the structure and mark that part "to choose" or "to confirm" in a word or two. Do not qualify each line, and do not describe what the research could not do.
+
+Start each with a markdown heading "### " that names it. Reply with the markdown only.`;
 }

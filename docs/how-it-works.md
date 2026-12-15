@@ -47,13 +47,14 @@ Each job is one model call. The app calls the roles "clerks".
 | Writer | one part's supported claims and conflicts | that part's section, every fact cited | large |
 | Decider | all sections | up to 3 choices only the owner can make, each with an assumption | large |
 | Director | the report's findings and the parts so far | up to 6 new parts to research | large |
-| Briefer | the question alone, before any research | what a full answer should cover (10 to 18 matters), and up to 3 questions for the owner | large |
+| Briefer | the question alone, before any research | what a full answer should cover (10 to 18 matters), what the owner asked to be handed, and up to 5 questions for the owner | large |
 | Coverer | one matter and the findings | covered, thin or not covered | small |
-| Writer (report) | all sections, decisions, conflicts | a short answer and up to 12 findings, as data | large |
+| Writer (report) | all sections, decisions, conflicts | a short answer and up to 80 findings, as data; then what the owner asked to be handed, from the findings | large |
 | Proofreader | one written passage and the claims of the pages it cites | backed, unbacked or no fact to check | large |
 
 The Writer also does three repair jobs when the Proofreader finds a fault:
-it mends a section, amends a finding, or rewrites the short answer.
+it mends a section, amends a finding, rewrites the short answer, or makes
+what the owner asked for once more.
 
 Some work is done by code with no model at all:
 
@@ -124,8 +125,10 @@ recorded conflicts, and the section is proofread.
 
 Two jobs run side by side on the question alone. The Briefer names three to
 five kinds of people who would see the question differently, lists what each
-would want settled, and merges that into 10 to 18 matters. It also names up
-to three questions only the owner can answer. Both are optional: if either
+would want settled, and merges that into 10 to 18 matters. It says what the
+owner asked to be handed (up to four things, each named by its form). It
+also names up to five questions only the owner can answer, starting with the
+plain facts the answer depends on. Both are optional: if either
 fails, the run goes on without it.
 
 The workflow then sets the run to "asking" and waits on a Temporal condition
@@ -219,6 +222,16 @@ checked again. If it still fails it is left out.
 
 **The short answer.** It cites nothing itself, so it is checked against the
 findings that held up, and rewritten if it says more than they do.
+
+**What you asked for.** After the findings and the short answer have been
+checked, the Writer makes each thing the owner asked to be handed, in full,
+from the findings that held up. It is checked against them, made once more
+if it says something they do not, and left out if it still does.
+
+**Carried findings.** Each writing of the report is given the findings of
+the one before. It repeats those that still hold and adds to them, so the
+findings grow through the night. A finding repeated word for word was
+checked the first time and is not checked again.
 
 If a check cannot be made, the passage is left as written and the run carries
 on. The receipt counts what was caught.

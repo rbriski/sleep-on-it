@@ -12,7 +12,10 @@ import { type Findings, findingsOf, layOut } from "./report.ts";
 import type { Branch, ParkedRef, StepCost } from "./types.ts";
 
 const planReply = z.object({ topics: z.array(z.string()).min(1).max(12) });
-const mattersReply = z.object({ matters: z.array(z.string()).default([]) });
+const mattersReply = z.object({
+  matters: z.array(z.string()).default([]),
+  asked: z.array(z.string()).default([]),
+});
 const coverReply = z.object({ coverage: z.enum(["settled", "thin", "missing"]) });
 const gapReply = z.object({ searches: z.array(z.string()).default([]) });
 const asked = z
@@ -245,15 +248,22 @@ export function createActivities({
         .map((passage) => passage.text),
     );
     const given = outlineOf(runId, cycle);
-    return { ...given, findings: given.findings.filter((one) => !unbacked.has(one.text)) };
+    // What was made for the owner goes out only if its last version held up.
+    const made = store.passagesUnder(runId, `${reportScope(runId, cycle)}:delivered`).at(-1);
+    return {
+      ...given,
+      findings: given.findings.filter((one) => !unbacked.has(one.text)),
+      delivered: made?.verdict === "unbacked" ? undefined : given.delivered,
+    };
   };
+  const askedFor = (runId: string) => store.run(runId)?.askedFor ?? [];
   /**
    * What a written passage is held against: the supported claims of the pages it cites,
-   * or of the pages cited around it when it cites none. The short answer is held against
-   * the findings that held up.
+   * or of the pages cited around it when it cites none. The short answer, and what the
+   * owner asked to be handed, are held against the findings that held up.
    */
   const pointsFor = (passage: WrittenPassage): string[] => {
-    const answer = /^(.*:report:c(\d+)):answer$/.exec(passage.scope);
+    const answer = /^(.*:report:c(\d+)):(answer|delivered)(:again)?$/.exec(passage.scope);
     if (answer) {
       const given = standing(passage.runId, Number(answer[2]));
       return [
@@ -297,6 +307,7 @@ export function createActivities({
           const prompt = prompts.mattersPrompt(question(args.runId));
           const reply = parseJson(await ask(model, "briefer", "brief", prompt), mattersReply);
           store.setMatters(args.runId, reply.matters.slice(0, prompts.MOST_MATTERS));
+          store.setAskedFor(args.runId, reply.asked.slice(0, prompts.MOST_ASKED_FOR));
           return { matters: store.matters(args.runId).length };
         },
       );
@@ -362,6 +373,7 @@ export function createActivities({
             question(args.runId),
             store.matters(args.runId).map((matter) => matter.text),
             store.parked(args.runId),
+            askedFor(args.runId),
           );
           const reply = parseJson(await ask(model, "planner", "plan", prompt), planReply);
           const subIds = reply.topics.map((text, index) => {
@@ -685,6 +697,7 @@ export function createActivities({
             parts.map((part) => part.text),
             args.aim,
             open.map((matter) => matter.text),
+            askedFor(args.runId),
           );
           store.lookedAt(open.map((matter) => matter.id));
           const reply = parseJson(await ask(model, "director", "next", prompt), nextReply);
@@ -720,6 +733,8 @@ export function createActivities({
             ? "Writing up the report"
             : "Rewriting the report with what was found since";
       return step({ ...args, kind: "report", label }, async (model) => {
+        const before = store.outlineBefore(args.runId, args.cycle);
+        const earlier = before && standing(args.runId, before.cycle);
         const sections = store.sections(args.runId).map((section) => section.markdown);
         const claims = store.claims(args.runId);
         const prompt = prompts.reportPrompt(
@@ -729,6 +744,7 @@ export function createActivities({
           claims.filter((claim) => claim.status === "unsupported").slice(0, MOST_UNSUPPORTED_SHOWN),
           disagreements(args.runId).slice(0, MOST_DISAGREEMENTS_SHOWN),
           store.matters(args.runId).map((matter) => matter.text),
+          earlier?.findings ?? [],
         );
         const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
         given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);
@@ -744,7 +760,14 @@ export function createActivities({
           `${reportScope(args.runId, args.cycle)}:answer`,
           [{ text: given.answer, label: "", urls: [] }],
         );
-        return { passageIds, answerId };
+        // A finding carried over word for word has been checked already.
+        const kept = new Set(earlier?.findings.map((finding) => finding.text));
+        const fresh = passageIds.filter((id, index) => {
+          if (!kept.has(given.findings[index].text)) return true;
+          store.judgePassage(id, "backed", "");
+          return false;
+        });
+        return { passageIds: fresh, answerId };
       });
     },
 
@@ -802,6 +825,39 @@ export function createActivities({
             store.saveOutline(args.runId, args.cycle, JSON.stringify({ ...given, answer }));
           }
           return {};
+        },
+      );
+    },
+
+    /**
+     * The Writer once more: what the owner asked to be handed, made from the findings that
+     * held up. Null when the owner asked for nothing beyond an answer.
+     */
+    async deliver(
+      args: StepArgs & { cycle: number; again: boolean },
+    ): Promise<{ passageId: string | null } & StepCost> {
+      const wanted = askedFor(args.runId);
+      if (wanted.length === 0) return { passageId: null, costUsd: 0 };
+      return step(
+        { ...args, kind: "write", label: "Putting together what you asked for" },
+        async (model) => {
+          const scope = `${reportScope(args.runId, args.cycle)}:delivered`;
+          const [failed] = args.again ? store.passages(args.runId, scope) : [];
+          const prompt = prompts.deliverPrompt(
+            question(args.runId),
+            wanted,
+            standing(args.runId, args.cycle).findings.map((finding) => finding.text),
+            store.parked(args.runId),
+            failed?.problem || (args.again ? "a fact in it" : ""),
+          );
+          const delivered = (await ask(model, "writer", "deliver", prompt)).trim();
+          if (!delivered) return { passageId: null };
+          const given = outlineOf(args.runId, args.cycle);
+          store.saveOutline(args.runId, args.cycle, JSON.stringify({ ...given, delivered }));
+          const [passageId] = store.setPassages(args.runId, args.again ? `${scope}:again` : scope, [
+            { text: delivered, label: "", urls: [] },
+          ]);
+          return { passageId };
         },
       );
     },

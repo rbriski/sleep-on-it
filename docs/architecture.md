@@ -35,8 +35,11 @@ to the Writer once (`mend`), the section is checked again, and what still
 fails is cut by code (`trim`). The report is written in three steps for the
 same reason: `report` keeps what the model gave, each finding is proofread
 (and rewritten once by `amend` if it fails), the short answer is proofread
-against the findings left (and rewritten by `reanswer` if it fails), and
-`publish` lays out what held up.
+against the findings left (and rewritten by `reanswer` if it fails), what
+the owner asked to be handed is made from those findings and proofread
+against them (`deliver`, once more if it fails), and `publish` lays out what
+held up. Each writing is given the findings of the one before and carries
+them forward; a finding carried word for word is not proofread again.
 
 The account's allowance is watched. `src/providers/usage.ts` asks ChatGPT how
 much of the current window is used (the address Codex's own status uses; it is
@@ -64,7 +67,8 @@ look contradictory, and each pair is compared with its two passages; confirmed
 contradictions are recorded and must be stated in the section and the report.
 
 Before planning, two jobs work from the question alone: what a full answer
-should cover (the `matters` table) and up to three questions for the owner
+should cover (the `matters` table) and what the owner asked to be handed
+(`runs.asked_for`), and up to five questions for the owner
 (kept with the decisions, in `parked`). The workflow waits up to ten minutes (five
 for a nap) for a `begin` signal carrying the owner's answers; the host writes any
 change to the matters before sending it. After each draft, one small job per

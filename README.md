@@ -33,8 +33,9 @@ checks, the larger one plans and writes.
 
 Before it researches anything, the app works out from the question alone what
 a full answer should cover, as several kinds of people who know the subject
-would see it, and up to three things worth asking you first. It shows you
-both and waits (ten minutes overnight, five for a nap): you can answer, remove
+would see it, what you asked to be handed at the end (a plan, a comparison,
+a shortlist), and up to five things worth asking you first. It shows you
+these and waits (ten minutes overnight, five for a nap): you can answer, remove
 what does not matter and add what it missed, then say go. If you have gone to
 bed it starts on its own and keeps the questions for later. After every draft, each
 item on that list is held against the findings and marked covered, thin or
@@ -49,8 +50,11 @@ over, what it could not confirm, a second source for anything resting on one.
 It also researches every answer you might give to the decisions it left you.
 After each look it rewrites the report, and repeats until 6am or until three
 looks in a row add nothing. The report grows with the night: it opens with a
-short answer, then up to 40 findings grouped by topic, each showing the pages
-behind it and how many separate sites agree. The research itself is attached
+short answer, then what you asked for, made in full from the findings (a
+schedule, a table, the steps). After that come up to 80 findings grouped by
+topic, each stated plainly and showing the pages behind it and how many
+separate sites agree; what could not be established is listed once, on its
+own. Each rewrite keeps the earlier findings and adds to them. The research itself is attached
 below as supporting material.
 
 What is written is checked too. Each section is cut into passages, and each
@@ -59,7 +63,9 @@ that says more than they do is rewritten once and, if it still does not hold
 up, taken out. A finding at the top of the report is checked against the
 pages it names, rewritten once if they do not back it, and left out if they
 still do not. The short answer is then checked against the findings that are
-left, and rewritten if it says more than they do. The receipt counts what was
+left, and rewritten if it says more than they do. What you asked for is
+checked the same way, made once more if it fails and left out if it fails
+again. The receipt counts what was
 caught.
 
 A question cannot use up your ChatGPT plan. The app asks ChatGPT how much of

@@ -161,6 +161,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       }),
       parked,
       matters: store.matters(id).map(({ text, coverage }) => ({ text, coverage })),
+      askedFor: run.askedFor,
       askingUntilMs: run.askingUntilMs,
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,

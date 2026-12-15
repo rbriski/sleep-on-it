@@ -14,6 +14,7 @@ export type Purpose =
   | "cover"
   | "next"
   | "report"
+  | "deliver"
   | "proof"
   | "mend";
 

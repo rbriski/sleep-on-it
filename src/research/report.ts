@@ -7,7 +7,12 @@ export interface Findings {
   findings: { topic?: string; text: string; urls: string[] }[];
   assumed: { assumption: string; otherwise: string }[];
   unconfirmed: string[];
+  /** What the owner asked to be handed, produced from the findings, as markdown. */
+  delivered?: string;
 }
+
+/** The heading over what the owner asked to be handed. */
+const ASKED_HEADING = "## What you asked for";
 
 /** The heading the research behind the findings is attached under. */
 export const SUPPORT_HEADING = "## Supporting material";
@@ -21,7 +26,7 @@ function backing(sites: number): string {
 }
 
 /**
- * The report: a page of findings by topic, each with the pages that back it and a count of
+ * The report: the short answer, what the owner asked to be handed, a page of findings by topic, each with the pages that back it and a count of
  * the separate sites they are on, then the research itself as supporting material. A page
  * the run did not read is not accepted as backing, whatever the model says.
  */
@@ -55,6 +60,7 @@ export function layOut(
   );
   const parts = [
     `## The short answer\n${given.answer.trim()}`,
+    given.delivered?.trim() ? `${ASKED_HEADING}\n${given.delivered.trim()}` : "",
     findings.length ? `## Findings\n${findings.join("\n\n")}` : "",
     assumed.length ? `## What I assumed\n${assumed.join("\n")}` : "",
     given.unconfirmed.length

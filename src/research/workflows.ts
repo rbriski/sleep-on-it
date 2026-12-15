@@ -22,6 +22,8 @@ export const beginSignal = defineSignal<[{ answers: { id: string; answer: string
 export const stopSignal = defineSignal("stop");
 
 const MOST_PARKED = 3;
+/** The most questions put to the owner before the research starts. */
+const MOST_ASKS = 5;
 /** How many times writing may wait out a usage limit before the run gives up. */
 const MOST_WRITING_RESTS = 30;
 /** Added to the time a usage limit says it lifts, so the retry does not arrive early. */
@@ -317,7 +319,7 @@ export async function researchRun(input: RunInput): Promise<void> {
     const askId = `${runId}:brief:ask`;
     const [, asked] = await Promise.all([
       optional(mattersId, () => large.matters({ runId, stepId: mattersId })),
-      optional(askId, () => large.clarify({ runId, stepId: askId, most: MOST_PARKED })),
+      optional(askId, () => large.clarify({ runId, stepId: askId, most: MOST_ASKS })),
     ]);
     if (input.briefMs > 0 && researching()) {
       // The owner may answer, change what is to be covered, and say go. If they do not
@@ -337,7 +339,11 @@ export async function researchRun(input: RunInput): Promise<void> {
     try {
       const decided = await patiently(
         () =>
-          large.decide({ runId, stepId: decideId, parkedLeft: MOST_PARKED - unanswered.length }),
+          large.decide({
+            runId,
+            stepId: decideId,
+            parkedLeft: Math.max(0, MOST_PARKED - unanswered.length),
+          }),
         researching,
       );
       parked = [...unanswered, ...decided.parked];
@@ -382,6 +388,17 @@ export async function researchRun(input: RunInput): Promise<void> {
       if ((await failing([written.answerId])).length > 0) {
         const answerId = `${written.answerId}:again`;
         await optional(answerId, () => large.reanswer({ runId, stepId: answerId, cycle }), mayWait);
+      }
+      // What the owner asked to be handed is made from the findings that are left, and
+      // made once more if it says something they do not.
+      for (const again of [false, true]) {
+        const deliverId = `${stepId}:deliver${again ? ":again" : ""}`;
+        const made = await optional(
+          deliverId,
+          () => large.deliver({ runId, stepId: deliverId, cycle, again }),
+          mayWait,
+        );
+        if (!made?.passageId || (await failing([made.passageId])).length === 0) break;
       }
       return local.publish({ runId, kind, cycle });
     };

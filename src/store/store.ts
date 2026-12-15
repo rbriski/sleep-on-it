@@ -39,6 +39,8 @@ export interface Run {
   stoppedEarly: "allowance" | "limit" | null;
   /** While the run is asking the owner before it starts: when it starts on its own. */
   askingUntilMs: number | null;
+  /** What the owner asked to be handed, named before any research. */
+  askedFor: string[];
 }
 
 /** How well the findings cover a matter. */
@@ -274,6 +276,7 @@ const toRun = (row: Row): Run => ({
   version: row.version as number,
   stoppedEarly: (row.stopped_early as Run["stoppedEarly"]) ?? null,
   askingUntilMs: row.status === "asking" ? ((row.asking_until_ms as number | null) ?? null) : null,
+  askedFor: JSON.parse((row.asked_for as string | null) ?? "[]") as string[],
 });
 
 const toPassage = (row: Row): WrittenPassage => ({
@@ -357,6 +360,7 @@ export class Store {
     add("runs", "allowance_now", "REAL");
     add("runs", "stopped_early", "TEXT");
     add("runs", "asking_until_ms", "INTEGER");
+    add("runs", "asked_for", "TEXT");
   }
 
   close(): void {
@@ -433,6 +437,12 @@ export class Store {
   limitUntil(runId: string): number | undefined {
     const [row] = this.#all("SELECT limit_until_ms FROM runs WHERE id = ?", runId);
     return (row?.limit_until_ms as number | null) ?? undefined;
+  }
+
+  /** What the owner asked to be handed: trimmed, without blanks or repeats. */
+  setAskedFor(runId: string, items: string[]): void {
+    const kept = [...new Set(items.map((item) => item.trim()).filter(Boolean))];
+    this.#run("UPDATE runs SET asked_for = ? WHERE id = ?", JSON.stringify(kept), runId);
   }
 
   /** The run has put its questions to the owner, and starts on its own at `untilMs`. */
@@ -785,6 +795,16 @@ export class Store {
       cycle,
     );
     return row?.json as string | undefined;
+  }
+
+  /** The last writing of the report before this one, if there was one. */
+  outlineBefore(runId: string, cycle: number): { cycle: number; json: string } | undefined {
+    const [row] = this.#all(
+      "SELECT cycle, json FROM outlines WHERE run_id = ? AND cycle < ? ORDER BY cycle DESC LIMIT 1",
+      runId,
+      cycle,
+    );
+    return row && { cycle: row.cycle as number, json: row.json as string };
   }
 
   saveSection(sub: Pick<Subquestion, "id" | "runId">, markdown: string): void {

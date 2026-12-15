@@ -213,11 +213,17 @@ function briefHtml(run: RunView): string {
         `<li><span>${h(text)}</span><button class="link" data-action="drop" data-matter="${index}" aria-label="Remove ${h(text)}">Remove</button></li>`,
     )
     .join("");
+  const handing =
+    run.askedFor.length === 0
+      ? ""
+      : `<h3 class="part">What I'll hand you</h3>
+         <ul class="matters">${run.askedFor.map((item) => `<li><span>${h(item)}</span></li>`).join("")}</ul>`;
   const starts = run.askingUntilMs
     ? ` I'll start on my own at ${h(clock(run.askingUntilMs))}.`
     : "";
   return `<div class="decisions brief"><h2>Before I start</h2>
     ${questions}
+    ${handing}
     <h3 class="part">What I mean to cover</h3>
     <p>A full answer should settle each of these. Remove what does not matter to you, and add what I have missed.</p>
     <ul class="matters">${list}</ul>
