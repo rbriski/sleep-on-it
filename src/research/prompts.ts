@@ -417,9 +417,9 @@ ${points.map((point, i) => `${i + 1}. ${point}`).join("\n") || "(none)"}
 
 Does the passage state a fact that has nothing behind it? Read as a careful, fair reader would, not a hostile one.
 
-Answer "unbacked" only if the passage states something checkable that neither the points nor the owner's question give: a number, range, price, date, name, place or count; a measurable superlative or comparison ("the calmest water", "the cheapest", "deeper than"); a cause; or a figure of the writer's own, such as a budget or an estimate, that is not plain arithmetic on the points. Say which in "problem".
+Answer "unbacked" only if the passage states something checkable that neither the points nor the owner's question give: a number, range, price, date, name, place or count; a measurable superlative or comparison ("the fastest", "the cheapest", "larger than"); a cause; or a figure of the writer's own, such as a budget or an estimate, that is not plain arithmetic on the points. Say which in "problem".
 
-Answer "backed" if its facts are in the points or in the owner's question. All of these are fine: rewording; plain arithmetic (a sum, a price for four from a price for one); putting two points together; an everyday inference a point plainly carries (a bus that takes 17 minutes one way takes about that the other way; a tavern 29 metres from the port is close to it); and the writer's recommendation or weighing-up drawn from the points ("the strongest option for the daughters", "the better base"), which is advice, not a fact.
+Answer "backed" if its facts are in the points or in the owner's question. All of these are fine: rewording; plain arithmetic (a sum, a price for four from a price for one); putting two points together; an everyday inference a point plainly carries (something that takes 17 minutes one way takes about that the other way; something 29 metres away is close by); and the writer's recommendation or weighing-up drawn from the points ("the strongest option for this owner", "the better choice"), which is advice, not a fact.
 
 Answer "no-fact" if the passage states no fact at all: only advice, a sentence that leads into a list, or a statement that something was not found or is still missing.
 
