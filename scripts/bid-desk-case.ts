@@ -91,7 +91,7 @@ function shown(brief: Brief): string {
       brief.events,
       (i) => `${i.name}: ${i.when}${i.mandatory ? " (mandatory)" : ""}`,
     ),
-    section("Requirements", brief.requirements, (i) => `${i.text} [binds: ${i.binds}]`),
+    section("Requirements", brief.requirements, (i) => `${i.text} [${i.when}; binds: ${i.binds}]`),
     section("Changes", brief.changes, (i) => i.text),
     section("Open questions", brief.open, (i) => `${i.question} (${i.why})`),
     `\nGaps\n${brief.gaps.map((gap) => `  - ${gap.file}: ${gap.problem}`).join("\n") || "  (none)"}`,
@@ -128,6 +128,8 @@ await signedIn(async (server) => {
         runId,
         solicitationId: chosen.id,
         documents,
+        // These are old packets: each is judged as it stood, not against today's date.
+        asOf: "the day the latest of these documents was issued",
       });
       const steps = ledger.steps(runId);
       const count = (kind: string) => steps.filter((step) => step.kind === kind).length;

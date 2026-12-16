@@ -38,7 +38,7 @@ For each claim give:
 - "text": the claim in one plain sentence, saying what its quote says and no more. Name the party and the work as the quote does. Do not add the site, the date of the document or anything from elsewhere on the page: the site goes in "site".
 - "quote": the passage from the page that says so, copied word for word, 6 to 60 words, from one place on the page. Do not join separate passages and do not tidy the wording.
 - "site": the school site it applies to, copied exactly as it is written somewhere on this page (a title block counts), or "" when it applies to all sites or the page names none.
-- "event": for a dated event only, a short name for it ("job walk", "questions due", "bid due", "bid opening", "prequalification due"); otherwise "".
+- "event": for a dated event only, a short name for it ("job walk", "questions due", "bid due", "bid opening", "prequalification due", "document issued"); otherwise "".
 - "when": for a dated event only, the date and local time as YYYY-MM-DD HH:MM (24-hour; leave the time off when none is stated); otherwise "".
 
 If the page says nothing on the question, give no claims.
@@ -56,7 +56,7 @@ Claim:
 Passage:
 """${quote}"""
 
-Does the passage say what the claim says? The claim may put the passage in plain words and may leave things out. Answer no if the claim says something the passage does not: a party, a site, a date, an amount or a duty that is not in the passage, or a different meaning.
+Does the passage say what the claim says? The claim may put the passage in plain words, may leave things out, may call a listed part by its ordinary name, and may name the party the passage plainly means. Answer no only if the claim says something the passage does not: a party, a site, a date, an amount or a duty that is not in the passage, or a different meaning.
 
 Reply with JSON only:
 {"supported": true}`;
@@ -86,6 +86,7 @@ Reply with JSON only:
 
 /** Everything verified about one solicitation, numbered: the brief an estimator reads. */
 export function briefPrompt(input: {
+  asOf: string;
   trades: string[];
   role: string;
   claims: string;
@@ -96,6 +97,7 @@ export function briefPrompt(input: {
 
 The company's trades: ${input.trades.join(", ")}.
 The company would bid as: ${input.role}.
+The brief is written as of: ${input.asOf}. Judge dates against that day and no other.
 
 Everything verified in the solicitation's documents, numbered, by topic:
 ${input.claims || "(nothing verified)"}
@@ -113,8 +115,8 @@ Give:
 - "sites": each school site covered, once.
 - "scope": each piece of work in the company's trades: the site, the work, base bid or which alternate, who furnishes and installs.
 - "events": each dated event once, as it now stands after any change: its name, its date and time as YYYY-MM-DD HH:MM, whether mandatory.
-- "requirements": each thing a bidder must hold or hand in, and whether it binds the prime, subcontractors or both.
-- "changes": each change that matters to this company, in one sentence.
+- "requirements": what a bidder must hold or hand in, and whether it binds the prime, subcontractors or both. At most 15: first what could stop this company bidding or being listed (licences, certifications, prequalification, mandatory attendance, experience), then what goes in with the bid (forms, security, acknowledgment of each addendum by name). Leave out duties that only arise after award. "when" is "to qualify", "with the bid" or "after award".
+- "changes": each change that matters to this company, in one sentence: what was said before, what is said now, which document changed it and the day that document was issued when a claim gives it. Say so when a change came after the deadline for questions, and when it adds cost before the bid is due.
 - "open": each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters.
 - "recommendation": one of "review for estimate", "resolve a question", "explore as a sub", "recommend pass", with one sentence of reason. Recommend a pass only on a stated exclusion or a plain mismatch with the trades; never on a missing file or a title.
 
@@ -123,7 +125,7 @@ Reply with JSON only:
  "sites": [{"name": "...", "claims": [1]}],
  "scope": [{"site": "...", "work": "...", "basis": "base bid", "by": "...", "claims": [1]}],
  "events": [{"name": "...", "when": "...", "mandatory": false, "claims": [1]}],
- "requirements": [{"text": "...", "binds": "prime", "claims": [1]}],
+ "requirements": [{"text": "...", "binds": "prime", "when": "with the bid", "claims": [1]}],
  "changes": [{"text": "...", "claims": [1, 2]}],
  "open": [{"question": "...", "why": "...", "claims": [1]}],
  "recommendation": {"action": "...", "reason": "...", "claims": [1]}}`;

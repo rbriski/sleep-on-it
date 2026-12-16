@@ -21,7 +21,9 @@ export const briefReply = z.object({
       z.object({ name: z.string(), when: text, mandatory: z.boolean().default(false), ...cited }),
     )
     .default([]),
-  requirements: z.array(z.object({ text: z.string(), binds: text, ...cited })).default([]),
+  requirements: z
+    .array(z.object({ text: z.string(), binds: text, when: text, ...cited }))
+    .default([]),
   changes: z.array(z.object({ text: z.string(), ...cited })).default([]),
   open: z.array(z.object({ question: z.string(), why: text, ...cited })).default([]),
   recommendation: z

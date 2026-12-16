@@ -262,7 +262,9 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
     },
 
     /** The Briefer: the brief an estimator reads, every item held to the claims it names. */
-    async brief(args: StepArgs & { solicitationId: string }): Promise<{ items: number }> {
+    async brief(
+      args: StepArgs & { solicitationId: string; asOf: string },
+    ): Promise<{ items: number }> {
       return step({ ...args, kind: "brief", label: "Writing the bid brief" }, async (client) => {
         const profile = ledger.profile();
         const claims = ledger.standing(args.solicitationId);
@@ -299,6 +301,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
         );
         const { coverage, gaps } = gapsOf(files, unreadable);
         const prompt = prompts.briefPrompt({
+          asOf: args.asOf,
           trades: profile.trades,
           role: profile.role,
           claims: listed,

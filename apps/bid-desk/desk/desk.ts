@@ -49,7 +49,7 @@ export async function checkSolicitation(
   { ledger, now = Date.now }: Pick<DeskDeps, "ledger" | "now">,
   client: Client,
   taskQueue: string,
-  check: { runId: string; solicitationId: string; documents: DocumentRef[] },
+  check: { runId: string; solicitationId: string; documents: DocumentRef[]; asOf?: string },
 ): Promise<Brief> {
   if (!ledger.run(check.runId)) {
     ledger.createRun({
@@ -60,7 +60,8 @@ export async function checkSolicitation(
       version: 1,
     });
   }
-  const input: PacketInput = { ...check, restMs: REST_MS };
+  const asOf = check.asOf ?? new Date(now()).toDateString();
+  const input: PacketInput = { ...check, asOf, restMs: REST_MS };
   const handle = await client.workflow.start("checkPacket", {
     taskQueue,
     workflowId: check.runId,

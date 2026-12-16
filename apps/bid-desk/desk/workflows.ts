@@ -107,7 +107,9 @@ export async function checkPacket(input: PacketInput): Promise<void> {
         ),
       ),
     );
-    await wait(() => large.brief({ runId, stepId: `${runId}:brief`, solicitationId }));
+    await wait(() =>
+      large.brief({ runId, stepId: `${runId}:brief`, solicitationId, asOf: input.asOf }),
+    );
     await local.finish({ runId });
   } catch (error) {
     await local.finish({ runId, failure: (error as Error).message });

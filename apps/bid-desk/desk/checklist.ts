@@ -34,9 +34,9 @@ export const checklist: Topic[] = [
   {
     id: "dates",
     covers:
-      "dated events: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening",
+      "dated events: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening; and the date an addendum, notice or answer to questions was itself issued",
     question:
-      "What dated events does this page set: job walks, prequalification, questions, substitution requests, quotes, submission and bid opening? Give one claim for each event with its date, its local time when stated, where it happens, and whether it is mandatory.",
+      'What dated events does this page set: job walks, prequalification, questions, substitution requests, quotes, submission and bid opening? Give one claim for each event with its date, its local time when stated, where it happens, and whether it is mandatory. If this page shows the date this document itself was issued (an addendum, a notice, answers to questions), give that too, as the event "document issued".',
   },
   {
     id: "requirements",
