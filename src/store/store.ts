@@ -656,6 +656,19 @@ export class Store {
     return this.#all("SELECT * FROM pages WHERE run_id = ? ORDER BY rowid", runId).map(toPage);
   }
 
+  /**
+   * True when this address has been tried for two or more parts of the run's question and
+   * was never read: it is not there, refuses the visit, or says nothing of use.
+   */
+  gaveNothing(runId: string, url: string): boolean {
+    const [row] = this.#all(
+      "SELECT SUM(status = 'read') AS got, SUM(status IN ('empty', 'failed')) AS missed FROM pages WHERE run_id = ? AND url = ?",
+      runId,
+      url,
+    );
+    return Number(row?.got ?? 0) === 0 && Number(row?.missed ?? 0) >= 2;
+  }
+
   setPageStatus(id: string, status: PageStatus): void {
     this.#run("UPDATE pages SET status = ? WHERE id = ?", status, id);
   }

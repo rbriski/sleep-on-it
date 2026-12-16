@@ -1,7 +1,10 @@
 import type { Page } from "./model.ts";
 
-/** Reads a web page as the owner's own browser would see it, or null when it cannot. */
-export type PageReader = (url: string) => Promise<Page | null>;
+/**
+ * Reads a web page as the owner's own browser would see it. "gone" when the site says
+ * there is no such page; null when the browser could not read it.
+ */
+export type PageReader = (url: string) => Promise<Page | "gone" | null>;
 
 /** A page with less text than this is an empty shell. */
 const LEAST_TEXT = 200;
@@ -20,7 +23,8 @@ export function usable(text: string): boolean {
 /**
  * Pages read through the app's own browser window, which the app offers on a local
  * address. Many sites refuse anything that is not a real browser; this one is. Any
- * failure gives null, and the caller falls back to the model's own fetching.
+ * failure gives null, and the caller falls back to the model's own fetching; a page that
+ * is not there is "gone", and nothing more is tried.
  */
 export function browserPages(service: { url: string; token: string }): PageReader {
   return async (url) => {
@@ -32,7 +36,11 @@ export function browserPages(service: { url: string; token: string }): PageReade
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) return null;
-      const page = (await response.json()) as { text?: unknown };
+      const page = (await response.json()) as { text?: unknown; status?: unknown };
+      const status = typeof page.status === "number" ? page.status : 200;
+      // Not found, or removed: what came back is the site's notice, not a page to read.
+      if (status === 404 || status === 410) return "gone";
+      if (status >= 400) return null;
       if (typeof page.text !== "string" || !usable(page.text)) return null;
       return { url, text: page.text };
     } catch {

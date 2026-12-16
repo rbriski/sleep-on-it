@@ -422,9 +422,16 @@ export function createActivities({
           subquestion: part(page.subId).text,
           url: page.url,
         };
+        const nothing = () => {
+          store.setPageStatus(page.id, "failed");
+          return { claimIds: [], failed: true };
+        };
+        // An address that gave other parts of the question nothing will give this one nothing.
+        if (store.gaveNothing(page.runId, page.url)) return nothing();
         // The app's browser gets past sites that refuse anything else. Where there is no
         // browser, or it gets nothing, the model fetches the page itself.
         const shown = (await pages?.(page.url)) ?? undefined;
+        if (shown === "gone") return nothing();
         const result = await readPage(model, policy.reader.size, job, shown);
         // A quote that is not on the page is dropped here, whatever the model says of it.
         const kept = result.claims.filter((claim) => claim.onPage);

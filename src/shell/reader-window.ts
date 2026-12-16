@@ -13,7 +13,7 @@ const CHECK_WAITS = 6;
  * thrown away, with no way to reach the app, open windows, download files or be granted
  * anything it asks for.
  */
-export async function readInBrowser(url: string): Promise<{ text: string } | null> {
+export async function readInBrowser(url: string): Promise<{ text: string; status: number } | null> {
   const own = session.fromPartition(`reader-${randomBytes(8).toString("hex")}`, { cache: false });
   own.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
   own.setPermissionCheckHandler(() => false);
@@ -39,6 +39,11 @@ export async function readInBrowser(url: string): Promise<{ text: string } | nul
   });
   contents.on("will-redirect", (event, address) => {
     if (!web(address)) event.preventDefault();
+  });
+  // What the site answered for the page itself: 200 for a page, 404 for one that is not there.
+  let status = 0;
+  contents.on("did-navigate", (_event, _address, code) => {
+    status = code;
   });
   // The text is there once the page's document is built; pictures, adverts and trackers
   // can go on loading for much longer and are not waited for.
@@ -66,7 +71,7 @@ export async function readInBrowser(url: string): Promise<{ text: string } | nul
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
       text = await seen();
     }
-    return text.trim() ? { text } : null;
+    return text.trim() ? { text, status } : null;
   } catch {
     return null;
   } finally {

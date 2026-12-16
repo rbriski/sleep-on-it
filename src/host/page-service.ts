@@ -13,7 +13,7 @@ const AT_ONCE = 3;
  * and only with the token given to the worker.
  */
 export async function startPageService(
-  read: (url: string) => Promise<{ text: string } | null>,
+  read: (url: string) => Promise<{ text: string; status?: number } | null>,
 ): Promise<{ url: string; token: string; close(): Promise<void> }> {
   const token = randomBytes(24).toString("hex");
   const expected = Buffer.from(`Bearer ${token}`);
@@ -55,7 +55,10 @@ export async function startPageService(
     await turn();
     try {
       const page = await read(url.href).catch(() => null);
-      send(page ? 200 : 502, page ? { text: page.text.slice(0, MOST_TEXT) } : {});
+      send(
+        page ? 200 : 502,
+        page ? { text: page.text.slice(0, MOST_TEXT), status: page.status ?? 200 } : {},
+      );
     } finally {
       done();
     }

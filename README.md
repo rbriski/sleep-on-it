@@ -77,7 +77,9 @@ for roughly one short run a month, it warns you before you ask.
 
 Pages are read in the app's own hidden browser window, as you would see them,
 because many sites turn away anything else. Those pages are loaded from your
-computer and your connection; no reading service sits in between.
+computer and your connection; no reading service sits in between. A page its
+site says is not there is dropped without being read, and an address that has
+given two parts of the question nothing is not tried again that night.
 
 The model is reached through bundled copies of
 [OpenCode](https://opencode.ai), which reads and thinks, and OpenAI's Codex,
