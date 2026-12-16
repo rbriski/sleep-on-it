@@ -52,6 +52,12 @@ Each job is one model call. The app calls the roles "clerks".
 | Writer (report) | all sections, decisions, conflicts | a short answer and up to 80 findings, as data; then what the owner asked to be handed, from the findings | large |
 | Proofreader | one written passage and the claims of the pages it cites | backed, unbacked or no fact to check | large |
 
+The app shows this table itself. "Meet the clerks" on the first screen, and "Who did
+the work" under every report, list each clerk with what it is given, what it hands
+back and who or what judges it; under a report each card also says how many jobs that
+clerk did in the run and what came of them. The words come from `duties` in
+`apps/sleep-on-it/research/policy.ts`.
+
 The Writer also does three repair jobs when the Proofreader finds a fault:
 it mends a section, amends a finding, rewrites the short answer, or makes
 what the owner asked for once more.

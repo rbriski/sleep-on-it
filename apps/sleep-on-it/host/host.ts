@@ -6,6 +6,7 @@ import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
+import { roster } from "./roster.ts";
 import { schedule } from "./schedule.ts";
 import { latest, stages } from "./stages.ts";
 
@@ -103,6 +104,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       report: final ?? store.report(id, "draft") ?? null,
       reportIsFinal: final !== undefined,
       receipt,
+      clerks: roster({ kinds: steps.map((step) => step.kind), receipt }),
     };
   };
 
@@ -128,6 +130,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       .runs()
       .map(({ id, question, status, createdMs }) => ({ id, question, status, createdMs })),
     run: selected ? view(selected) : null,
+    clerks: roster(),
   });
 
   // Each run as last looked at, to notice the moment one finishes or needs the owner.

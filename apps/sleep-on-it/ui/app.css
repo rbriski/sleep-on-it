@@ -565,3 +565,70 @@ body.night .log {
 .coverage {
   margin: 1.5rem 0;
 }
+
+.who {
+  margin-top: 2.5rem;
+}
+.who > summary {
+  cursor: pointer;
+  color: var(--quiet);
+}
+.clerks {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.9rem;
+}
+.clerk {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  padding: 0.9rem 1rem;
+  font-size: 0.92rem;
+}
+.clerk h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.02rem;
+}
+.clerk h3 small {
+  font-weight: normal;
+  color: var(--quiet);
+  margin-left: 0.3rem;
+}
+.clerk .n {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.clerk .job {
+  margin: 0 0 0.6rem;
+}
+.clerk dl {
+  margin: 0;
+}
+.clerk dt {
+  color: var(--quiet);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 0.45rem;
+}
+.clerk dd {
+  margin: 0;
+}
+.clerk .did {
+  margin: 0.7rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px dotted var(--line);
+}
+.clerk details {
+  margin-top: 0.5rem;
+  color: var(--quiet);
+}
+.clerk details p {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}

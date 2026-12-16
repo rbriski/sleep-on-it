@@ -68,6 +68,23 @@ export interface Stage {
   total?: number;
 }
 
+/** One clerk: a small job done by one model call that knows nothing of any other. */
+export interface ClerkView {
+  name: string;
+  job: string;
+  given: string;
+  returns: string;
+  /** Who or what holds its work to account during a run. */
+  checkedBy: string;
+  model: "small" | "large";
+  /** What was measured to choose that model. */
+  measured: string;
+  /** How many jobs it did in the run shown; null when no run is shown. */
+  jobs: number | null;
+  /** What came of them, where the run's counts say. */
+  outcome: string;
+}
+
 export interface RunView extends RunSummary {
   failure: string | null;
   /** Why the research ended before its time, if it did. */
@@ -90,6 +107,8 @@ export interface RunView extends RunSummary {
   report: string | null;
   reportIsFinal: boolean;
   receipt: Receipt;
+  /** Each clerk, and what it did in this run. */
+  clerks: ClerkView[];
   /** What the run is busy with right now, if anything. */
   work: Work | null;
   /** How far along that work is, between 0 and 1. */
@@ -112,4 +131,6 @@ export interface AppState {
   notice: string | null;
   runs: RunSummary[];
   run: RunView | null;
+  /** The clerks and their jobs, for someone who has not asked anything yet. */
+  clerks: ClerkView[];
 }
