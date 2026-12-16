@@ -1,4 +1,5 @@
-import type { ModelClient, ModelReply, ModelRequest, Purpose } from "../../kit/model/model.ts";
+import type { Purpose } from "../../apps/sleep-on-it/research/types.ts";
+import type { ModelClient, ModelReply, ModelRequest } from "../../kit/model/model.ts";
 
 export interface FakeParked {
   question: string;
@@ -52,12 +53,13 @@ export function fakeModel(script: FakeScript = {}) {
   const client: ModelClient = {
     async complete(request): Promise<ModelReply> {
       calls.push(request);
+      const purpose = request.purpose as Purpose;
       const failure = script.fail?.(request, calls.length);
       if (failure) throw failure;
       if (script.delayMs) await new Promise((resolve) => setTimeout(resolve, script.delayMs));
       const reply = (value: unknown, more: Partial<ModelReply> = {}): ModelReply => ({
         text: typeof value === "string" ? value : `Here you go: ${JSON.stringify(value)}`,
-        costUsd: script.cost?.[request.purpose] ?? 0.01,
+        costUsd: script.cost?.[purpose] ?? 0.01,
         searches: 0,
 
         pages: [],
@@ -65,7 +67,7 @@ export function fakeModel(script: FakeScript = {}) {
       });
       // The prompts quote their inputs between triple quotes.
       const quoted = [...request.prompt.matchAll(/"""([\s\S]*?)"""/g)].map((match) => match[1]);
-      switch (request.purpose) {
+      switch (purpose) {
         case "plan":
           return reply({ topics: script.topics ?? ["first", "second", "third"] });
         case "find": {

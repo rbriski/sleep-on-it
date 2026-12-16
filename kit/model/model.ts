@@ -1,28 +1,9 @@
-/** What the research steps need from a model, whoever provides it. */
-export type Purpose =
-  | "plan"
-  | "find"
-  | "read"
-  | "support"
-  | "gap"
-  | "sift"
-  | "compare"
-  | "write"
-  | "decide"
-  | "brief"
-  | "clarify"
-  | "cover"
-  | "next"
-  | "report"
-  | "deliver"
-  | "proof"
-  | "mend";
-
 /** Which model a job goes to. Small jobs go to the smaller model where one is set. */
 export type ModelSize = "small" | "large";
 
 export interface ModelRequest {
-  purpose: Purpose;
+  /** What the job is, in the app's own word for it. Kept with the request for tests and logs. */
+  purpose: string;
   system: string;
   prompt: string;
   /** Let the model search the web for this request. Searches go through Codex. */
