@@ -129,6 +129,8 @@ export function briefPrompt(input: {
   asOf: string;
   trades: string[];
   role: string;
+  /** The titles of the documents that were read, one to a line. */
+  checked: string;
   claims: string;
   changes: string;
   gaps: string;
@@ -139,7 +141,10 @@ The company's trades: ${input.trades.join(", ")}.
 The company would bid as: ${input.role}.
 The brief is written as of: ${input.asOf}. Judge dates against that day and no other.
 
-Everything verified in the solicitation's documents, numbered, by topic:
+The documents checked:
+${input.checked || "(none)"}
+
+Everything verified in those documents, numbered, by topic:
 ${input.claims || "(nothing verified)"}
 
 What changed between documents:
@@ -153,11 +158,12 @@ Write the brief from these claims only. Every item must give the numbers of the 
 Give:
 - "solicitation": the district, the number, the title, each with its claim numbers.
 - "sites": each school site covered, once.
-- "scope": each piece of work in the company's trades: the site, the work, base bid or which alternate, who furnishes and installs.
-- "events": each dated event once, as it now stands after any change: its name, its date and time as YYYY-MM-DD HH:MM, whether mandatory.
+- "scope": each piece of work in the company's trades: the site, the work, base bid or which alternate, who furnishes and installs. Give each specification section or system the claims name in these trades its own item (rigging, a pipe grid, draperies, lighting instruments, dimming and controls, each audiovisual system); do not fold one into another or leave one out.
+- "events": each dated event once, as it now stands after any change: its name, its date and time as YYYY-MM-DD HH:MM, whether mandatory. When no time is stated give the day alone, YYYY-MM-DD; "when" is never blank when a claim gives the day. A period gives two events, its opening and its close. When the documents give two different days for one event and do not settle which holds, give the earlier day, say in the name that the day is disputed, and put the question under "open".
 - "requirements": what a bidder must hold or hand in, and whether it binds the prime, subcontractors or both. At most 15: first what could stop this company bidding or being listed (licences, certifications, prequalification, mandatory attendance, experience), then what goes in with the bid (forms, security, acknowledgment of each addendum by name). Leave out duties that only arise after award. "when" is "to qualify", "with the bid" or "after award".
 - "changes": each change that matters to this company, in one sentence: what was said before, what is said now, which document changed it and the day that document was issued when a claim gives it. Say so when a change came after the deadline for questions, and when it adds cost before the bid is due.
 - "open": each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters.
+- "missing": each document the claims show the bid rests on that is not among the documents checked, once: the rest of a document that says it is an excerpt or a part, a project manual, specifications, plans or drawings, an addendum whose number is skipped. Give the document, and where the claims say a bidder gets it ("" when they do not say). These are unverified: say nothing of what they contain.
 - "recommendation": one of "review for estimate", "resolve a question", "explore as a sub", "recommend pass", with one sentence of reason. Recommend a pass only on a stated exclusion or a plain mismatch with the trades; never on a missing file or a title.
 
 Reply with JSON only:
@@ -168,5 +174,6 @@ Reply with JSON only:
  "requirements": [{"text": "...", "binds": "prime", "when": "with the bid", "claims": [1]}],
  "changes": [{"text": "...", "claims": [1, 2]}],
  "open": [{"question": "...", "why": "...", "claims": [1]}],
+ "missing": [{"document": "...", "where": "...", "claims": [1]}],
  "recommendation": {"action": "...", "reason": "...", "claims": [1]}}`;
 }

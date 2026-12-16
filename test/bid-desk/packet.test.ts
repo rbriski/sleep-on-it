@@ -129,7 +129,8 @@ test("a packet becomes a brief that rests only on passages really in its documen
     );
     const brief = await it.check([spec]);
     // Two pages sorted, one read, three claims found, one dropped by code, one by the checker.
-    assert.equal(it.model.count("screen"), 2);
+    // (Each page is sorted once per round of the checklist, and there are two rounds.)
+    assert.equal(it.model.count("screen"), 4);
     assert.equal(it.model.count("read"), 1);
     assert.equal(it.model.count("support"), 2);
     assert.deepEqual(
@@ -251,7 +252,7 @@ test("what could not be read is an open gap in the brief, never a sign that noth
       ],
     );
     // The page without text was never handed to a model.
-    assert.equal(it.model.count("screen"), 1);
+    assert.equal(it.model.count("screen"), 2);
     assert.match(it.model.calls.at(-1)?.prompt ?? "", /Addendum 1: Could not be fetched/);
 
     none.web.set(spec.url, 403);
@@ -358,6 +359,65 @@ test("a file the owner attached is labelled as supplied, apart from what the des
       it.ledger.files("S-1").map((file) => file.supplied),
       [false, true],
     );
+  } finally {
+    await it.close();
+  }
+});
+
+test("a document that says it is an excerpt, or names documents not checked, leaves the brief partial", async () => {
+  const it = await desk({
+    topics: (page) => (/excerpt|Project Manual/.test(page) ? ["completeness"] : []),
+    brief: () => ({
+      missing: [
+        { document: "Addendum 4 in full", where: "the plan room", claims: [1] },
+        { document: "Project Manual", where: "", claims: [2] },
+        { document: "Made up", where: "", claims: [] },
+      ],
+    }),
+  });
+  try {
+    it.web.set(
+      spec.url,
+      pdf(
+        body("The following is an excerpt from Addendum 4, held in full at the plan room."),
+        body("Bidders shall examine the Project Manual and the plans."),
+      ),
+    );
+    const brief = await it.check([spec]);
+    // Every file was fetched and every page read, yet the packet is not whole.
+    assert.deepEqual(brief.gaps, []);
+    assert.equal(brief.coverage, "partial");
+    assert.deepEqual(
+      brief.missing.map((one) => [one.document, one.where, one.claimIds.length]),
+      [
+        ["Addendum 4 in full", "the plan room", 1],
+        ["Project Manual", "", 1],
+      ],
+    );
+    assert.match(it.model.calls.at(-1)?.prompt ?? "", /The documents checked:\n- Specification/);
+    // A topic added after pages were sorted is sorted for on its own, so nothing is re-read.
+    assert.equal(it.model.count("screen"), 4);
+    assert.equal(it.model.count("read"), 2);
+  } finally {
+    await it.close();
+  }
+});
+
+test("a brief written before the desk last changed how it reads does not stand", async () => {
+  const it = await desk();
+  try {
+    it.web.set(spec.url, pdf(body("Stage rigging is in the base bid.")));
+    const first = await it.check([spec]);
+    // The same brief as an earlier desk would have kept it: with no mark of how it was made.
+    const { made: _, ...old } = first;
+    it.ledger.saveBrief("an-earlier-check", "S-1", JSON.stringify(old), Date.now());
+    const briefs = it.model.count("brief");
+    const reads = it.model.count("read");
+    const second = await it.check([spec]);
+    // The pages are not read again, but the brief is written afresh from what was read.
+    assert.equal(it.model.count("read"), reads);
+    assert.equal(it.model.count("brief"), briefs + 1);
+    assert.equal(second.made, first.made);
   } finally {
     await it.close();
   }

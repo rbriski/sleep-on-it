@@ -38,6 +38,7 @@ export const briefReply = z.object({
     .default([]),
   changes: z.array(z.object({ text: z.string(), ...cited })).default([]),
   open: z.array(z.object({ question: z.string(), why: text, ...cited })).default([]),
+  missing: z.array(z.object({ document: z.string(), where: text, ...cited })).default([]),
   recommendation: z
     .object({ action: text, reason: text, ...cited })
     .default({ action: "", reason: "", claims: [] }),
@@ -73,8 +74,15 @@ export interface Brief {
   requirements: Sourced<Reply["requirements"][number]>[];
   changes: Sourced<Reply["changes"][number]>[];
   open: Sourced<Reply["open"][number]>[];
+  /**
+   * Documents the packet names or belongs to that were not among those checked: the rest
+   * of an excerpt, a manual, plans. Each is unverified, never taken as saying nothing.
+   */
+  missing: Sourced<Reply["missing"][number]>[];
   recommendation: Sourced<Reply["recommendation"]>;
   coverage: Coverage;
+  /** How the desk read and wrote when this was made; a brief made another way does not stand. */
+  made: string;
   gaps: Gap[];
   /** Files the owner attached, by title. The desk did not fetch these. */
   supplied: string[];
@@ -90,7 +98,7 @@ export interface Brief {
 export function sourced(
   reply: Reply,
   idOf: (number: number) => string | undefined,
-): Omit<Brief, "coverage" | "gaps" | "supplied" | "routing"> {
+): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing"> {
   const ids = (numbers: number[]) => [
     ...new Set(numbers.map(idOf).filter((id): id is string => id !== undefined)),
   ];
@@ -114,6 +122,7 @@ export function sourced(
     requirements: keep(reply.requirements),
     changes: keep(reply.changes),
     open: keep(reply.open),
+    missing: keep(reply.missing),
     // A recommendation with nothing behind it can only be to find out more.
     recommendation: unsourced
       ? {
@@ -129,6 +138,8 @@ export function sourced(
 export function gapsOf(
   files: FileVersion[],
   unreadable: Map<string, number[]>,
+  /** How many documents the packet names that were not among those checked. */
+  notChecked: number,
 ): { coverage: Coverage; gaps: Gap[] } {
   const gaps: Gap[] = [];
   for (const file of files) {
@@ -157,7 +168,7 @@ export function gapsOf(
   const coverage: Coverage =
     files.length > 0 && fetched.length === 0
       ? "source unavailable"
-      : gaps.length
+      : gaps.length || notChecked
         ? "partial"
         : "all identified files checked";
   return { coverage, gaps };

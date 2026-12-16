@@ -16,7 +16,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const data = here("../.data/bid-desk");
 const ledger = new Ledger(`${data}/ledger.sqlite`);
 
-type Section = "sites" | "scope" | "events" | "requirements" | "changes" | "open";
+type Section = "sites" | "scope" | "events" | "requirements" | "changes" | "open" | "missing";
 /** A brief with each item flattened to its words and the passages behind it. */
 interface View {
   brief: Brief;
@@ -35,18 +35,26 @@ function view(brief: Brief): View {
     const words = Object.values(rest).join(" | ");
     return `${words} ${withQuotes ? quotes(claimIds) : ""}`.replace(/\s+/g, " ").toLowerCase();
   };
-  const sections: Section[] = ["sites", "scope", "events", "requirements", "changes", "open"];
+  const sections: Section[] = [
+    "sites",
+    "scope",
+    "events",
+    "requirements",
+    "changes",
+    "open",
+    "missing",
+  ];
   const head = [brief.solicitation, brief.recommendation].map((one) => flat(one, false));
   const gaps = brief.gaps.map((gap) => `${gap.file} ${gap.problem}`.toLowerCase());
   const every = (withQuotes: boolean) =>
     [
       ...head,
       ...gaps,
-      ...sections.flatMap((s) => brief[s].map((item) => flat(item, withQuotes))),
+      ...sections.flatMap((s) => (brief[s] ?? []).map((item) => flat(item, withQuotes))),
     ].join("\n");
   return {
     brief,
-    items: (section) => brief[section].map((item) => flat(item, true)),
+    items: (section) => (brief[section] ?? []).map((item) => flat(item, true)),
     all: every(true),
     said: every(false),
   };
@@ -229,14 +237,14 @@ const expected: Record<string, Condition[]> = {
     [
       "Addendum 4 flagged as an excerpt",
       (v) =>
-        has(v.said, /addendum (no\. ?)?0?4[^\n]*(excerpt|partial|incomplete|not complete|full)/),
+        has(v.said, /addendum (no\. ?|#)?0?4[^\n]*(excerpt|partial|incomplete|not complete|full)/),
     ],
     [
       "the full version is sought on the plan site",
       (v) =>
         some(
           v,
-          ["open"],
+          ["open", "missing"],
           /plan ?(room|site|holder)|full (addendum|version|document)|complete (addendum|document)/,
         ),
     ],
@@ -322,6 +330,7 @@ const expected: Record<string, Condition[]> = {
     [
       "the manual and plans are flagged as unverified",
       (v) =>
+        some(v, ["missing"], /manual|plans|drawings|specifications/) ||
         has(
           v.said,
           /(manual|plans|drawings|specifications)[^\n]*(not (supplied|provided|included|verified|read|reviewed|available)|unverified|unread)/,
