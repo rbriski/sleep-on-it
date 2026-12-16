@@ -271,7 +271,7 @@ export function openCode(options: {
             system: request_.system,
             parts: [{ type: "text", text: request_.prompt }],
           },
-          300_000,
+          request_.longestMs ?? 300_000,
         )) as Message;
         const error = message.info?.error;
         if (error) {
