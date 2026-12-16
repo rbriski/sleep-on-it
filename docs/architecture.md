@@ -22,11 +22,11 @@ loads each page in a hidden window and takes the text a person would see. The
 window is sandboxed in a throwaway session and can reach nothing in the app,
 open nothing, download nothing and be granted nothing. The worker is a separate
 process, so the host offers the reader to it on a local address with a token
-(`src/host/page-service.ts`). A refusal or security-check screen counts as no
+(`kit/web/page-service.ts`). A refusal or security-check screen counts as no
 page, and then, or when there is no browser (tests, `npm run live-run`), the
 model fetches the page itself through OpenCode.
 
-Writing is checked after the fact. `src/research/passages.ts` cuts a section
+Writing is checked after the fact. `apps/sleep-on-it/research/passages.ts` cuts a section
 into passages by code, each ending at the links it cites, so a passage can be
 taken out again exactly. The Proofreader (one call per passage, the large
 model, `npm run eval:proof` for its score) is shown the owner's question, the
@@ -41,7 +41,7 @@ against them (`deliver`, once more if it fails), and `publish` lays out what
 held up. Each writing is given the findings of the one before and carries
 them forward; a finding carried word for word is not proofread again.
 
-The account's allowance is watched. `src/providers/usage.ts` asks ChatGPT how
+The account's allowance is watched. `kit/model/usage.ts` asks ChatGPT how
 much of the current window is used (the address Codex's own status uses; it is
 not a published interface, so no answer means no cap). The workflow reads it
 before each round and each rewrite and ends the research once the run has used
@@ -82,7 +82,7 @@ report. Code alternates what the model is asked for: sides of the question not
 yet covered, then what would found the findings better (depth on the
 recommendation, rivals, what is missing, a second source). Three loops in a
 row that add nothing end the night early. The report is laid out by code
-(`src/research/report.ts`): the model gives findings by topic and the pages
+(`apps/sleep-on-it/research/report.ts`): the model gives findings by topic and the pages
 each rests on; code drops any page the run did not read, counts the separate
 sites, and attaches the sections as supporting material.
 
@@ -90,7 +90,7 @@ Every job is one model call with no memory of any other, and its step ID names
 its input (`read:<page>`, `check:<claim>`), so the same job cannot be issued
 twice. Three task queues pace the work against the account's usage limit: one
 for searches, one for the many small reading and checking jobs, one for
-workflows and the larger model. `src/research/policy.ts` records which model
+workflows and the larger model. `apps/sleep-on-it/research/policy.ts` records which model
 does each job and the measurement behind it.
 
 The app's own SQLite database is the record of every run: steps, the ledger of
@@ -106,19 +106,31 @@ app never holds a password or a key.
 
 ## Layers
 
+The code is in two parts. `kit/` is the foundation: Temporal, the model, web
+pages, the record of runs and steps, and the wrapper every job runs in. It
+knows nothing about research and never imports from an app
+(`test/kit.test.ts` holds it to that). `apps/sleep-on-it/` is this app: its
+workflows, clerks, prompts, ledger and screens. A second app would sit beside
+it in `apps/` and bring the same four things.
+
 <!-- structure:layers:begin -->
 | Layer | Files | Owns | Must not |
 | --- | --- | --- | --- |
-| shell | `src/shell/locations.ts`, `src/shell/main.ts`, `src/shell/preload.ts`, `src/shell/reader-window.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
-| host | `src/host/activity.ts`, `src/host/host.ts`, `src/host/page-service.ts`, `src/host/protocol.ts`, `src/host/schedule.ts`, `src/host/stages.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
-| engine | `src/engine/engine.ts`, `src/engine/lease.ts`, `src/engine/ports.ts`, `src/engine/process.ts` | Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps. | Know anything about research, the model or the screens. |
-| research | `src/research/activities.ts`, `src/research/clerks.ts`, `src/research/passages.ts`, `src/research/policy.ts`, `src/research/prompts.ts`, `src/research/report.ts`, `src/research/types.ts`, `src/research/worker.ts`, `src/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
-| providers | `src/providers/browser.ts`, `src/providers/codex.ts`, `src/providers/model.ts`, `src/providers/opencode.ts`, `src/providers/usage.ts` | The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job. | Store anything or decide what to research. |
-| store | `src/store/store.ts` | The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports. | Decide behaviour. |
-| ui | `src/ui/app.ts`, `src/ui/format.ts`, `src/ui/graph.ts`, `src/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
+| kit/engine | `kit/engine/engine.ts`, `kit/engine/lease.ts`, `kit/engine/ports.ts`, `kit/engine/process.ts` | Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. | Import from an app, or know anything about what an app does, the model or the screens. |
+| kit/model | `kit/model/codex.ts`, `kit/model/model.ts`, `kit/model/opencode.ts`, `kit/model/usage.ts` | The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job. | Import from an app, store anything or decide what a job is for. |
+| kit/web | `kit/web/browser.ts`, `kit/web/page-service.ts`, `kit/web/pdf.ts` | Reading web pages: the page as the app's browser saw it, offered to the worker on a local address, and the text of a PDF. | Import from an app or Electron, or decide what is worth reading. |
+| kit/runs | `kit/runs/runs.ts` | The record every app keeps: runs, each run's steps, questions set aside for the owner, and wakes. An app extends it with tables of its own. | Import from an app, or hold a table only one app needs. |
+| kit/steps | `kit/steps/step.ts` | The wrapper every job runs in: saved under its step ID, never paid for twice, stopped when it keeps failing the same way, and a usage limit passed on with when it lifts. | Import from an app or know what any job is for. |
+| kit/stack | `kit/stack/stack.ts`, `kit/stack/worker.ts` | Starting what a run stands on (Temporal, the app's worker, the model, the page service) and telling the worker where each is. | Import from an app or decide what runs. |
+| kit/desktop | `kit/desktop/reader-window.ts` | What an Electron app on the kit needs that is not particular to it: the hidden window that reads a page. | Import from an app. |
+| sleep-on-it/shell | `apps/sleep-on-it/shell/locations.ts`, `apps/sleep-on-it/shell/main.ts`, `apps/sleep-on-it/shell/preload.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
+| sleep-on-it/host | `apps/sleep-on-it/host/activity.ts`, `apps/sleep-on-it/host/host.ts`, `apps/sleep-on-it/host/protocol.ts`, `apps/sleep-on-it/host/schedule.ts`, `apps/sleep-on-it/host/stages.ts` | Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service. | Import Electron or hold research logic. |
+| sleep-on-it/research | `apps/sleep-on-it/research/activities.ts`, `apps/sleep-on-it/research/clerks.ts`, `apps/sleep-on-it/research/passages.ts`, `apps/sleep-on-it/research/policy.ts`, `apps/sleep-on-it/research/prompts.ts`, `apps/sleep-on-it/research/report.ts`, `apps/sleep-on-it/research/types.ts`, `apps/sleep-on-it/research/worker.ts`, `apps/sleep-on-it/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
+| sleep-on-it/store | `apps/sleep-on-it/store/store.ts` | The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports. | Decide behaviour. |
+| sleep-on-it/ui | `apps/sleep-on-it/ui/app.ts`, `apps/sleep-on-it/ui/format.ts`, `apps/sleep-on-it/ui/graph.ts`, `apps/sleep-on-it/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
 <!-- structure:layers:end -->
 
-Only `src/shell/` imports Electron. Everything else takes what it needs as
+Only `apps/sleep-on-it/shell/` and `kit/desktop/` import Electron. Everything else takes what it needs as
 arguments, so it runs under `node --test` with fakes.
 
 ## Rules of thumb

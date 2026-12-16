@@ -15,7 +15,7 @@ import { build } from "esbuild";
 async function buildWorker(out) {
   await mkdir(out, { recursive: true });
   await build({
-    entryPoints: ["src/research/worker.ts"],
+    entryPoints: ["apps/sleep-on-it/research/worker.ts"],
     outfile: join(out, "worker.mjs"),
     bundle: true,
     platform: "node",
@@ -25,7 +25,7 @@ async function buildWorker(out) {
   });
   const { bundleWorkflowCode } = await import("@temporalio/worker");
   const { code } = await bundleWorkflowCode({
-    workflowsPath: join(process.cwd(), "src", "research", "workflows.ts"),
+    workflowsPath: join(process.cwd(), "apps", "sleep-on-it", "research", "workflows.ts"),
     logger: {
       log() {},
       trace() {},
@@ -50,24 +50,25 @@ await mkdir("dist/ui", { recursive: true });
 const node = { bundle: true, platform: "node", format: "cjs", target: "node24" };
 await build({
   ...node,
-  entryPoints: ["src/shell/main.ts"],
+  entryPoints: ["apps/sleep-on-it/shell/main.ts"],
   outfile: "dist/main.cjs",
   // Temporal's client loads its own files at run time, so it stays in node_modules.
   external: ["electron", "@temporalio/*"],
 });
 await build({
   ...node,
-  entryPoints: ["src/shell/preload.ts"],
+  entryPoints: ["apps/sleep-on-it/shell/preload.ts"],
   outfile: "dist/preload.cjs",
   external: ["electron"],
 });
 await build({
-  entryPoints: ["src/ui/app.ts"],
+  entryPoints: ["apps/sleep-on-it/ui/app.ts"],
   outfile: "dist/ui/app.js",
   bundle: true,
   platform: "browser",
   format: "iife",
   target: "chrome140",
 });
-for (const file of ["index.html", "app.css"]) await copyFile(`src/ui/${file}`, `dist/ui/${file}`);
+for (const file of ["index.html", "app.css"])
+  await copyFile(`apps/sleep-on-it/ui/${file}`, `dist/ui/${file}`);
 if (mode === "--packaged") await buildWorker("dist");

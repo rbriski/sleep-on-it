@@ -1,4 +1,4 @@
-import type { ModelClient, ModelSize, Page, Source } from "../providers/model.ts";
+import type { ModelClient, ModelSize, Page, Source } from "../../../kit/model/model.ts";
 import * as prompts from "./prompts.ts";
 
 /** A claim a page makes, with the passage that says so. */

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { availablePort } from "../src/engine/ports.ts";
-import { ModelError } from "../src/providers/model.ts";
+import { availablePort } from "../kit/engine/ports.ts";
+import { ModelError } from "../kit/model/model.ts";
 import {
   isConnected,
   openCode,
@@ -15,7 +15,7 @@ import {
   signIn,
   signOut,
   waitForOpenCode,
-} from "../src/providers/opencode.ts";
+} from "../kit/model/opencode.ts";
 
 const children: ChildProcess[] = [];
 const roots: string[] = [];

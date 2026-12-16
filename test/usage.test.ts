@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { allowance } from "../src/providers/usage.ts";
+import { allowance } from "../kit/model/usage.ts";
 
 /** A stand-in for ChatGPT's usage address, and a saved sign-in to ask it with. */
 async function setup(

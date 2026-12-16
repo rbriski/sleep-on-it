@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ModelClient, ModelReply, ModelRequest } from "../src/providers/model.ts";
-import { checkClaim, findPages, quoteOnPage, readPage } from "../src/research/clerks.ts";
+import {
+  checkClaim,
+  findPages,
+  quoteOnPage,
+  readPage,
+} from "../apps/sleep-on-it/research/clerks.ts";
+import type { ModelClient, ModelReply, ModelRequest } from "../kit/model/model.ts";
 
 const page =
   "# Heat pumps\n\nAs it transfers rather than generates heat, it is more energy-efficient than " +

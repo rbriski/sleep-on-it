@@ -7,10 +7,10 @@
 //   npm run eval:proof -- <folder of pairs from eval:clerks> [small|large]
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
-import { passages } from "../src/research/passages.ts";
-import { proofPrompt, system } from "../src/research/prompts.ts";
-import { Store } from "../src/store/store.ts";
+import { passages } from "../apps/sleep-on-it/research/passages.ts";
+import { proofPrompt, system } from "../apps/sleep-on-it/research/prompts.ts";
+import { Store } from "../apps/sleep-on-it/store/store.ts";
+import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../kit/model/opencode.ts";
 import { signedIn } from "./signed-in.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));

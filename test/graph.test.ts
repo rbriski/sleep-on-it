@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { RunView } from "../src/host/protocol.ts";
-import { latest, stages } from "../src/host/stages.ts";
-import type { PartProgress } from "../src/store/store.ts";
-import { graphSvg } from "../src/ui/graph.ts";
+import type { RunView } from "../apps/sleep-on-it/host/protocol.ts";
+import { latest, stages } from "../apps/sleep-on-it/host/stages.ts";
+import type { PartProgress } from "../apps/sleep-on-it/store/store.ts";
+import { graphSvg } from "../apps/sleep-on-it/ui/graph.ts";
 
 type Steps = RunView["steps"];
 const step = (

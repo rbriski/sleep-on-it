@@ -292,7 +292,7 @@ In each case the owner is told why the run stopped early.
 
 ## Which model does which job, and why
 
-Every row of `src/research/policy.ts` records the evidence for its model. As
+Every row of `apps/sleep-on-it/research/policy.ts` records the evidence for its model. As
 of 2026-12-11:
 
 | Clerk | Model | Evidence |

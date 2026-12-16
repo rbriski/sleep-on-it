@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { EngineBusyError, startEngine } from "../src/engine/engine.ts";
+import { EngineBusyError, startEngine } from "../kit/engine/engine.ts";
 import { engineOptions } from "./fixtures/engine-options.ts";
 
 async function workspace() {

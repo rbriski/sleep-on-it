@@ -1,4 +1,4 @@
-import type { ModelClient, ModelReply, ModelRequest, Purpose } from "../../src/providers/model.ts";
+import type { ModelClient, ModelReply, ModelRequest, Purpose } from "../../kit/model/model.ts";
 
 export interface FakeParked {
   question: string;

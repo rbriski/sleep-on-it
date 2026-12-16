@@ -4,13 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { codexSearch, searchingWith } from "../src/providers/codex.ts";
-import {
-  type ModelClient,
-  ModelError,
-  type ModelRequest,
-  retryAt,
-} from "../src/providers/model.ts";
+import { codexSearch, searchingWith } from "../kit/model/codex.ts";
+import { type ModelClient, ModelError, type ModelRequest, retryAt } from "../kit/model/model.ts";
 
 const roots: string[] = [];
 after(() => {

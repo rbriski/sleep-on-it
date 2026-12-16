@@ -11,10 +11,10 @@ import {
   powerSaveBlocker,
   shell,
 } from "electron";
+import { readInBrowser } from "../../../kit/desktop/reader-window.ts";
+import { USAGE_URL } from "../../../kit/model/usage.ts";
 import { type Host, startHost } from "../host/host.ts";
-import { USAGE_URL } from "../providers/usage.ts";
 import { locations } from "./locations.ts";
-import { readInBrowser } from "./reader-window.ts";
 
 // Electron wiring only: the window, the bridge to the screens, sleep and wake. Anything that decides what the app does lives in the host.
 

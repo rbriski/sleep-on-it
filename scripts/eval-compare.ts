@@ -5,9 +5,9 @@
 //   npm run eval:compare -- <run id> [small]      (small: the small model does the sifting too)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
-import { comparePrompt, siftPrompt, system } from "../src/research/prompts.ts";
-import { Store } from "../src/store/store.ts";
+import { comparePrompt, siftPrompt, system } from "../apps/sleep-on-it/research/prompts.ts";
+import { Store } from "../apps/sleep-on-it/store/store.ts";
+import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../kit/model/opencode.ts";
 import { signedIn } from "./signed-in.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));

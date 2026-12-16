@@ -5,13 +5,13 @@
 //   npm run eval:collect
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { codexSearch } from "../src/providers/codex.ts";
-import type { ModelClient, ModelRequest } from "../src/providers/model.ts";
-import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
-import { findPages, readPage } from "../src/research/clerks.ts";
+import { findPages, readPage } from "../apps/sleep-on-it/research/clerks.ts";
+import { codexSearch } from "../kit/model/codex.ts";
+import type { ModelClient, ModelRequest } from "../kit/model/model.ts";
+import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../kit/model/opencode.ts";
 import { signedIn } from "./signed-in.ts";
 
-const work = fileURLToPath(new URL("../evals/work/", import.meta.url));
+const work = fileURLToPath(new URL("../evals/work", import.meta.url));
 const PAGES_EACH = 4;
 const AT_ONCE = 2;
 
@@ -85,7 +85,7 @@ await signedIn(async (server) => {
   const sizes = { large: DEFAULT_MODEL, small: FALLBACK_MODEL };
   const targets: { id: string; question: string; subquestion: string; url: string }[] = [];
   // Searches go through Codex, on the sign-in OpenCode keeps.
-  const data = fileURLToPath(new URL("../.data/app/", import.meta.url));
+  const data = fileURLToPath(new URL("../.data/app", import.meta.url));
   const searcher = codexSearch({
     command: fileURLToPath(
       new URL(

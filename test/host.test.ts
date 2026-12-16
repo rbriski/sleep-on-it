@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Host, startHost } from "../src/host/host.ts";
-import type { AppState } from "../src/host/protocol.ts";
-import { WORKFLOW_VERSION } from "../src/research/types.ts";
-import { Store } from "../src/store/store.ts";
+import { type Host, startHost } from "../apps/sleep-on-it/host/host.ts";
+import type { AppState } from "../apps/sleep-on-it/host/protocol.ts";
+import { WORKFLOW_VERSION } from "../apps/sleep-on-it/research/types.ts";
+import { Store } from "../apps/sleep-on-it/store/store.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const node = ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"];
@@ -33,7 +33,7 @@ async function app(
     engine: {
       temporalBinary: here("../vendor/temporal"),
       nodeBinary: process.execPath,
-      workerArgs: [...node, here("../src/research/worker.ts")],
+      workerArgs: [...node, here("../apps/sleep-on-it/research/worker.ts")],
     },
     openCode: {
       command: process.execPath,

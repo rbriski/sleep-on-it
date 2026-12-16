@@ -2,14 +2,14 @@
 // hands the caller its address, and stops it afterwards.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { availablePort } from "../src/engine/ports.ts";
-import { childEnvironment, startProcess } from "../src/engine/process.ts";
+import { availablePort } from "../kit/engine/ports.ts";
+import { childEnvironment, startProcess } from "../kit/engine/process.ts";
 import {
   isConnected,
   type OpenCodeServer,
   openCodeService,
   waitForOpenCode,
-} from "../src/providers/opencode.ts";
+} from "../kit/model/opencode.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { pdfPage, pdfText } from "../src/providers/pdf.ts";
+import { pdfPage, pdfText } from "../kit/web/pdf.ts";
 
 /** A one-page PDF that says the lines given. */
 function pdf(lines: string[]): Uint8Array {

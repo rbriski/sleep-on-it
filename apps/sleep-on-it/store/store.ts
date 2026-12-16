@@ -1,8 +1,24 @@
-import { chmodSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import {
+  type Run as KitRun,
+  type Step as KitStep,
+  type Row,
+  RunLog,
+  toRun as toKitRun,
+} from "../../../kit/runs/runs.ts";
 
-/** `asking`: the run has put its questions to the owner and has not begun researching. */
-export type RunStatus = "running" | "asking" | "waiting" | "done" | "failed";
+export type { Parked, RunStatus, StepStatus } from "../../../kit/runs/runs.ts";
+
+export interface Run extends KitRun {
+  /** What the owner asked to be handed, named before any research. */
+  askedFor: string[];
+}
+export type Step = KitStep<StepKind>;
+
+const toRun = (row: Row): Run => ({
+  ...toKitRun(row),
+  askedFor: JSON.parse((row.asked_for as string | null) ?? "[]") as string[],
+});
+
 export type StepKind =
   | "plan"
   | "find"
@@ -19,29 +35,7 @@ export type StepKind =
   | "report"
   | "proof"
   | "rest";
-export type StepStatus = "running" | "done" | "failed";
 export type ReportKind = "draft" | "final";
-
-export interface Run {
-  id: string;
-  question: string;
-  deadlineMs: number;
-  status: RunStatus;
-  failure: string | null;
-  createdMs: number;
-  finishedMs: number | null;
-  /** Which version of the research workflow started the run. */
-  version: number;
-  /**
-   * Why the research ended before its time, if it did: the run had used its share of the
-   * account's allowance, or the account's usage limit would not lift in time.
-   */
-  stoppedEarly: "allowance" | "limit" | null;
-  /** While the run is asking the owner before it starts: when it starts on its own. */
-  askingUntilMs: number | null;
-  /** What the owner asked to be handed, named before any research. */
-  askedFor: string[];
-}
 
 /** How well the findings cover a matter. */
 export type Coverage = "settled" | "thin" | "missing";
@@ -55,22 +49,6 @@ export interface Matter {
   coverage: Coverage | null;
   /** How many times a look further has been sent after it. */
   looks: number;
-}
-
-export interface Step {
-  id: string;
-  runId: string;
-  kind: StepKind;
-  label: string;
-  status: StepStatus;
-  attempts: number;
-  costUsd: number;
-  searches: number;
-  startedMs: number;
-  finishedMs: number | null;
-  result: unknown;
-  /** Why the latest attempt failed. Cleared when the step succeeds. */
-  error: string | null;
 }
 
 /** One part of the owner's question, researched on its own. */
@@ -147,16 +125,6 @@ export interface Conflict {
   note: string;
 }
 
-export interface Parked {
-  id: string;
-  runId: string;
-  question: string;
-  options: string[];
-  assumption: string;
-  why: string;
-  answer: string | null;
-}
-
 /** Where the research stood each time the report was written: the totals so far. */
 export interface Cycle {
   n: number;
@@ -195,22 +163,7 @@ export interface Receipt {
   caught: number;
 }
 
-type Row = Record<string, string | number | null>;
-
 const schema = `
-CREATE TABLE IF NOT EXISTS runs (
-  id TEXT PRIMARY KEY, question TEXT NOT NULL,
-  deadline_ms INTEGER NOT NULL, status TEXT NOT NULL, failure TEXT,
-  created_ms INTEGER NOT NULL, finished_ms INTEGER, version INTEGER NOT NULL DEFAULT 1
-);
-CREATE TABLE IF NOT EXISTS steps (
-  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL,
-  label TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL,
-  cost_usd REAL NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0,
-  started_ms INTEGER NOT NULL, finished_ms INTEGER, result TEXT, error TEXT,
-  error_repeats INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS steps_by_run ON steps(run_id, started_ms);
 CREATE TABLE IF NOT EXISTS subquestions (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL,
   pass INTEGER NOT NULL DEFAULT 1
@@ -253,31 +206,11 @@ CREATE TABLE IF NOT EXISTS matters (
   id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), text TEXT NOT NULL,
   n INTEGER NOT NULL, coverage TEXT, looks INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS parked (
-  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), question TEXT NOT NULL,
-  options TEXT NOT NULL, assumption TEXT NOT NULL, why TEXT NOT NULL, answer TEXT,
-  created_ms INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS reports (
   run_id TEXT NOT NULL REFERENCES runs(id), kind TEXT NOT NULL, markdown TEXT NOT NULL,
   created_ms INTEGER NOT NULL, PRIMARY KEY (run_id, kind)
 );
-CREATE TABLE IF NOT EXISTS wakes (at_ms INTEGER NOT NULL);
 `;
-
-const toRun = (row: Row): Run => ({
-  id: row.id as string,
-  question: row.question as string,
-  deadlineMs: row.deadline_ms as number,
-  status: row.status as RunStatus,
-  failure: row.failure as string | null,
-  createdMs: row.created_ms as number,
-  finishedMs: row.finished_ms as number | null,
-  version: row.version as number,
-  stoppedEarly: (row.stopped_early as Run["stoppedEarly"]) ?? null,
-  askingUntilMs: row.status === "asking" ? ((row.asking_until_ms as number | null) ?? null) : null,
-  askedFor: JSON.parse((row.asked_for as string | null) ?? "[]") as string[],
-});
 
 const toPassage = (row: Row): WrittenPassage => ({
   id: row.id as string,
@@ -316,153 +249,42 @@ const toClaim = (row: Row): Claim => ({
   status: row.status as ClaimStatus,
 });
 
-const toStep = (row: Row): Step => ({
-  id: row.id as string,
-  runId: row.run_id as string,
-  kind: row.kind as StepKind,
-  label: row.label as string,
-  status: row.status as StepStatus,
-  attempts: row.attempts as number,
-  costUsd: row.cost_usd as number,
-  searches: row.searches as number,
-  startedMs: row.started_ms as number,
-  finishedMs: row.finished_ms as number | null,
-  result: row.result === null ? undefined : JSON.parse(row.result as string),
-  error: (row.error as string | null) ?? null,
-});
-
 /**
- * The app's record of every run. The worker writes it and the app reads it, from two
- * processes, so it uses write-ahead logging and waits briefly for the other side.
+ * The app's record of every run: the kit's runs, steps and questions, and the ledger of
+ * what the research found.
  */
-export class Store {
-  #db: DatabaseSync;
-
+export class Store extends RunLog<StepKind> {
   constructor(path: string) {
-    this.#db = new DatabaseSync(path);
-    if (path !== ":memory:") chmodSync(path, 0o600);
-    this.#db.exec(
-      "PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;",
-    );
-    this.#db.exec(schema);
-    // Databases made before a column existed get it added here.
-    const add = (table: string, name: string, definition: string) => {
-      const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-      if (columns.some((column) => column.name === name)) return;
-      this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
-    };
-    add("steps", "error", "TEXT");
-    add("steps", "error_repeats", "INTEGER NOT NULL DEFAULT 0");
-    add("runs", "version", "INTEGER NOT NULL DEFAULT 1");
-    add("subquestions", "pass", "INTEGER NOT NULL DEFAULT 1");
-    add("runs", "limit_until_ms", "INTEGER");
-    add("runs", "allowance_start", "REAL");
-    add("runs", "allowance_now", "REAL");
-    add("runs", "stopped_early", "TEXT");
-    add("runs", "asking_until_ms", "INTEGER");
-    add("runs", "asked_for", "TEXT");
+    super(path);
+    this.exec(schema);
+    this.addColumn("subquestions", "pass", "INTEGER NOT NULL DEFAULT 1");
+    this.addColumn("runs", "asked_for", "TEXT");
   }
 
-  close(): void {
-    this.#db.close();
-  }
-
-  #all(sql: string, ...values: (string | number | null)[]): Row[] {
-    return this.#db.prepare(sql).all(...values) as Row[];
-  }
-
-  #run(sql: string, ...values: (string | number | null)[]): void {
-    this.#db.prepare(sql).run(...values);
-  }
-
-  createRun(run: Pick<Run, "id" | "question" | "deadlineMs" | "createdMs" | "version">): void {
-    this.#run(
-      "INSERT INTO runs (id, question, deadline_ms, status, created_ms, version) VALUES (?, ?, ?, 'running', ?, ?)",
-      run.id,
-      run.question,
-      run.deadlineMs,
-      run.createdMs,
-      run.version,
-    );
-  }
-
-  run(id: string): Run | undefined {
-    const [row] = this.#all("SELECT * FROM runs WHERE id = ?", id);
+  override run(id: string): Run | undefined {
+    const [row] = this.rows("SELECT * FROM runs WHERE id = ?", id);
     return row && toRun(row);
   }
 
-  runs(): Run[] {
-    return this.#all("SELECT * FROM runs ORDER BY created_ms DESC").map(toRun);
-  }
-
-  /**
-   * Notes how much of the account's allowance is used, in percent. The first reading of a
-   * run is kept as where it started; a fresh window (usage lower than at the start)
-   * starts the count again.
-   */
-  noteAllowance(runId: string, usedPercent: number): void {
-    this.#run(
-      `UPDATE runs SET allowance_now = ?,
-         allowance_start = CASE WHEN allowance_start IS NULL OR allowance_start > ? THEN ? ELSE allowance_start END
-       WHERE id = ?`,
-      usedPercent,
-      usedPercent,
-      usedPercent,
-      runId,
-    );
-  }
-
-  /** The share of the account's allowance this run has used so far, in percent, if known. */
-  allowanceUsed(runId: string): number | null {
-    const [row] = this.#all("SELECT allowance_start, allowance_now FROM runs WHERE id = ?", runId);
-    if (!row || row.allowance_start === null || row.allowance_now === null) return null;
-    return (row.allowance_now as number) - (row.allowance_start as number);
-  }
-
-  /** Notes that the research ended before its time, and why. The first reason stands. */
-  stopEarly(runId: string, why: NonNullable<Run["stoppedEarly"]>): void {
-    this.#run(
-      "UPDATE runs SET stopped_early = COALESCE(stopped_early, ?) WHERE id = ?",
-      why,
-      runId,
-    );
-  }
-
-  /** Notes when the account's usage limit lifts, as one of the run's jobs was told. */
-  noteLimit(runId: string, untilMs: number): void {
-    this.#run("UPDATE runs SET limit_until_ms = ? WHERE id = ?", untilMs, runId);
-  }
-
-  /** When the account's usage limit lifts, if a job of this run has been told. */
-  limitUntil(runId: string): number | undefined {
-    const [row] = this.#all("SELECT limit_until_ms FROM runs WHERE id = ?", runId);
-    return (row?.limit_until_ms as number | null) ?? undefined;
+  override runs(): Run[] {
+    return this.rows("SELECT * FROM runs ORDER BY created_ms DESC").map(toRun);
   }
 
   /** What the owner asked to be handed: trimmed, without blanks or repeats. */
   setAskedFor(runId: string, items: string[]): void {
     const kept = [...new Set(items.map((item) => item.trim()).filter(Boolean))];
-    this.#run("UPDATE runs SET asked_for = ? WHERE id = ?", JSON.stringify(kept), runId);
-  }
-
-  /** The run has put its questions to the owner, and starts on its own at `untilMs`. */
-  setAsking(runId: string, untilMs: number): void {
-    this.#run(
-      "UPDATE runs SET status = 'asking', asking_until_ms = ? WHERE id = ?",
-      untilMs,
-      runId,
-    );
+    this.change("UPDATE runs SET asked_for = ? WHERE id = ?", JSON.stringify(kept), runId);
   }
 
   /** What a full answer should cover: the whole list, replacing any there was. */
   setMatters(runId: string, texts: string[]): void {
-    this.#run("DELETE FROM matters WHERE run_id = ?", runId);
+    this.change("DELETE FROM matters WHERE run_id = ?", runId);
     const seen = new Set<string>();
     for (const given of texts) {
       const text = given.trim();
       if (!text || seen.has(text.toLowerCase())) continue;
       seen.add(text.toLowerCase());
-      this.#run(
+      this.change(
         "INSERT INTO matters (id, run_id, text, n) VALUES (?, ?, ?, ?)",
         `${runId}:m${seen.size}`,
         runId,
@@ -473,7 +295,7 @@ export class Store {
   }
 
   matters(runId: string): Matter[] {
-    return this.#all("SELECT * FROM matters WHERE run_id = ? ORDER BY n", runId).map((row) => ({
+    return this.rows("SELECT * FROM matters WHERE run_id = ? ORDER BY n", runId).map((row) => ({
       id: row.id as string,
       runId: row.run_id as string,
       text: row.text as string,
@@ -483,96 +305,16 @@ export class Store {
   }
 
   coverMatter(id: string, coverage: Coverage): void {
-    this.#run("UPDATE matters SET coverage = ? WHERE id = ?", coverage, id);
+    this.change("UPDATE matters SET coverage = ? WHERE id = ?", coverage, id);
   }
 
   /** Notes that a look further was sent after each of these matters. */
   lookedAt(ids: string[]): void {
-    for (const id of ids) this.#run("UPDATE matters SET looks = looks + 1 WHERE id = ?", id);
-  }
-
-  setRunStatus(id: string, status: RunStatus, nowMs: number, failure: string | null = null): void {
-    const finished = status === "done" || status === "failed" ? nowMs : null;
-    this.#run(
-      "UPDATE runs SET status = ?, failure = ?, finished_ms = ? WHERE id = ?",
-      status,
-      failure,
-      finished,
-      id,
-    );
-  }
-
-  step(id: string): Step | undefined {
-    const [row] = this.#all("SELECT * FROM steps WHERE id = ?", id);
-    return row && toStep(row);
-  }
-
-  steps(runId: string): Step[] {
-    return this.#all("SELECT * FROM steps WHERE run_id = ? ORDER BY started_ms, rowid", runId).map(
-      toStep,
-    );
-  }
-
-  /** Records an attempt at a step: the first one creates it, later ones count as retries. */
-  beginStep(step: Pick<Step, "id" | "runId" | "kind" | "label">, nowMs: number): void {
-    this.#run(
-      `INSERT INTO steps (id, run_id, kind, label, status, attempts, started_ms)
-       VALUES (?, ?, ?, ?, 'running', 1, ?)
-       ON CONFLICT (id) DO UPDATE SET attempts = attempts + 1, status = 'running'`,
-      step.id,
-      step.runId,
-      step.kind,
-      step.label,
-      nowMs,
-    );
-  }
-
-  /** Money is recorded as soon as it is spent, so a failed attempt still counts. */
-  addStepCost(id: string, costUsd: number, searches: number): void {
-    this.#run(
-      "UPDATE steps SET cost_usd = cost_usd + ?, searches = searches + ? WHERE id = ?",
-      costUsd,
-      searches,
-      id,
-    );
-  }
-
-  finishStep(id: string, result: unknown, nowMs: number): void {
-    this.#run(
-      "UPDATE steps SET status = 'done', result = ?, error = NULL, error_repeats = 0, finished_ms = ? WHERE id = ?",
-      JSON.stringify(result ?? null),
-      nowMs,
-      id,
-    );
-  }
-
-  /**
-   * Keeps why an attempt failed, so the owner can see it while the step is retried.
-   * Returns how many times in a row the step has now failed with this same reason.
-   */
-  noteStepError(id: string, message: string): number {
-    const error = message.slice(0, 1000);
-    this.#run(
-      `UPDATE steps SET error_repeats = CASE WHEN error = ? THEN error_repeats + 1 ELSE 1 END,
-         error = ? WHERE id = ?`,
-      error,
-      error,
-      id,
-    );
-    const row = this.#all("SELECT error_repeats FROM steps WHERE id = ?", id)[0];
-    return (row?.error_repeats as number | undefined) ?? 0;
-  }
-
-  failStep(id: string, nowMs: number): void {
-    this.#run(
-      "UPDATE steps SET status = 'failed', finished_ms = ? WHERE id = ? AND status != 'done'",
-      nowMs,
-      id,
-    );
+    for (const id of ids) this.change("UPDATE matters SET looks = looks + 1 WHERE id = ?", id);
   }
 
   addSubquestion(sub: Omit<Subquestion, "pass"> & { pass?: number }): void {
-    this.#run(
+    this.change(
       "INSERT OR IGNORE INTO subquestions (id, run_id, text, pass) VALUES (?, ?, ?, ?)",
       sub.id,
       sub.runId,
@@ -582,23 +324,23 @@ export class Store {
   }
 
   subquestion(id: string): Subquestion | undefined {
-    const [row] = this.#all("SELECT * FROM subquestions WHERE id = ?", id);
+    const [row] = this.rows("SELECT * FROM subquestions WHERE id = ?", id);
     return row && toSubquestion(row);
   }
 
   subquestions(runId: string): Subquestion[] {
-    return this.#all("SELECT * FROM subquestions WHERE run_id = ? ORDER BY rowid", runId).map(
+    return this.rows("SELECT * FROM subquestions WHERE run_id = ? ORDER BY rowid", runId).map(
       toSubquestion,
     );
   }
 
   /** Every part of the question with its counts, for the drawing of the run. */
   parts(runId: string): PartProgress[] {
-    const running = this.#all(
+    const running = this.rows(
       "SELECT id FROM steps WHERE run_id = ? AND status = 'running'",
       runId,
     ).map((row) => row.id as string);
-    return this.#all(
+    return this.rows(
       `SELECT s.id, s.text, s.pass,
          (SELECT COUNT(*) FROM pages WHERE sub_id = s.id AND status = 'read') AS pages_read,
          (SELECT COUNT(*) FROM claims WHERE sub_id = s.id AND status = 'supported') AS supported,
@@ -627,14 +369,14 @@ export class Store {
     sub: Pick<Subquestion, "id" | "runId">,
     found: { url: string; title: string }[],
   ): Page[] {
-    const [{ n }] = this.#all("SELECT COUNT(*) AS n FROM pages WHERE sub_id = ?", sub.id);
+    const [{ n }] = this.rows("SELECT COUNT(*) AS n FROM pages WHERE sub_id = ?", sub.id);
     let next = n as number;
     const added: Page[] = [];
     for (const { url, title } of found) {
-      const [known] = this.#all("SELECT id FROM pages WHERE sub_id = ? AND url = ?", sub.id, url);
+      const [known] = this.rows("SELECT id FROM pages WHERE sub_id = ? AND url = ?", sub.id, url);
       if (known) continue;
       const id = `${sub.id}:p${++next}`;
-      this.#run(
+      this.change(
         "INSERT INTO pages (id, run_id, sub_id, url, title, status) VALUES (?, ?, ?, ?, ?, 'queued')",
         id,
         sub.runId,
@@ -648,12 +390,12 @@ export class Store {
   }
 
   page(id: string): Page | undefined {
-    const [row] = this.#all("SELECT * FROM pages WHERE id = ?", id);
+    const [row] = this.rows("SELECT * FROM pages WHERE id = ?", id);
     return row && toPage(row);
   }
 
   pages(runId: string): Page[] {
-    return this.#all("SELECT * FROM pages WHERE run_id = ? ORDER BY rowid", runId).map(toPage);
+    return this.rows("SELECT * FROM pages WHERE run_id = ? ORDER BY rowid", runId).map(toPage);
   }
 
   /**
@@ -661,7 +403,7 @@ export class Store {
    * was never read: it is not there, refuses the visit, or says nothing of use.
    */
   gaveNothing(runId: string, url: string): boolean {
-    const [row] = this.#all(
+    const [row] = this.rows(
       "SELECT SUM(status = 'read') AS got, SUM(status IN ('empty', 'failed')) AS missed FROM pages WHERE run_id = ? AND url = ?",
       runId,
       url,
@@ -670,14 +412,14 @@ export class Store {
   }
 
   setPageStatus(id: string, status: PageStatus): void {
-    this.#run("UPDATE pages SET status = ? WHERE id = ?", status, id);
+    this.change("UPDATE pages SET status = ? WHERE id = ?", status, id);
   }
 
   /** Records what a page says. Reading the same page again replaces nothing. */
   addClaims(page: Page, found: { text: string; quote: string }[]): Claim[] {
     return found.map(({ text, quote }, index) => {
       const id = `${page.id}:c${index + 1}`;
-      this.#run(
+      this.change(
         "INSERT OR IGNORE INTO claims (id, run_id, sub_id, page_id, text, quote, status) VALUES (?, ?, ?, ?, ?, ?, 'found')",
         id,
         page.runId,
@@ -699,20 +441,20 @@ export class Store {
   }
 
   claim(id: string): Claim | undefined {
-    const [row] = this.#all("SELECT * FROM claims WHERE id = ?", id);
+    const [row] = this.rows("SELECT * FROM claims WHERE id = ?", id);
     return row && toClaim(row);
   }
 
   claims(runId: string): Claim[] {
-    return this.#all("SELECT * FROM claims WHERE run_id = ? ORDER BY rowid", runId).map(toClaim);
+    return this.rows("SELECT * FROM claims WHERE run_id = ? ORDER BY rowid", runId).map(toClaim);
   }
 
   setClaimStatus(id: string, status: ClaimStatus): void {
-    this.#run("UPDATE claims SET status = ? WHERE id = ?", status, id);
+    this.change("UPDATE claims SET status = ? WHERE id = ?", status, id);
   }
 
   addConflict(conflict: Conflict): void {
-    this.#run(
+    this.change(
       "INSERT OR IGNORE INTO conflicts (id, run_id, sub_id, claim_a, claim_b, note) VALUES (?, ?, ?, ?, ?, ?)",
       conflict.id,
       conflict.runId,
@@ -724,7 +466,7 @@ export class Store {
   }
 
   conflicts(runId: string): Conflict[] {
-    return this.#all("SELECT * FROM conflicts WHERE run_id = ? ORDER BY rowid", runId).map(
+    return this.rows("SELECT * FROM conflicts WHERE run_id = ? ORDER BY rowid", runId).map(
       (row) => ({
         id: row.id as string,
         runId: row.run_id as string,
@@ -746,10 +488,10 @@ export class Store {
     scope: string,
     passages: Pick<WrittenPassage, "text" | "label" | "urls">[],
   ): string[] {
-    this.#run("DELETE FROM passages WHERE run_id = ? AND scope = ?", runId, scope);
+    this.change("DELETE FROM passages WHERE run_id = ? AND scope = ?", runId, scope);
     return passages.map((passage, index) => {
       const id = `${scope}:${index + 1}`;
-      this.#run(
+      this.change(
         "INSERT INTO passages (id, run_id, scope, n, text, label, urls) VALUES (?, ?, ?, ?, ?, ?, ?)",
         id,
         runId,
@@ -764,13 +506,13 @@ export class Store {
   }
 
   passage(id: string): WrittenPassage | undefined {
-    const [row] = this.#all("SELECT * FROM passages WHERE id = ?", id);
+    const [row] = this.rows("SELECT * FROM passages WHERE id = ?", id);
     return row && toPassage(row);
   }
 
   /** The passages of one written thing, in the order they stand in it. */
   passages(runId: string, scope: string): WrittenPassage[] {
-    return this.#all(
+    return this.rows(
       "SELECT * FROM passages WHERE run_id = ? AND scope = ? ORDER BY n",
       runId,
       scope,
@@ -779,7 +521,7 @@ export class Store {
 
   /** Every passage kept under a scope or under one that starts with it. */
   passagesUnder(runId: string, scope: string): WrittenPassage[] {
-    return this.#all(
+    return this.rows(
       "SELECT * FROM passages WHERE run_id = ? AND (scope = ? OR scope LIKE ?) ORDER BY scope, n",
       runId,
       scope,
@@ -788,12 +530,12 @@ export class Store {
   }
 
   judgePassage(id: string, verdict: PassageVerdict, problem: string): void {
-    this.#run("UPDATE passages SET verdict = ?, problem = ? WHERE id = ?", verdict, problem, id);
+    this.change("UPDATE passages SET verdict = ?, problem = ? WHERE id = ?", verdict, problem, id);
   }
 
   /** What the model gave for one writing of the report, kept until its findings are checked. */
   saveOutline(runId: string, cycle: number, json: string): void {
-    this.#run(
+    this.change(
       "INSERT OR REPLACE INTO outlines (run_id, cycle, json) VALUES (?, ?, ?)",
       runId,
       cycle,
@@ -802,7 +544,7 @@ export class Store {
   }
 
   outline(runId: string, cycle: number): string | undefined {
-    const [row] = this.#all(
+    const [row] = this.rows(
       "SELECT json FROM outlines WHERE run_id = ? AND cycle = ?",
       runId,
       cycle,
@@ -812,7 +554,7 @@ export class Store {
 
   /** The last writing of the report before this one, if there was one. */
   outlineBefore(runId: string, cycle: number): { cycle: number; json: string } | undefined {
-    const [row] = this.#all(
+    const [row] = this.rows(
       "SELECT cycle, json FROM outlines WHERE run_id = ? AND cycle < ? ORDER BY cycle DESC LIMIT 1",
       runId,
       cycle,
@@ -821,7 +563,7 @@ export class Store {
   }
 
   saveSection(sub: Pick<Subquestion, "id" | "runId">, markdown: string): void {
-    this.#run(
+    this.change(
       "INSERT OR REPLACE INTO sections (sub_id, run_id, markdown) VALUES (?, ?, ?)",
       sub.id,
       sub.runId,
@@ -831,7 +573,7 @@ export class Store {
 
   /** The written sections, in the order their parts of the question were added. */
   sections(runId: string): { subId: string; markdown: string }[] {
-    return this.#all(
+    return this.rows(
       `SELECT sections.sub_id, sections.markdown FROM sections
        JOIN subquestions ON subquestions.id = sections.sub_id
        WHERE sections.run_id = ? ORDER BY subquestions.rowid`,
@@ -845,7 +587,7 @@ export class Store {
     cycle: Pick<Cycle, "n" | "findings" | "wellBacked">,
     nowMs: number,
   ): void {
-    this.#run(
+    this.change(
       `INSERT OR REPLACE INTO cycles
          (run_id, n, at_ms, parts, pages_read, supported, findings, well_backed)
        VALUES (?, ?, ?,
@@ -864,7 +606,7 @@ export class Store {
   }
 
   cycles(runId: string): Cycle[] {
-    return this.#all("SELECT * FROM cycles WHERE run_id = ? ORDER BY n", runId).map((row) => ({
+    return this.rows("SELECT * FROM cycles WHERE run_id = ? ORDER BY n", runId).map((row) => ({
       n: row.n as number,
       atMs: row.at_ms as number,
       parts: row.parts as number,
@@ -875,37 +617,8 @@ export class Store {
     }));
   }
 
-  addParked(parked: Omit<Parked, "answer">, nowMs: number): void {
-    this.#run(
-      "INSERT OR IGNORE INTO parked (id, run_id, question, options, assumption, why, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      parked.id,
-      parked.runId,
-      parked.question,
-      JSON.stringify(parked.options),
-      parked.assumption,
-      parked.why,
-      nowMs,
-    );
-  }
-
-  answerParked(id: string, answer: string): void {
-    this.#run("UPDATE parked SET answer = ? WHERE id = ?", answer, id);
-  }
-
-  parked(runId: string): Parked[] {
-    return this.#all("SELECT * FROM parked WHERE run_id = ? ORDER BY rowid", runId).map((row) => ({
-      id: row.id as string,
-      runId: row.run_id as string,
-      question: row.question as string,
-      options: JSON.parse(row.options as string) as string[],
-      assumption: row.assumption as string,
-      why: row.why as string,
-      answer: row.answer as string | null,
-    }));
-  }
-
   saveReport(runId: string, kind: ReportKind, markdown: string, nowMs: number): void {
-    this.#run(
+    this.change(
       "INSERT OR REPLACE INTO reports (run_id, kind, markdown, created_ms) VALUES (?, ?, ?, ?)",
       runId,
       kind,
@@ -915,7 +628,7 @@ export class Store {
   }
 
   report(runId: string, kind: ReportKind): string | undefined {
-    const [row] = this.#all(
+    const [row] = this.rows(
       "SELECT markdown FROM reports WHERE run_id = ? AND kind = ?",
       runId,
       kind,
@@ -923,30 +636,25 @@ export class Store {
     return row?.markdown as string | undefined;
   }
 
-  /** The computer woke from sleep. Counted on the receipt of any run it interrupted. */
-  recordWake(nowMs: number): void {
-    this.#run("INSERT INTO wakes (at_ms) VALUES (?)", nowMs);
-  }
-
   receipt(runId: string, nowMs: number): Receipt | undefined {
     const run = this.run(runId);
     if (!run) return undefined;
-    const [totals] = this.#all(
+    const [totals] = this.rows(
       `SELECT COUNT(*) AS steps, COALESCE(SUM(attempts - 1), 0) AS retries,
               COALESCE(SUM(searches), 0) AS searches, COALESCE(SUM(cost_usd), 0) AS cost
        FROM steps WHERE run_id = ?`,
       runId,
     );
-    const [wakes] = this.#all(
+    const [wakes] = this.rows(
       "SELECT COUNT(*) AS n FROM wakes WHERE at_ms >= ? AND at_ms <= ?",
       run.createdMs,
       run.finishedMs ?? nowMs,
     );
-    const [read] = this.#all(
+    const [read] = this.rows(
       "SELECT COUNT(DISTINCT url) AS n FROM pages WHERE run_id = ? AND status = 'read'",
       runId,
     );
-    const [claims] = this.#all(
+    const [claims] = this.rows(
       `SELECT COUNT(*) AS n, COALESCE(SUM(status = 'supported'), 0) AS supported
        FROM claims WHERE run_id = ?`,
       runId,
@@ -968,7 +676,7 @@ export class Store {
       finishedMs: run.finishedMs,
       cycles: this.cycles(runId),
       allowanceUsed: this.allowanceUsed(runId),
-      caught: this.#all(
+      caught: this.rows(
         "SELECT COUNT(*) AS n FROM passages WHERE run_id = ? AND verdict = 'unbacked'",
         runId,
       )[0].n as number,

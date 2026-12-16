@@ -1,4 +1,4 @@
-import type { ModelSize } from "../providers/model.ts";
+import type { ModelSize } from "../../../kit/model/model.ts";
 
 /** A kind of small job, done by one model call with no memory of any other. */
 export type Clerk =
