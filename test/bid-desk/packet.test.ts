@@ -362,3 +362,42 @@ test("a file the owner attached is labelled as supplied, apart from what the des
     await it.close();
   }
 });
+
+test("a document that says it is an excerpt, or names documents not checked, leaves the brief partial", async () => {
+  const it = await desk({
+    topics: (page) => (/excerpt|Project Manual/.test(page) ? ["completeness"] : []),
+    brief: () => ({
+      missing: [
+        { document: "Addendum 4 in full", where: "the plan room", claims: [1] },
+        { document: "Project Manual", where: "", claims: [2] },
+        { document: "Made up", where: "", claims: [] },
+      ],
+    }),
+  });
+  try {
+    it.web.set(
+      spec.url,
+      pdf(
+        body("The following is an excerpt from Addendum 4, held in full at the plan room."),
+        body("Bidders shall examine the Project Manual and the plans."),
+      ),
+    );
+    const brief = await it.check([spec]);
+    // Every file was fetched and every page read, yet the packet is not whole.
+    assert.deepEqual(brief.gaps, []);
+    assert.equal(brief.coverage, "partial");
+    assert.deepEqual(
+      brief.missing.map((one) => [one.document, one.where, one.claimIds.length]),
+      [
+        ["Addendum 4 in full", "the plan room", 1],
+        ["Project Manual", "", 1],
+      ],
+    );
+    assert.match(it.model.calls.at(-1)?.prompt ?? "", /The documents checked:\n- Specification/);
+    // A topic added after pages were sorted is sorted for on its own, so nothing is re-read.
+    assert.equal(it.model.count("screen"), 4);
+    assert.equal(it.model.count("read"), 2);
+  } finally {
+    await it.close();
+  }
+});
