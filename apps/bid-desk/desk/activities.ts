@@ -7,11 +7,11 @@ import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import { pdfPages } from "../../../kit/web/pdf.ts";
 import { type Brief, briefReply, gapsOf, type Routed, sourced } from "./brief.ts";
-import { checklist, inRound, topicOf } from "./checklist.ts";
+import { checklist, inRound, rounds, topicOf } from "./checklist.ts";
 import type { FileStatus, Ledger } from "./ledger.ts";
 import { Policy, type Situation } from "./policy.ts";
 import * as prompts from "./prompts.ts";
-import type { DocumentRef, Purpose } from "./types.ts";
+import { BRIEFING, type DocumentRef, type Purpose, READING } from "./types.ts";
 
 /** The site, when the page really names it; otherwise none. */
 const named = (site: string, page: string) =>
@@ -20,6 +20,9 @@ const named = (site: string, page: string) =>
 /** A page with fewer characters than this has no text to speak of: a scan or a drawing. */
 const LEAST_TEXT = 200;
 const MOST_CLAIMS = 10;
+
+/** How this desk reads and writes: the reading, the checklist's rounds and the briefing. */
+const MADE = `r${READING}.s${rounds.length}.b${BRIEFING}`;
 
 const screenReply = z.object({ topics: z.array(z.string()).default([]) });
 const situateReply = z.object({
@@ -340,6 +343,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
         const brief: Brief = {
           ...drafted,
           coverage,
+          made: MADE,
           gaps,
           supplied: files.filter((file) => file.supplied).map((file) => file.title),
           routing: [],
@@ -359,6 +363,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
     async standBy(args: { runId: string; solicitationId: string }): Promise<{ stood: boolean }> {
       const last = ledger.lastBrief(args.solicitationId);
       if (last === undefined) return { stood: false };
+      if ((JSON.parse(last) as Partial<Brief>).made !== MADE) return { stood: false };
       ledger.saveBrief(args.runId, args.solicitationId, last, now());
       return { stood: true };
     },

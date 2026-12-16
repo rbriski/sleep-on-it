@@ -81,6 +81,8 @@ export interface Brief {
   missing: Sourced<Reply["missing"][number]>[];
   recommendation: Sourced<Reply["recommendation"]>;
   coverage: Coverage;
+  /** How the desk read and wrote when this was made; a brief made another way does not stand. */
+  made: string;
   gaps: Gap[];
   /** Files the owner attached, by title. The desk did not fetch these. */
   supplied: string[];
@@ -96,7 +98,7 @@ export interface Brief {
 export function sourced(
   reply: Reply,
   idOf: (number: number) => string | undefined,
-): Omit<Brief, "coverage" | "gaps" | "supplied" | "routing"> {
+): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing"> {
   const ids = (numbers: number[]) => [
     ...new Set(numbers.map(idOf).filter((id): id is string => id !== undefined)),
   ];

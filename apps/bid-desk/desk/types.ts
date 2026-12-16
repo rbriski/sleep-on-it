@@ -8,6 +8,12 @@ export const TASK_QUEUE = "bid-desk";
  */
 export const READING = 3;
 
+/**
+ * Raise when the briefer's prompt or what a brief holds changes. A brief written before
+ * then no longer stands for an unchanged packet: it is written again from what was read.
+ */
+export const BRIEFING = 2;
+
 /** A document of a solicitation, as its listing names it. */
 export interface DocumentRef {
   /** A short name for the document, unique within the solicitation. */

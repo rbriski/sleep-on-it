@@ -402,3 +402,23 @@ test("a document that says it is an excerpt, or names documents not checked, lea
     await it.close();
   }
 });
+
+test("a brief written before the desk last changed how it reads does not stand", async () => {
+  const it = await desk();
+  try {
+    it.web.set(spec.url, pdf(body("Stage rigging is in the base bid.")));
+    const first = await it.check([spec]);
+    // The same brief as an earlier desk would have kept it: with no mark of how it was made.
+    const { made: _, ...old } = first;
+    it.ledger.saveBrief("an-earlier-check", "S-1", JSON.stringify(old), Date.now());
+    const briefs = it.model.count("brief");
+    const reads = it.model.count("read");
+    const second = await it.check([spec]);
+    // The pages are not read again, but the brief is written afresh from what was read.
+    assert.equal(it.model.count("read"), reads);
+    assert.equal(it.model.count("brief"), briefs + 1);
+    assert.equal(second.made, first.made);
+  } finally {
+    await it.close();
+  }
+});
