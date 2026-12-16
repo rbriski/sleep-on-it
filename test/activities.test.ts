@@ -516,3 +516,50 @@ test("an unbacked finding is rewritten to what its pages say, and the short answ
   assert.match(report, /## The short answer\nAnswer rewritten \d\./);
   assert.match(report, /## Findings\n- It mostly holds\. /);
 });
+
+test("a page its site says is not there is marked failed without asking the reader", async () => {
+  const { activities, store, model, pageIds } = await searched({}, async () => "gone");
+  const result = await activities.read({ runId: "r", stepId: "read1", pageId: pageIds[0] });
+  assert.deepEqual([result.claimIds, result.failed], [[], true]);
+  assert.equal(store.page(pageIds[0])?.status, "failed");
+  assert.equal(model.count("read"), 0);
+});
+
+test("an address that gave nothing for two parts is not tried for a third", async () => {
+  const { activities, store, model } = setup({
+    topics: ["One?", "Two?", "Three?"],
+    pages: () => ["https://example.com/a"],
+    claims: () => [],
+  });
+  const { subIds } = await activities.plan({ runId: "r", stepId: "r:plan" });
+  const pageIds: string[] = [];
+  for (const subId of subIds) {
+    const found = await activities.find({ runId: "r", stepId: `find:${subId}`, subId });
+    pageIds.push(...found.pageIds);
+  }
+  for (const pageId of pageIds) {
+    await activities.read({ runId: "r", stepId: `read:${pageId}`, pageId });
+  }
+  assert.deepEqual(
+    pageIds.map((id) => store.page(id)?.status),
+    ["empty", "empty", "failed"],
+  );
+  assert.equal(model.count("read"), 2);
+});
+
+test("an address that was read for one part is still tried for the others", async () => {
+  let reads = 0;
+  const { activities, store, model } = setup({
+    topics: ["One?", "Two?", "Three?", "Four?"],
+    pages: () => ["https://example.com/a"],
+    // It says something on the first part only.
+    claims: (url) => (reads++ === 0 ? [{ text: "It costs ten.", quote: pageSays(url) }] : []),
+  });
+  const { subIds } = await activities.plan({ runId: "r", stepId: "r:plan" });
+  for (const subId of subIds) {
+    const found = await activities.find({ runId: "r", stepId: `find:${subId}`, subId });
+    await activities.read({ runId: "r", stepId: `read:${subId}`, pageId: found.pageIds[0] });
+  }
+  assert.equal(model.count("read"), 4);
+  assert.equal(store.pages("r").filter((page) => page.status === "empty").length, 3);
+});

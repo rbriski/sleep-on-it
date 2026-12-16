@@ -17,7 +17,8 @@ test("the worker is handed the page the app's browser read, cut to what fits one
       url: "https://example.com/a",
       text: long,
     });
-    assert.equal((await read("https://example.com/huge"))?.text.length, 50_000);
+    const huge = await read("https://example.com/huge");
+    assert.equal(huge !== "gone" && huge?.text.length, 50_000);
     assert.deepEqual(asked, ["https://example.com/a", "https://example.com/huge"]);
   } finally {
     await service.close();
@@ -88,4 +89,30 @@ test("a site's refusal or security check is not taken for the page", () => {
   assert.equal(usable(long), true);
   // A long article that happens to mention a captcha is still an article.
   assert.equal(usable(`${long.repeat(5)} The site added a captcha last year.`), true);
+});
+
+test("a page its site answers with not found is said to be gone; another refusal gives nothing", async () => {
+  const notice = "Page not found. The page you asked for is not here. ".repeat(40);
+  const service = await startPageService(async (url) => ({
+    text: notice,
+    status: url.includes("missing")
+      ? 404
+      : url.includes("removed")
+        ? 410
+        : url.includes("barred")
+          ? 403
+          : 200,
+  }));
+  try {
+    const read = browserPages(service);
+    assert.equal(await read("https://example.com/missing"), "gone");
+    assert.equal(await read("https://example.com/removed"), "gone");
+    assert.equal(await read("https://example.com/barred"), null);
+    assert.deepEqual(await read("https://example.com/fine"), {
+      url: "https://example.com/fine",
+      text: notice,
+    });
+  } finally {
+    await service.close();
+  }
 });
