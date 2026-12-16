@@ -24,7 +24,7 @@ export function jsonIn(text: string): unknown {
 }
 
 /** Text as it reads, without the markup and typography that differ between copies. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .replace(/\[\\?\[[^\]]*\\?\]\]\([^)]*\)/g, "") // linked footnote marks: [\[3\]](#note)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // links and images keep their words

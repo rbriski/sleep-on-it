@@ -9,7 +9,9 @@
     "apps/sleep-on-it/shell/preload.ts",
     "apps/sleep-on-it/ui/app.ts",
     "apps/sleep-on-it/research/worker.ts",
-    "apps/sleep-on-it/research/workflows.ts"
+    "apps/sleep-on-it/research/workflows.ts",
+    "apps/bid-desk/desk/worker.ts",
+    "apps/bid-desk/desk/workflows.ts"
   ],
   "tooling": [],
   "public": [],
@@ -21,7 +23,7 @@
     },
     {
       "package": "@temporalio/worker",
-      "allowed": ["apps/sleep-on-it/research/*"]
+      "allowed": ["apps/sleep-on-it/research/*", "apps/bid-desk/desk/*"]
     }
   ],
   "layers": {
@@ -99,6 +101,11 @@
       "files": ["apps/sleep-on-it/ui/*"],
       "owns": "The screens: rendering state and sending commands.",
       "must_not": "Decide what is allowed or call anything but the preload bridge."
+    },
+    "bid-desk/desk": {
+      "files": ["apps/bid-desk/desk/*"],
+      "owns": "Bid Desk: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
+      "must_not": "Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app."
     }
   }
 }

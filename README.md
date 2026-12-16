@@ -15,6 +15,12 @@ laptop going to sleep, and leaves you three things in the morning:
 Status: early development. It runs from source on a Mac. An installable app can be
 built (see [docs/packaging.md](docs/packaging.md)); there is no public download yet.
 
+This repository also holds **Bid Desk**, a second app built on the same
+foundation (`kit/`). It reads school districts' bid packets for a specialty
+contractor and writes a brief in which every item rests on a quoted passage.
+It has no screens yet; see
+[apps/bid-desk/docs/how-it-is-built.md](apps/bid-desk/docs/how-it-is-built.md).
+
 ## How it works
 
 The app bundles a local [Temporal](https://temporal.io) server, which keeps

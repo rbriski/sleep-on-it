@@ -1,0 +1,57 @@
+/**
+ * What a bid brief has to settle. Each topic is one question a reader takes to one page.
+ * This is data, so a topic can be added, tested and measured without touching a prompt.
+ */
+export interface Topic {
+  id: string;
+  /** What the topic covers, for the clerk that sorts pages. */
+  covers: string;
+  /** The question a reader takes to a page. `{trades}` is the company's trades. */
+  question: string;
+}
+
+export const checklist: Topic[] = [
+  {
+    id: "identity",
+    covers:
+      "a cover, notice, invitation or table of sites that states which solicitation this is (the district, the bid or proposal number, its title) or lists the school sites it covers. Not a page that merely carries the project name in a header, footer or title block",
+    question:
+      "Which solicitation is this: the district, the bid or proposal number, the title, and each school site it covers? Give one claim for each site named.",
+  },
+  {
+    id: "scope",
+    covers: "work in the company's trades: {trades}",
+    question:
+      "What work in these trades does this page call for: {trades}? For each, say at which site, whether it is in the base bid or an alternate (and which), and who furnishes and who installs it.",
+  },
+  {
+    id: "responsibility",
+    covers:
+      "who is responsible for work the company's trades depend on or border: power, conduit, structure, backing, data, patching, programming",
+    question:
+      "Who does this page make responsible for work that these trades depend on or border, such as power, conduit, structure, backing, data, patching or programming: {trades}? Say which party, for what, and at which site.",
+  },
+  {
+    id: "dates",
+    covers:
+      "dated events: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening; and the date an addendum, notice or answer to questions was itself issued",
+    question:
+      'What dated events does this page set: job walks, prequalification, questions, substitution requests, quotes, submission and bid opening? Give one claim for each event with its date, its local time when stated, where it happens, and whether it is mandatory. If this page shows the date this document itself was issued (an addendum, a notice, answers to questions), give that too, as the event "document issued".',
+  },
+  {
+    id: "requirements",
+    covers:
+      "what a bidder must hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification",
+    question:
+      "What does this page require a bidder to hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification? Say whether it applies to the prime bidder, to subcontractors, or to both.",
+  },
+  {
+    id: "precedence",
+    covers:
+      "which document governs when documents disagree, and what this document changes in earlier ones",
+    question:
+      "What does this page say about which document governs when the documents disagree, or about what this document changes, replaces or adds in earlier documents?",
+  },
+];
+
+export const topicOf = (id: string) => checklist.find((topic) => topic.id === id);

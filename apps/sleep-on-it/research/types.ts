@@ -49,3 +49,23 @@ export interface Branch {
 }
 
 export type { StepCost } from "../../../kit/steps/step.ts";
+
+/** The jobs the research gives a model, by name. */
+export type Purpose =
+  | "plan"
+  | "find"
+  | "read"
+  | "support"
+  | "gap"
+  | "sift"
+  | "compare"
+  | "write"
+  | "decide"
+  | "brief"
+  | "clarify"
+  | "cover"
+  | "next"
+  | "report"
+  | "deliver"
+  | "proof"
+  | "mend";

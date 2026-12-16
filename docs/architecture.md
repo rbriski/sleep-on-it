@@ -109,9 +109,14 @@ app never holds a password or a key.
 The code is in two parts. `kit/` is the foundation: Temporal, the model, web
 pages, the record of runs and steps, and the wrapper every job runs in. It
 knows nothing about research and never imports from an app
-(`test/kit.test.ts` holds it to that). `apps/sleep-on-it/` is this app: its
-workflows, clerks, prompts, ledger and screens. A second app would sit beside
-it in `apps/` and bring the same four things.
+(`test/kit/kit.test.ts` holds it to that). `apps/sleep-on-it/` is this app: its
+workflows, clerks, prompts, ledger and screens. `apps/bid-desk/` is a second
+app on the same kit, with its own workflow, clerks, prompts and ledger and no
+screens yet; it is described in
+[apps/bid-desk/docs/how-it-is-built.md](../apps/bid-desk/docs/how-it-is-built.md).
+The apps never import from each other (the same test holds them to that).
+Tests are sorted the same way: `test/kit/`, `test/sleep-on-it/`,
+`test/bid-desk/`.
 
 <!-- structure:layers:begin -->
 | Layer | Files | Owns | Must not |
@@ -123,7 +128,7 @@ it in `apps/` and bring the same four things.
 | kit/steps | `kit/steps/step.ts` | The wrapper every job runs in: saved under its step ID, never paid for twice, stopped when it keeps failing the same way, and a usage limit passed on with when it lifts. | Import from an app or know what any job is for. |
 | kit/clerks | `kit/clerks/passages.ts`, `kit/clerks/quotes.ts` | What every app's reader, checker and proofreader share: a claim with its quote, whether the quote is on the page, and cutting written text into passages to check. | Import from an app or hold a prompt. |
 | kit/files | `kit/files/files.ts` | Fetching a file as anyone signed out could and keeping it under what it contains, so an unchanged file is told from a new version. | Import from an app, sign in anywhere, or take a refusal to mean nothing is there. |
-| kit/workflow | `kit/workflow/failures.ts`, `kit/workflow/queues.ts` | What every app's workflow needs inside Temporal: the queues its work is spread over, and reading why a step failed and when a usage limit lifts. | Import from an app, or use anything Temporal's workflow sandbox forbids. |
+| kit/workflow | `kit/workflow/failures.ts`, `kit/workflow/patience.ts`, `kit/workflow/queues.ts` | What every app's workflow needs inside Temporal: the queues its work is spread over, and reading why a step failed and when a usage limit lifts. | Import from an app, or use anything Temporal's workflow sandbox forbids. |
 | kit/stack | `kit/stack/stack.ts`, `kit/stack/worker.ts` | Starting what a run stands on (Temporal, the app's worker, the model, the page service) and telling the worker where each is. | Import from an app or decide what runs. |
 | kit/desktop | `kit/desktop/reader-window.ts` | What an Electron app on the kit needs that is not particular to it: the hidden window that reads a page. | Import from an app. |
 | sleep-on-it/shell | `apps/sleep-on-it/shell/locations.ts`, `apps/sleep-on-it/shell/main.ts`, `apps/sleep-on-it/shell/preload.ts` | The Electron window, preload and IPC registration. Wiring only. | Decide anything. No other layer imports Electron. |
@@ -131,6 +136,7 @@ it in `apps/` and bring the same four things.
 | sleep-on-it/research | `apps/sleep-on-it/research/activities.ts`, `apps/sleep-on-it/research/clerks.ts`, `apps/sleep-on-it/research/policy.ts`, `apps/sleep-on-it/research/prompts.ts`, `apps/sleep-on-it/research/report.ts`, `apps/sleep-on-it/research/types.ts`, `apps/sleep-on-it/research/worker.ts`, `apps/sleep-on-it/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
 | sleep-on-it/store | `apps/sleep-on-it/store/store.ts` | The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports. | Decide behaviour. |
 | sleep-on-it/ui | `apps/sleep-on-it/ui/app.ts`, `apps/sleep-on-it/ui/format.ts`, `apps/sleep-on-it/ui/graph.ts`, `apps/sleep-on-it/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
+| bid-desk/desk | `apps/bid-desk/desk/activities.ts`, `apps/bid-desk/desk/brief.ts`, `apps/bid-desk/desk/checklist.ts`, `apps/bid-desk/desk/desk.ts`, `apps/bid-desk/desk/ledger.ts`, `apps/bid-desk/desk/policy.ts`, `apps/bid-desk/desk/prompts.ts`, `apps/bid-desk/desk/types.ts`, `apps/bid-desk/desk/worker.ts`, `apps/bid-desk/desk/workflows.ts` | Bid Desk: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule. | Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app. |
 <!-- structure:layers:end -->
 
 Only `apps/sleep-on-it/shell/` and `kit/desktop/` import Electron. Everything else takes what it needs as

@@ -142,7 +142,13 @@ export class RunLog<Kind extends string = string> {
   protected addColumn(table: string, name: string, definition: string): void {
     const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     if (columns.some((column) => column.name === name)) return;
-    this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+    try {
+      this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+    } catch (error) {
+      // The app and its worker open a new database at the same moment, and the other may
+      // have added the column between the look and the change.
+      if (!/duplicate column name/.test((error as Error).message)) throw error;
+    }
   }
 
   protected rows(sql: string, ...values: (string | number | null)[]): Row[] {
