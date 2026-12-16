@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, type WorkflowBundle } from "@temporalio/worker";
 import type { Brief } from "../../apps/bid-desk/desk/brief.ts";
-import { checkSolicitation, startWorkers } from "../../apps/bid-desk/desk/desk.ts";
+import { checkSolicitation, policyOn, startWorkers } from "../../apps/bid-desk/desk/desk.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import type { DocumentRef } from "../../apps/bid-desk/desk/types.ts";
 import { type Fetched, keepFile } from "../../kit/files/files.ts";
@@ -67,9 +67,9 @@ async function desk(script: DeskScript = {}) {
     ledger,
     model,
     /** One check of the solicitation with the documents given; returns its brief. */
-    async check(documents: DocumentRef[]): Promise<Brief> {
+    async check(documents: DocumentRef[], solicitationId = "S-1"): Promise<Brief> {
       const runId = `desk-${n}-check-${++checks}`;
-      const check = { runId, solicitationId: "S-1", documents };
+      const check = { runId, solicitationId, documents };
       const brief = await checkSolicitation(deps, env.client, taskQueue, check);
       assert.equal(ledger.run(runId)?.status, "done");
       return brief;
@@ -261,5 +261,104 @@ test("what could not be read is an open gap in the brief, never a sign that noth
   } finally {
     await it.close();
     await none.close();
+  }
+});
+
+test("a brief with fields left null is taken as saying nothing there", async () => {
+  const it = await desk({
+    brief: () => ({
+      events: [{ name: "Bid due", when: null, mandatory: null, claims: [1] }],
+      scope: [{ site: null, work: "Stage rigging", basis: null, by: null, claims: [1] }],
+      requirements: [{ text: "A licence.", binds: null, when: null, claims: null }],
+    }),
+  });
+  try {
+    it.web.set(spec.url, pdf(body("Stage rigging is in the base bid.")));
+    const brief = await it.check([spec]);
+    assert.deepEqual(
+      brief.events.map((event) => [event.name, event.when, event.mandatory]),
+      [["Bid due", "", false]],
+    );
+    assert.equal(brief.scope[0].site, "");
+    // No claim behind it, so it is dropped as any unsourced item is.
+    assert.deepEqual(brief.requirements, []);
+  } finally {
+    await it.close();
+  }
+});
+
+test("the third job: two estimator calls, one approval, and the next packet routes itself", async () => {
+  const it = await desk({
+    topics: () => ["responsibility"],
+    claims: (page) => [{ text: firstLine(page), quote: firstLine(page) }],
+    changes: () => [
+      { older: 1, newer: 2, kind: "changed", note: "Power moved to the contractor." },
+    ],
+  });
+  try {
+    it.web.set(spec.url, pdf(body("Power is by the electrical contractor of the owner.")));
+    it.web.set(addendum.url, pdf(body("Power is by the contractor at all sites.")));
+    const policy = policyOn({ ledger: it.ledger });
+    const estimator = { id: "estimator-1", role: "estimator" } as const;
+    const review = { kind: "assign", to: "electrical estimating" };
+    const packet = [spec, addendum];
+
+    // Jobs one and two: no rule yet, so each brief says the estimator is asked.
+    for (const job of ["job-1", "job-2"]) {
+      const brief = await it.check(packet, job);
+      assert.deepEqual(
+        brief.routing.map((one) => [one.work, one.from, one.to, one.routing.kind]),
+        [["power", "owner", "contractor", "ask estimator"]],
+      );
+      const situation =
+        it.ledger.all<Parameters<typeof policy.decide>[0]["situation"]>("situation");
+      policy.decide({
+        jobId: job,
+        by: estimator,
+        situation: situation[0],
+        action: review,
+        reason: "avoid missing power costs",
+      });
+    }
+    const [proposal] = policy.proposals();
+    assert.equal(proposal.status, "pending");
+    assert.equal(proposal.decisionIds.length, 2);
+
+    // Still pending: the third job asks a person.
+    const pending = await it.check(packet, "job-3");
+    assert.equal(pending.routing[0].routing.kind, "ask estimator");
+    assert.equal(policy.tasks("job-3").length, 0);
+
+    // Approved: the same job, checked again with nothing changed, is routed by the rule.
+    policy.approve(proposal.id, { id: "manager-1", role: "manager" }, "A second look at power.");
+    const reads = it.model.count("read");
+    const routed = await it.check(packet, "job-3");
+    assert.equal(it.model.count("read"), reads);
+    const [{ routing }] = routed.routing;
+    assert.ok(routing.kind === "routed");
+    assert.deepEqual(routing.rule, { id: "rule-1", version: 1, approver: "manager-1" });
+    assert.deepEqual(routing.task.action, review);
+    // The cost question stays open; the rule only sent the job for a second look.
+    assert.deepEqual(routing.open, ["Which subcontractor carries the power cost?"]);
+    await it.check(packet, "job-3");
+    assert.equal(policy.tasks("job-3").length, 1);
+  } finally {
+    await it.close();
+  }
+});
+
+test("a file the owner attached is labelled as supplied, apart from what the desk fetched", async () => {
+  const it = await desk();
+  try {
+    it.web.set(spec.url, pdf(body("Stage rigging is in the base bid.")));
+    it.web.set(addendum.url, pdf(body("Stage rigging bids are due at one.")));
+    const brief = await it.check([spec, { ...addendum, supplied: true }]);
+    assert.deepEqual(brief.supplied, ["Addendum 1"]);
+    assert.deepEqual(
+      it.ledger.files("S-1").map((file) => file.supplied),
+      [false, true],
+    );
+  } finally {
+    await it.close();
   }
 });
