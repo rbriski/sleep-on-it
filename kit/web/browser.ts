@@ -1,4 +1,4 @@
-import type { Page } from "./model.ts";
+import type { Page } from "../model/model.ts";
 
 /**
  * Reads a web page as the owner's own browser would see it. "gone" when the site says

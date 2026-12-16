@@ -1,15 +1,15 @@
 {
-  "source": ["src/**"],
+  "source": ["kit/**", "apps/**"],
   "ignore": ["*.d.ts", "*.test.*"],
   "size_line": 600,
   "manifest": "package.json",
   "doc": "docs/architecture.md",
   "entry": [
-    "src/shell/main.ts",
-    "src/shell/preload.ts",
-    "src/ui/app.ts",
-    "src/research/worker.ts",
-    "src/research/workflows.ts"
+    "apps/sleep-on-it/shell/main.ts",
+    "apps/sleep-on-it/shell/preload.ts",
+    "apps/sleep-on-it/ui/app.ts",
+    "apps/sleep-on-it/research/worker.ts",
+    "apps/sleep-on-it/research/workflows.ts"
   ],
   "tooling": [],
   "public": [],
@@ -17,46 +17,56 @@
   "fenced": [
     {
       "package": "electron",
-      "allowed": ["src/shell/*"]
+      "allowed": ["apps/sleep-on-it/shell/*", "kit/desktop/*"]
     },
     {
       "package": "@temporalio/worker",
-      "allowed": ["src/research/*"]
+      "allowed": ["apps/sleep-on-it/research/*"]
     }
   ],
   "layers": {
-    "shell": {
-      "files": ["src/shell/*"],
+    "kit/engine": {
+      "files": ["kit/engine/*"],
+      "owns": "Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder.",
+      "must_not": "Import from an app, or know anything about what an app does, the model or the screens."
+    },
+    "kit/model": {
+      "files": ["kit/model/*"],
+      "owns": "The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job.",
+      "must_not": "Import from an app, store anything or decide what a job is for."
+    },
+    "kit/web": {
+      "files": ["kit/web/*"],
+      "owns": "Reading web pages: the page as the app's browser saw it, offered to the worker on a local address, and the text of a PDF.",
+      "must_not": "Import from an app or Electron, or decide what is worth reading."
+    },
+    "kit/desktop": {
+      "files": ["kit/desktop/*"],
+      "owns": "What an Electron app on the kit needs that is not particular to it: the hidden window that reads a page.",
+      "must_not": "Import from an app."
+    },
+    "sleep-on-it/shell": {
+      "files": ["apps/sleep-on-it/shell/*"],
       "owns": "The Electron window, preload and IPC registration. Wiring only.",
       "must_not": "Decide anything. No other layer imports Electron."
     },
-    "host": {
-      "files": ["src/host/*"],
+    "sleep-on-it/host": {
+      "files": ["apps/sleep-on-it/host/*"],
       "owns": "Commands from the screens, the state sent back to them, and starting the engine with OpenCode as a service.",
       "must_not": "Import Electron or hold research logic."
     },
-    "engine": {
-      "files": ["src/engine/*"],
-      "owns": "Starting, supervising and stopping the Temporal server, the worker and any extra service processes; ports; the data folder. Meant to be extracted for later apps.",
-      "must_not": "Know anything about research, the model or the screens."
-    },
-    "research": {
-      "files": ["src/research/*"],
+    "sleep-on-it/research": {
+      "files": ["apps/sleep-on-it/research/*"],
       "owns": "The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them.",
       "must_not": "Talk to the model except through providers, or put what was found into Temporal history."
     },
-    "providers": {
-      "files": ["src/providers/*"],
-      "owns": "The model: OpenCode on a ChatGPT subscription for reading and thinking, and Codex on the same sign-in for web search. Starting them shut in their own folders, sign-in, and one request per job.",
-      "must_not": "Store anything or decide what to research."
-    },
-    "store": {
-      "files": ["src/store/*"],
+    "sleep-on-it/store": {
+      "files": ["apps/sleep-on-it/store/*"],
       "owns": "The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports.",
       "must_not": "Decide behaviour."
     },
-    "ui": {
-      "files": ["src/ui/*"],
+    "sleep-on-it/ui": {
+      "files": ["apps/sleep-on-it/ui/*"],
       "owns": "The screens: rendering state and sending commands.",
       "must_not": "Decide what is allowed or call anything but the preload bridge."
     }

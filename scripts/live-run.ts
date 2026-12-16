@@ -8,8 +8,8 @@
 //   npm run live-run -- --answer "where|region=Leeds" --answer "budget=About 2,000" "Your question"
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../src/host/host.ts";
-import { USAGE_URL } from "../src/providers/usage.ts";
+import { startHost } from "../apps/sleep-on-it/host/host.ts";
+import { USAGE_URL } from "../kit/model/usage.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const given = process.argv.slice(2);
@@ -41,7 +41,7 @@ const host = await startHost({
     workerArgs: [
       "--experimental-strip-types",
       "--disable-warning=ExperimentalWarning",
-      here("../src/research/worker.ts"),
+      here("../apps/sleep-on-it/research/worker.ts"),
     ],
   },
   openCode: { command: here("../node_modules/opencode-ai/bin/opencode.exe") },

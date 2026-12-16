@@ -47,7 +47,7 @@ export function locations(where: {
     workerArgs: [
       "--experimental-strip-types",
       "--disable-warning=ExperimentalWarning",
-      join(where.appPath, "src", "research", "worker.ts"),
+      join(where.appPath, "apps", "sleep-on-it", "research", "worker.ts"),
     ],
     openCode: join(where.appPath, "node_modules", "opencode-ai", "bin", "opencode.exe"),
     codex: join(

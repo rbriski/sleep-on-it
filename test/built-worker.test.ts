@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../src/host/host.ts";
+import { startHost } from "../apps/sleep-on-it/host/host.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 

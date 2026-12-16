@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { locations } from "../src/shell/locations.ts";
+import { locations } from "../apps/sleep-on-it/shell/locations.ts";
 
 test("from source, the pieces come from the repo and the worker runs as TypeScript", () => {
   const found = locations({
@@ -16,7 +16,7 @@ test("from source, the pieces come from the repo and the worker runs as TypeScri
   assert.deepEqual(found.workerArgs, [
     "--experimental-strip-types",
     "--disable-warning=ExperimentalWarning",
-    "/repo/src/research/worker.ts",
+    "/repo/apps/sleep-on-it/research/worker.ts",
   ]);
   assert.equal(found.openCode, "/repo/node_modules/opencode-ai/bin/opencode.exe");
   assert.equal(

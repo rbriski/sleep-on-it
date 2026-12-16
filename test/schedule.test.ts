@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { schedule } from "../src/host/schedule.ts";
+import { schedule } from "../apps/sleep-on-it/host/schedule.ts";
 
 const at = (text: string) => new Date(text).getTime();
 

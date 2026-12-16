@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { type Engine, type EngineOptions, startEngine } from "../engine/engine.ts";
-import { availablePort } from "../engine/ports.ts";
+import { type Engine, type EngineOptions, startEngine } from "../../../kit/engine/engine.ts";
+import { availablePort } from "../../../kit/engine/ports.ts";
 import {
   isConnected,
   openCodeService,
@@ -9,12 +9,12 @@ import {
   signIn,
   signOut,
   waitForOpenCode,
-} from "../providers/opencode.ts";
-import { allowance } from "../providers/usage.ts";
+} from "../../../kit/model/opencode.ts";
+import { allowance } from "../../../kit/model/usage.ts";
+import { startPageService } from "../../../kit/web/page-service.ts";
 import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
-import { startPageService } from "./page-service.ts";
 import { type AppState, type Command, commandSchema, type RunView } from "./protocol.ts";
 import { schedule } from "./schedule.ts";
 import { latest, stages } from "./stages.ts";

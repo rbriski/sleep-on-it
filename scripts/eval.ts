@@ -5,8 +5,8 @@
 //   npm run eval -- small   one of them
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../src/providers/opencode.ts";
-import { checkClaim } from "../src/research/clerks.ts";
+import { checkClaim } from "../apps/sleep-on-it/research/clerks.ts";
+import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../kit/model/opencode.ts";
 import { signedIn } from "./signed-in.ts";
 
 interface Case {
@@ -18,7 +18,7 @@ interface Case {
   kind: string;
 }
 
-const evals = fileURLToPath(new URL("../evals/", import.meta.url));
+const evals = fileURLToPath(new URL("../evals", import.meta.url));
 const cases = readFileSync(`${evals}checker.jsonl`, "utf8")
   .trim()
   .split("\n")

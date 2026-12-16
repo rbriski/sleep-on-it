@@ -1,9 +1,9 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import { z } from "zod";
-import type { PageReader } from "../providers/browser.ts";
-import type { ModelClient, Page, Purpose } from "../providers/model.ts";
-import { ModelError, retryAt } from "../providers/model.ts";
-import { namesPdf } from "../providers/pdf.ts";
+import type { ModelClient, Page, Purpose } from "../../../kit/model/model.ts";
+import { ModelError, retryAt } from "../../../kit/model/model.ts";
+import type { PageReader } from "../../../kit/web/browser.ts";
+import { namesPdf } from "../../../kit/web/pdf.ts";
 import type { ReportKind, StepKind, Store, WrittenPassage } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { passages as cut, without } from "./passages.ts";

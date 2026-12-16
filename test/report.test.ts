@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findingsOf, layOut } from "../src/research/report.ts";
-import type { Page } from "../src/store/store.ts";
+import { findingsOf, layOut } from "../apps/sleep-on-it/research/report.ts";
+import type { Page } from "../apps/sleep-on-it/store/store.ts";
 
 const page = (url: string, title = ""): Page => ({
   id: url,

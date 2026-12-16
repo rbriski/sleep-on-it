@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from "unpdf";
+import type { Page } from "../model/model.ts";
 import { usable } from "./browser.ts";
-import type { Page } from "./model.ts";
 
 /** The largest PDF fetched. Longer ones are reports nobody reads in one job anyway. */
 const MOST_BYTES = 25_000_000;

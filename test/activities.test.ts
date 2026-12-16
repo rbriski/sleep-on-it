@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PageReader } from "../src/providers/browser.ts";
-import { ModelError } from "../src/providers/model.ts";
-import { createActivities } from "../src/research/activities.ts";
-import { policy } from "../src/research/policy.ts";
-import { Store } from "../src/store/store.ts";
+import { createActivities } from "../apps/sleep-on-it/research/activities.ts";
+import { policy } from "../apps/sleep-on-it/research/policy.ts";
+import { Store } from "../apps/sleep-on-it/store/store.ts";
+import { ModelError } from "../kit/model/model.ts";
+import type { PageReader } from "../kit/web/browser.ts";
 import { type FakeScript, fakeModel, pageSays } from "./fixtures/fake-model.ts";
 
 function setup(script: FakeScript = {}, pages?: PageReader) {

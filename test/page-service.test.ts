@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startPageService } from "../src/host/page-service.ts";
-import { browserPages, usable } from "../src/providers/browser.ts";
+import { browserPages, usable } from "../kit/web/browser.ts";
+import { startPageService } from "../kit/web/page-service.ts";
 
 const long = "A sentence a person would see on the page. ".repeat(10);
 

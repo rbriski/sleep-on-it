@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { passages, without } from "../src/research/passages.ts";
+import { passages, without } from "../apps/sleep-on-it/research/passages.ts";
 
 const section = `### Best family dinner choices
 

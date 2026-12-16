@@ -6,8 +6,9 @@
 // SLEEP_ON_IT_ACCOUNT=free keeps a second sign-in in .data/free, leaving the first alone.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { availablePort } from "../src/engine/ports.ts";
-import { childEnvironment, startProcess } from "../src/engine/process.ts";
+import { planPrompt, system } from "../apps/sleep-on-it/research/prompts.ts";
+import { availablePort } from "../kit/engine/ports.ts";
+import { childEnvironment, startProcess } from "../kit/engine/process.ts";
 import {
   DEFAULT_MODEL,
   isConnected,
@@ -15,8 +16,7 @@ import {
   openCodeService,
   signIn,
   waitForOpenCode,
-} from "../src/providers/opencode.ts";
-import { planPrompt, system } from "../src/research/prompts.ts";
+} from "../kit/model/opencode.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const { server, service } = openCodeService({

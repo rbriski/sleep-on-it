@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { EngineOptions } from "../../src/engine/engine.ts";
+import type { EngineOptions } from "../../kit/engine/engine.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
