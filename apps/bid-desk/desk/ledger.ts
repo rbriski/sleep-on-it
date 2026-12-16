@@ -1,7 +1,15 @@
 import { type Row, RunLog } from "../../../kit/runs/runs.ts";
 import { READING } from "./types.ts";
 
-export type StepKind = "collect" | "screen" | "read" | "check" | "compare" | "brief" | "rest";
+export type StepKind =
+  | "collect"
+  | "screen"
+  | "read"
+  | "check"
+  | "compare"
+  | "brief"
+  | "situate"
+  | "rest";
 
 /**
  * How much of a file could be read. `unavailable` is a file that could not be fetched:
@@ -16,6 +24,8 @@ export interface FileVersion {
   key: string;
   title: string;
   url: string;
+  /** True for a file the owner attached, which is labelled apart from what the desk fetched. */
+  supplied: boolean;
   /** What the file contains; empty for a file that could not be fetched. */
   sha256: string;
   status: FileStatus;
@@ -148,6 +158,7 @@ const toFile = (row: Row): FileVersion => ({
   key: row.key as string,
   title: row.title as string,
   url: row.url as string,
+  supplied: row.supplied === 1,
   sha256: row.sha256 as string,
   status: row.status as FileStatus,
   problem: row.problem as string,
@@ -188,6 +199,7 @@ export class Ledger extends RunLog<StepKind> {
   constructor(path: string) {
     super(path);
     this.exec(schema);
+    this.addColumn("files", "supplied", "INTEGER NOT NULL DEFAULT 0");
   }
 
   profile(id: Profile["id"] = "demo"): Profile {
@@ -225,7 +237,7 @@ export class Ledger extends RunLog<StepKind> {
       file.solicitationId,
     );
     this.change(
-      "INSERT INTO files (id, solicitation_id, key, title, url, sha256, status, problem, pages, fetched_ms, n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO files (id, solicitation_id, key, title, url, sha256, status, problem, pages, fetched_ms, n, supplied) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id,
       file.solicitationId,
       file.key,
@@ -237,6 +249,7 @@ export class Ledger extends RunLog<StepKind> {
       file.pages.length,
       file.fetchedMs,
       (n as number) + 1,
+      file.supplied ? 1 : 0,
     );
     for (const page of file.pages) {
       this.change(

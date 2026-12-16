@@ -14,6 +14,8 @@ export interface DocumentRef {
   key: string;
   title: string;
   url: string;
+  /** The owner attached this file themselves; the desk did not go and get it. */
+  supplied?: boolean;
 }
 
 /** One check of a solicitation: the documents known for it now. */
@@ -37,4 +39,4 @@ export interface FileInput {
 }
 
 /** The jobs Bid Desk gives a model, by name. */
-export type Purpose = "screen" | "read" | "support" | "compare" | "brief";
+export type Purpose = "screen" | "read" | "support" | "compare" | "brief" | "situate";

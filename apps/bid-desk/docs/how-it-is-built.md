@@ -12,7 +12,12 @@ No screens yet. The first milestone is the spec's own test cases
 node --experimental-strip-types scripts/bid-desk-fixtures.ts   # fetch the cases' PDFs once
 npm run bid-desk:case -- AV            # every check of one case, on the real model
 npm run bid-desk:case -- AV --check 2  # one check
+npm run bid-desk:cases                 # score every saved brief against the spec
 ```
+
+The scorer breaks each expected outcome into conditions written from the spec's wording
+and checks them in code against the brief and its passages. A condition on something the
+desk does not do yet is reported as "not built", never as passed.
 
 The fetched PDFs are the districts' files and stay in `.data/bid-desk/`, outside git.
 Each brief is printed with the passage behind every item and saved under
@@ -31,6 +36,8 @@ next; each clerk is one model call with a fresh context.
 | Check | The passage is really on the page, and a site is one the page names (code). The passage says what the claim says (model). | code, small model |
 | Compare | On each topic that more than one document speaks to: where a later document changes or contradicts an earlier one. | large model |
 | Brief | From checked claims only. Every item names the claims it rests on; an item with none is dropped. | large model, code |
+| Place | One change that may move who is responsible for work: put into the fixed words a rule is written in (which work, from whom, to whom, which trade, whether a trade is named). | small model |
+| Route | Apply the company's rules to the changes placed. A rule in force routes the job once and cites itself; otherwise the estimator is asked. Run on every check, since rules can change when documents have not. | code |
 
 The checklist (`desk/checklist.ts`) is data: identity, scope, responsibility, dates,
 requirements, precedence. A topic can be added and measured without touching a prompt.
@@ -52,6 +59,9 @@ A file that could not be fetched is `unavailable`. A page without text is unread
 are listed in the brief as gaps, and the brief's coverage says "partial" or "source
 unavailable". Neither is ever taken to mean a requirement is absent. With no checked
 claim behind it, the only recommendation the code allows is to resolve a question.
+
+A file the owner attached themselves (because a site refused the desk, say) is labelled
+as supplied, in the ledger and at the top of the brief.
 
 The desk never logs in, pays, sends a request or gets round a gate. A site that refuses a
 plain signed-out fetch is reported as refused.
@@ -76,10 +86,13 @@ plain signed-out fetch is reported as refused.
   withdraws it and lists the open work it made. History is only ever added to.
 
 The spec's manager replay (steps A to F and its four independent checks) is
-`test/bid-desk/policy.test.ts`.
+`test/bid-desk/policy.test.ts`. The whole loop through the workflow (two estimator calls
+on two packets, one approval, the third packet routed by the rule with its cost question
+still open) is the "third job" test in `test/bid-desk/packet.test.ts`.
 
 ## Not built yet
 
 The four screens and a Mac build; finding solicitations on district sites; nightly and
-four-hourly watching; files inside ZIPs; reading scans and drawings; turning a verified
-change into the situation a rule matches on.
+four-hourly watching; files inside ZIPs; reading scans and drawings; reminders and
+alerts; reopening a decision when the fact it rested on changes; splitting two
+procurements that share a number; listing documents a packet names but does not include.

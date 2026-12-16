@@ -20,6 +20,8 @@ export interface DeskScript {
   changes?: (shown: string) => { older: number; newer: number; kind?: string; note?: string }[];
   /** The brief, from the prompt. Left out: one requirement resting on every claim shown. */
   brief?: (prompt: string) => unknown;
+  /** How a change is placed. Left out: power moved from the owner to the contractor. */
+  situation?: (prompt: string) => unknown;
 }
 
 const between = (prompt: string) => prompt.split("----------")[1]?.trim() ?? "";
@@ -56,6 +58,18 @@ export function fakeDesk(script: DeskScript = {}) {
         }
         case "compare":
           return reply({ changes: script.changes?.(request.prompt) ?? [] });
+        case "situate":
+          return reply(
+            script.situation?.(request.prompt) ?? {
+              moved: true,
+              work: "power",
+              from: "owner",
+              to: "contractor",
+              trade: "audiovisual systems",
+              tradeNamed: false,
+              unsettled: "Which subcontractor carries the power cost?",
+            },
+          );
         case "brief": {
           const numbers = [...request.prompt.matchAll(/^ {2}(\d+)\. /gm)].map((match) =>
             Number(match[1]),

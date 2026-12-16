@@ -1,8 +1,22 @@
 import { z } from "zod";
 import type { FileVersion } from "./ledger.ts";
+import type { Routing } from "./policy.ts";
 
-const cited = { claims: z.array(z.number()).default([]) };
-const text = z.string().default("");
+// A model leaves a field out or gives null where it has nothing to say; both mean nothing.
+const cited = {
+  claims: z
+    .array(z.number())
+    .nullish()
+    .transform((value) => value ?? []),
+};
+const text = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? "");
+const flag = z
+  .boolean()
+  .nullish()
+  .transform((value) => value ?? false);
 
 /** The brief as the model gives it: every item names the numbered claims it rests on. */
 export const briefReply = z.object({
@@ -17,9 +31,7 @@ export const briefReply = z.object({
     .array(z.object({ site: text, work: z.string(), basis: text, by: text, ...cited }))
     .default([]),
   events: z
-    .array(
-      z.object({ name: z.string(), when: text, mandatory: z.boolean().default(false), ...cited }),
-    )
+    .array(z.object({ name: z.string(), when: text, mandatory: flag, ...cited }))
     .default([]),
   requirements: z
     .array(z.object({ text: z.string(), binds: text, when: text, ...cited }))
@@ -44,6 +56,14 @@ export interface Gap {
   problem: string;
 }
 
+/** A change of who is responsible for some work, and what the desk did about it. */
+export interface Routed {
+  work: string;
+  from: string;
+  to: string;
+  routing: Routing;
+}
+
 /** The brief as kept: every item points at the claims, and so the passages, behind it. */
 export interface Brief {
   solicitation: Sourced<Reply["solicitation"]>;
@@ -56,6 +76,10 @@ export interface Brief {
   recommendation: Sourced<Reply["recommendation"]>;
   coverage: Coverage;
   gaps: Gap[];
+  /** Files the owner attached, by title. The desk did not fetch these. */
+  supplied: string[];
+  /** What became of each change of responsibility under the company's rules. */
+  routing: Routed[];
 }
 
 /**
@@ -66,7 +90,7 @@ export interface Brief {
 export function sourced(
   reply: Reply,
   idOf: (number: number) => string | undefined,
-): Omit<Brief, "coverage" | "gaps"> {
+): Omit<Brief, "coverage" | "gaps" | "supplied" | "routing"> {
   const ids = (numbers: number[]) => [
     ...new Set(numbers.map(idOf).filter((id): id is string => id !== undefined)),
   ];

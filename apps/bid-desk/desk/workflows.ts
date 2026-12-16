@@ -72,7 +72,7 @@ export async function checkFile(input: FileInput): Promise<void> {
  * nothing has changed since the last check, the last brief stands.
  */
 export async function checkPacket(input: PacketInput): Promise<void> {
-  const { large, local } = steps();
+  const { large, small, local } = steps();
   const { runId, solicitationId, restMs } = input;
   const wait = patient(runId, runId, restMs);
   try {
@@ -86,6 +86,7 @@ export async function checkPacket(input: PacketInput): Promise<void> {
     const fileIds = collected.map((one) => one.fileId);
     const { changed } = await local.settle({ runId, solicitationId, fileIds });
     if (!changed && (await local.standBy({ runId, solicitationId })).stood) {
+      await local.route({ runId, solicitationId });
       await local.finish({ runId });
       return;
     }
@@ -110,6 +111,14 @@ export async function checkPacket(input: PacketInput): Promise<void> {
     await wait(() =>
       large.brief({ runId, stepId: `${runId}:brief`, solicitationId, asOf: input.asOf }),
     );
+    const { changeIds } = await local.movable({ solicitationId });
+    await Promise.all(
+      changeIds.map((changeId) => {
+        const stepId = `situate:r${READING}:${changeId}`;
+        return wait(() => small.situate({ runId, stepId, solicitationId, changeId }));
+      }),
+    );
+    await local.route({ runId, solicitationId });
     await local.finish({ runId });
   } catch (error) {
     await local.finish({ runId, failure: (error as Error).message });
