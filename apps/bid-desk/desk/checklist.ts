@@ -8,6 +8,12 @@ export interface Topic {
   covers: string;
   /** The question a reader takes to a page. `{trades}` is the company's trades. */
   question: string;
+  /**
+   * The sorting round the topic joined in; 1 when left out. Pages are sorted once per
+   * round, so a topic added later is looked for on its own and nothing already read is
+   * read again. When READING next goes up, every topic can go back to round 1.
+   */
+  round?: number;
 }
 
 export const checklist: Topic[] = [
@@ -52,6 +58,18 @@ export const checklist: Topic[] = [
     question:
       "What does this page say about which document governs when the documents disagree, or about what this document changes, replaces or adds in earlier documents?",
   },
+  {
+    id: "completeness",
+    round: 2,
+    covers:
+      "whether this document is whole and which other documents the bid rests on: a statement that this is an excerpt, a summary or part of a larger document; other bid documents it names (a project manual, specifications, plans, drawings, forms, other addenda) and where a bidder gets them",
+    question:
+      "Does this page say this document is an excerpt, a summary or part of a larger document? Which other bid documents does it name (a project manual, specifications, plans, drawings, forms, other addenda by number), and where does it say a bidder gets them? Give one claim for each.",
+  },
 ];
+
+/** The sorting rounds, in order. */
+export const rounds = [...new Set(checklist.map((topic) => topic.round ?? 1))].sort();
+export const inRound = (round: number) => checklist.filter((topic) => (topic.round ?? 1) === round);
 
 export const topicOf = (id: string) => checklist.find((topic) => topic.id === id);

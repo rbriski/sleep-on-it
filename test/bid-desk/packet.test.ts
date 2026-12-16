@@ -129,7 +129,8 @@ test("a packet becomes a brief that rests only on passages really in its documen
     );
     const brief = await it.check([spec]);
     // Two pages sorted, one read, three claims found, one dropped by code, one by the checker.
-    assert.equal(it.model.count("screen"), 2);
+    // (Each page is sorted once per round of the checklist, and there are two rounds.)
+    assert.equal(it.model.count("screen"), 4);
     assert.equal(it.model.count("read"), 1);
     assert.equal(it.model.count("support"), 2);
     assert.deepEqual(
@@ -251,7 +252,7 @@ test("what could not be read is an open gap in the brief, never a sign that noth
       ],
     );
     // The page without text was never handed to a model.
-    assert.equal(it.model.count("screen"), 1);
+    assert.equal(it.model.count("screen"), 2);
     assert.match(it.model.calls.at(-1)?.prompt ?? "", /Addendum 1: Could not be fetched/);
 
     none.web.set(spec.url, 403);

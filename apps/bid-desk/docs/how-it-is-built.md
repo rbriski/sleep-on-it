@@ -31,7 +31,7 @@ next; each clerk is one model call with a fresh context.
 | Step | What it does | Who |
 | --- | --- | --- |
 | Collect | Fetch each document in the order listed, keep it under what it contains, split it into pages. A page with next to no text (a scan, a drawing) is marked unreadable. | code |
-| Sort | One page: which topics of the checklist does it bear on? | small model |
+| Sort | One page: which topics of the checklist does it bear on? Once per round of the checklist, so a topic added later is looked for without re-reading anything. | small model |
 | Read | One page, one topic: claims, each with its exact passage, and the site, event and date where there is one. | small model |
 | Check | The passage is really on the page, and a site is one the page names (code). The passage says what the claim says (model). | code, small model |
 | Compare | On each topic that more than one document speaks to: where a later document changes or contradicts an earlier one. | large model |
@@ -65,6 +65,12 @@ as supplied, in the ledger and at the top of the brief.
 
 The desk never logs in, pays, sends a request or gets round a gate. A site that refuses a
 plain signed-out fetch is reported as refused.
+
+A packet can also be incomplete without any fetch failing: a document says it is an
+excerpt, or the notice names a project manual and plans that were not among the files
+checked. The checklist's `completeness` topic reads for this. The brief lists each such
+document under "named but not checked", with where the packet says to get it, and its
+coverage is then "partial". Nothing is assumed about what those documents contain.
 
 ## Decisions and rules
 

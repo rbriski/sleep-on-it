@@ -1,6 +1,7 @@
 import { executeChild, proxyActivities, workflowInfo } from "@temporalio/workflow";
 import { patiently } from "../../../kit/workflow/patience.ts";
 import type { Activities } from "./activities.ts";
+import { rounds } from "./checklist.ts";
 import { type FileInput, type PacketInput, queues, READING } from "./types.ts";
 
 /** How many pages of one file are worked on at once. */
@@ -46,9 +47,13 @@ export async function checkFile(input: FileInput): Promise<void> {
   const { pageIds } = await local.readablePages({ fileId: input.fileId });
   const page = async (pageId: string) => {
     const base = { runId: input.runId, pageId };
-    const { topics } = await wait(() =>
-      small.screen({ ...base, stepId: `screen:r${READING}:${pageId}` }),
+    const sorted = await Promise.all(
+      rounds.map((round) => {
+        const stepId = `screen:r${READING}:${round === 1 ? "" : `s${round}:`}${pageId}`;
+        return wait(() => small.screen({ ...base, stepId, round }));
+      }),
     );
+    const topics = sorted.flatMap((one) => one.topics);
     await Promise.all(
       topics.map(async (topic) => {
         const stepId = `read:r${READING}:${pageId}:${topic}`;

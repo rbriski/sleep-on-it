@@ -106,6 +106,11 @@ function shown(brief: Brief): string {
     section("Requirements", brief.requirements, (i) => `${i.text} [${i.when}; binds: ${i.binds}]`),
     section("Changes", brief.changes, (i) => i.text),
     section("Open questions", brief.open, (i) => `${i.question} (${i.why})`),
+    section(
+      "Named but not checked (unverified)",
+      brief.missing ?? [],
+      (i) => `${i.document}${i.where ? `: ${i.where}` : ""}`,
+    ),
     `\nGaps\n${brief.gaps.map((gap) => `  - ${gap.file}: ${gap.problem}`).join("\n") || "  (none)"}`,
   ].join("\n");
 }

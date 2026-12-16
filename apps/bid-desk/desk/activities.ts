@@ -7,7 +7,7 @@ import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import { pdfPages } from "../../../kit/web/pdf.ts";
 import { type Brief, briefReply, gapsOf, type Routed, sourced } from "./brief.ts";
-import { checklist, topicOf } from "./checklist.ts";
+import { checklist, inRound, topicOf } from "./checklist.ts";
 import type { FileStatus, Ledger } from "./ledger.ts";
 import { Policy, type Situation } from "./policy.ts";
 import * as prompts from "./prompts.ts";
@@ -137,16 +137,23 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
     },
 
     /** The Sorter: which of the checklist's topics one page bears on. */
-    async screen(args: StepArgs & { pageId: string }): Promise<{ topics: string[] }> {
+    async screen(
+      args: StepArgs & { pageId: string; round: number },
+    ): Promise<{ topics: string[] }> {
       const page = pageOf(args.pageId);
       const file = fileOf(page.fileId);
       const label = `Sorting: ${file.title}, page ${page.number}`;
       return step({ ...args, kind: "screen", label }, async (client) => {
         const { trades } = ledger.profile();
-        const prompt = prompts.screenPrompt(page.text, checklist, trades);
+        const asked = inRound(args.round);
+        const prompt = prompts.screenPrompt(page.text, asked, trades);
         const reply = parseJson(await ask(client, "screen", "small", prompt), screenReply);
-        const topics = checklist.map((topic) => topic.id).filter((id) => reply.topics.includes(id));
-        ledger.setTopics(page.id, topics);
+        const topics = asked.map((topic) => topic.id).filter((id) => reply.topics.includes(id));
+        // Another round's topics stay as they were sorted.
+        const others = (ledger.page(page.id)?.topics ?? []).filter(
+          (id) => !asked.some((topic) => topic.id === id),
+        );
+        ledger.setTopics(page.id, [...others, ...topics]);
         return { topics };
       });
     },
@@ -212,8 +219,10 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
 
     /** The topics on which more than one of the solicitation's documents says something. */
     async comparable(args: { solicitationId: string }): Promise<{ topics: string[] }> {
+      // Whether the packet is whole is not something one document changes in another.
       const topics = checklist
         .map((topic) => topic.id)
+        .filter((id) => id !== "completeness")
         .filter(
           (id) => new Set(ledger.standing(args.solicitationId, id).map((c) => c.fileId)).size > 1,
         );
@@ -311,18 +320,25 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
               .map((page) => page.number),
           ]),
         );
-        const { coverage, gaps } = gapsOf(files, unreadable);
         const prompt = prompts.briefPrompt({
+          checked: files
+            .filter((file) => file.status !== "unavailable")
+            .map((file) => `- ${file.title}`)
+            .join("\n"),
           asOf: args.asOf,
           trades: profile.trades,
           role: profile.role,
           claims: listed,
           changes,
-          gaps: gaps.map((gap) => `- ${gap.file}: ${gap.problem}`).join("\n"),
+          gaps: gapsOf(files, unreadable, 0)
+            .gaps.map((gap) => `- ${gap.file}: ${gap.problem}`)
+            .join("\n"),
         });
         const reply = parseJson(await ask(client, "brief", "large", prompt), briefReply);
+        const drafted = sourced(reply, (number) => claims[number - 1]?.id);
+        const { coverage, gaps } = gapsOf(files, unreadable, drafted.missing.length);
         const brief: Brief = {
-          ...sourced(reply, (number) => claims[number - 1]?.id),
+          ...drafted,
           coverage,
           gaps,
           supplied: files.filter((file) => file.supplied).map((file) => file.title),
