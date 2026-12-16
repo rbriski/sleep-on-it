@@ -63,6 +63,12 @@ const reportReply = z.object({
 });
 
 /** How many unsupported claims the report writer is shown; a night gathers hundreds. */
+/**
+ * How long the report may take to write. It is rewritten from everything found so far, so
+ * late in a long night it takes longer than any other job; this stays under the step's
+ * own twelve-minute limit.
+ */
+const REPORT_MS = 600_000;
 const MOST_UNSUPPORTED_SHOWN = 30;
 /** The most checked claims a written passage is held against. */
 const MOST_POINTS = 80;
@@ -113,7 +119,13 @@ export function createActivities({
     return sub;
   };
   /** A job with no tools, for the model the policy gives this clerk. */
-  const ask = async (model: ModelClient, clerk: Clerk, purpose: Purpose, prompt: string) =>
+  const ask = async (
+    model: ModelClient,
+    clerk: Clerk,
+    purpose: Purpose,
+    prompt: string,
+    longestMs?: number,
+  ) =>
     (
       await model.complete({
         purpose,
@@ -121,6 +133,7 @@ export function createActivities({
         prompt,
         search: false,
         size: policy[clerk].size,
+        longestMs,
       })
     ).text;
   const supported = (runId: string, subId?: string) =>
@@ -671,7 +684,10 @@ export function createActivities({
           store.matters(args.runId).map((matter) => matter.text),
           earlier?.findings ?? [],
         );
-        const given = parseJson(await ask(model, "writer", "report", prompt), reportReply);
+        const given = parseJson(
+          await ask(model, "writer", "report", prompt, REPORT_MS),
+          reportReply,
+        );
         given.findings = given.findings.slice(0, prompts.MOST_FINDINGS);
         // Kept as given until each finding has been checked against the pages it names.
         store.saveOutline(args.runId, args.cycle, JSON.stringify(given));

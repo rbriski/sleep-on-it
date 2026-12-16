@@ -16,6 +16,7 @@ const instructions = existsSync(join(data, "fake.json"))
       limitFirst?: number;
       refuseModel?: string;
       park?: boolean;
+      slowMs?: number;
     })
   : {};
 let messages = 0;
@@ -112,6 +113,7 @@ createServer(async (request, response) => {
     return send(conversations.get(url.pathname) ?? []);
   if (request.method === "POST" && url.pathname.endsWith("/message")) {
     messages += 1;
+    if (instructions.slowMs) await new Promise((done) => setTimeout(done, instructions.slowMs));
     // The real one only uses a sign-in it had when it started. Until it is restarted it
     // refuses every message this way, while still listing the account as connected.
     if (!signedInAtStart) {

@@ -26,7 +26,7 @@ after(() => {
 
 /** Starts the fake OpenCode the same way the app starts the real one. */
 async function start(
-  options: { signedIn?: boolean; limitFirst?: number; refuseModel?: string } = {},
+  options: { signedIn?: boolean; limitFirst?: number; refuseModel?: string; slowMs?: number } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "sleep-on-it-opencode-"));
   roots.push(root);
@@ -226,4 +226,13 @@ test("the saved sign-in says which plan the account is on, and nothing else is t
   } finally {
     rmSync(root, { recursive: true });
   }
+});
+
+test("a job may be given longer than usual to answer, and is cut off when that runs out", async () => {
+  const { server } = await start({ signedIn: true, slowMs: 600 });
+  const model = openCode({ server, model: "openai/m" });
+  const ask = { ...request, purpose: "report", search: false };
+  await fails(model.complete({ ...ask, longestMs: 150 }), "temporary");
+  const reply = await model.complete({ ...ask, longestMs: 5_000 });
+  assert.match(reply.text, /It depends/);
 });

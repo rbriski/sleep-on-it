@@ -840,3 +840,30 @@ test("the searcher is told to give only addresses its search returned", async ()
   assert.match(prompts(run, "find")[0], /only addresses that your search returned/);
   await run.finished();
 });
+
+test("a rewrite of the report that keeps failing leaves the last report standing and the run done", async () => {
+  let reports = 0;
+  const run = await start(
+    {
+      topics: ["only"],
+      next: (call) => (call === 1 ? ["A rival worth a look?"] : []),
+      fail: (request) =>
+        request.purpose === "report" && ++reports > 1
+          ? new ModelError("temporary", "The model runtime is not answering.")
+          : undefined,
+    },
+    { cycles: 10 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  const final = run.store.report(run.runId, "final");
+  assert.ok(final);
+  assert.equal(final, run.store.report(run.runId, "draft"));
+  // The rewrite is shown as failed, and the night's looking ends there.
+  const rewrite = run.store.steps(run.runId).filter((step) => step.kind === "report");
+  assert.deepEqual(
+    rewrite.map((step) => step.status),
+    ["done", "failed"],
+  );
+  assert.equal(run.model.count("next"), 1);
+});
