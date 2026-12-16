@@ -262,22 +262,39 @@ test("decisions are sent together: a changed one is followed up and the report r
   }
 });
 
-test("a decision left alone, or answered with something not offered, goes ahead as assumed", async () => {
+test("a decision left alone goes ahead as assumed", async () => {
   const it = await app({ signedIn: true, park: true });
   try {
     await go(it);
     const waiting = await it.until((s) => s.run?.status === "waiting", "the draft");
     const run = waiting.run;
     assert.ok(run);
-    await it.host.handle({
-      type: "decide",
-      runId: run.id,
-      answers: [{ parkedId: run.parked[0].id, answer: "Coal" }],
-    });
+    await it.host.handle({ type: "decide", runId: run.id, answers: [] });
     const done = await it.until((s) => s.run?.status === "done", "the run to finish");
     assert.equal(done.run?.parked[0].answer, "Electric");
     assert.equal(done.run?.report, run.report);
     assert.equal(done.run?.reportIsFinal, true);
+  } finally {
+    await it.close();
+  }
+});
+
+test("a decision answered in the owner's own words is taken as their answer", async () => {
+  const it = await app({ signedIn: true, park: true });
+  try {
+    await go(it);
+    const run = (await it.until((s) => s.run?.status === "waiting", "the draft")).run;
+    assert.ok(run);
+    await it.host.handle({
+      type: "decide",
+      runId: run.id,
+      answers: [{ parkedId: run.parked[0].id, answer: "Wood pellets, as we have a store" }],
+    });
+    const done = await it.until((s) => s.run?.status === "done", "the final report");
+    assert.equal(done.run?.parked[0].answer, "Wood pellets, as we have a store");
+    assert.ok(
+      done.run?.steps.some((step) => /decided "Wood pellets, as we have a store"/.test(step.label)),
+    );
   } finally {
     await it.close();
   }
@@ -364,4 +381,27 @@ test("asked what it is doing after it has closed, the host answers that it is id
   assert.equal(it.host.active(), false);
   assert.deepEqual(it.host.activity(), { progress: null, needsYou: 0 });
   it.host.woke();
+});
+
+test("before the start, an answer typed in the owner's own words is taken", async () => {
+  const it = await app({ signedIn: true });
+  try {
+    await it.host.handle({
+      type: "start",
+      question: "Which heat pump should I buy? Ask me first.",
+      mode: "overnight",
+    });
+    const asking = (await it.until((s) => s.run?.status === "asking", "the run to ask")).run;
+    assert.ok(asking);
+    await it.host.handle({
+      type: "begin",
+      runId: asking.id,
+      answers: [{ parkedId: asking.parked[0].id, answer: "Ducted upstairs only" }],
+      matters: ["Noise"],
+    });
+    const begun = (await it.until((s) => s.run?.status === "running", "the run to begin")).run;
+    assert.equal(begun?.parked[0].answer, "Ducted upstairs only");
+  } finally {
+    await it.close();
+  }
 });

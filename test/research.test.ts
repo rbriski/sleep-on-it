@@ -812,3 +812,24 @@ test("up to five things are asked before the start, and what is left unanswered 
   }
   await run.finished();
 });
+
+test("questions for the owner offer only complete answers, and the plan invents nothing they did not say", async () => {
+  const run = await start({
+    topics: ["only"],
+    matters: ["Costs"],
+    asks,
+    parked: [{ question: "Later?", options: ["Yes", "No"], assumption: "Yes" }],
+  });
+  await until(() => run.status() === "waiting", "the draft");
+  for (const purpose of ["clarify", "decide"]) {
+    const [prompt] = prompts(run, purpose);
+    assert.match(prompt, /complete answer on its own/, purpose);
+    assert.match(prompt, /can type their own answer/, purpose);
+  }
+  assert.match(prompts(run, "plan")[0], /Do not invent a specific the owner has not given/);
+  for (const parked of run.store.parked(run.runId)) {
+    run.store.answerParked(parked.id, "Yes");
+    await run.handle.signal("answer", { id: parked.id, answer: "Yes" });
+  }
+  await run.finished();
+});
