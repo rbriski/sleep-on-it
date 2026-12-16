@@ -630,7 +630,8 @@ test("before researching, the run works out what a full answer covers and what t
   assert.equal(parked.question, "Beach or city?");
   // The plan is made knowing both.
   const [plan] = prompts(run, "plan");
-  assert.match(plan, /- Weather\n- Costs/);
+  // (The matters are numbered, so the Planner can say which part takes up which.)
+  assert.match(plan, /1\. Weather\n2\. Costs/);
   assert.match(plan, /Beach or city\?\n {2}Not answered yet\. Assume: Beach/);
   assert.equal(kinds(run).brief, 2);
   // One draft, two matters held against it.
@@ -866,4 +867,31 @@ test("a rewrite of the report that keeps failing leaves the last report standing
     ["done", "failed"],
   );
   assert.equal(run.model.count("next"), 1);
+});
+
+test("a matter the plan leaves out gets a part of its own, so every matter is researched", async () => {
+  const run = await start({
+    topics: ["What does it cost?", "What does it cost to run?"],
+    covers: [[1], [1]],
+    matters: ["Costs", "Noise", "Upkeep"],
+  });
+  await run.finished();
+  assert.equal(run.status(), "done");
+  const parts = run.store.subquestions(run.runId).map((part) => part.text);
+  assert.equal(parts.length, 4);
+  assert.deepEqual(parts.slice(0, 2), ["What does it cost?", "What does it cost to run?"]);
+  assert.match(parts[2], /Noise/);
+  assert.match(parts[3], /Upkeep/);
+  // Each added part is researched like any other.
+  assert.equal(run.store.sections(run.runId).length, 4);
+});
+
+test("a plan that takes up every matter is left as the Planner made it", async () => {
+  const run = await start({
+    topics: ["one", "two"],
+    covers: [[1, 2], [3]],
+    matters: ["Costs", "Noise", "Upkeep"],
+  });
+  await run.finished();
+  assert.equal(run.store.subquestions(run.runId).length, 2);
 });

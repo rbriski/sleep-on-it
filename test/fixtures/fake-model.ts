@@ -24,6 +24,8 @@ export interface FakeScript {
   /** What comparing two claims finds. Left out, they conflict. */
   verdict?: (first: string, second: string) => string;
   parked?: FakeParked[];
+  /** Which matters, by number, the Planner says each part takes up. Not said, when left out. */
+  covers?: number[][];
   /** What a full answer should cover, named before any research. None, when left out. */
   matters?: string[];
   /** What the owner asked to be handed. Nothing beyond an answer, when left out. */
@@ -69,7 +71,10 @@ export function fakeModel(script: FakeScript = {}) {
       const quoted = [...request.prompt.matchAll(/"""([\s\S]*?)"""/g)].map((match) => match[1]);
       switch (purpose) {
         case "plan":
-          return reply({ topics: script.topics ?? ["first", "second", "third"] });
+          return reply({
+            topics: script.topics ?? ["first", "second", "third"],
+            ...(script.covers ? { covers: script.covers } : {}),
+          });
         case "find": {
           const search = count("find");
           const urls = script.pages?.(quoted[1], search) ?? [
