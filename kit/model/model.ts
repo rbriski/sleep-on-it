@@ -12,6 +12,8 @@ export interface ModelRequest {
   read?: boolean;
   /** Large when left out. */
   size?: ModelSize;
+  /** How long the model may take to answer; five minutes when left out. */
+  longestMs?: number;
 }
 
 /** A web page as the model was shown it. */

@@ -400,6 +400,21 @@ export async function researchRun(input: RunInput): Promise<void> {
       return written;
     };
     let standing = (await draft()).supported;
+    /**
+     * A rewriting of a report that already exists. If it keeps failing, the step is shown
+     * as failed and the report before it stands; only a lost sign-in still ends the run.
+     */
+    const kept = async <T>(stepId: string, rewrite: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await rewrite();
+      } catch (error) {
+        if (!(error instanceof ActivityFailure) || failureOf(error) === "not-signed-in") {
+          throw error;
+        }
+        await local.giveUp({ stepId });
+        return undefined;
+      }
+    };
 
     // With the night not over, the run reads its own report, researches what it does not
     // cover and what would found it better, turn about, and writes it again. It goes on
@@ -430,9 +445,12 @@ export async function researchRun(input: RunInput): Promise<void> {
         continue;
       }
       await research(added);
-      const { supported } = await draft();
-      dry = supported === standing ? dry + 1 : 0;
-      standing = supported;
+      const rewritten = await kept(`${runId}:report:c${cycle}`, draft);
+      // The report could not be written again: the one before it stands, and the night's
+      // looking ends here, since nothing more found could reach the owner.
+      if (!rewritten) break;
+      dry = rewritten.supported === standing ? dry + 1 : 0;
+      standing = rewritten.supported;
     }
 
     if (parked.length > 0) {
@@ -457,7 +475,8 @@ export async function researchRun(input: RunInput): Promise<void> {
           await research(added, { ...input, deadlineMs }, false);
         }
         cycle += 1;
-        await report(`${runId}:report:final`, "final");
+        const stepId = `${runId}:report:final`;
+        await kept(stepId, () => report(stepId, "final"));
       }
     }
     await local.finalize({ runId });
