@@ -1,0 +1,85 @@
+# Bid Desk: how it is built
+
+The product is described in [Bid-Desk.md](Bid-Desk.md). This page says what exists in
+code today and how it works. It is the second app on the kit that Sleep On It runs on.
+
+## What exists today
+
+No screens yet. The first milestone is the spec's own test cases
+([Bid-Desk-Cases.json](Bid-Desk-Cases.json)) run from the command line:
+
+```bash
+node --experimental-strip-types scripts/bid-desk-fixtures.ts   # fetch the cases' PDFs once
+npm run bid-desk:case -- AV            # every check of one case, on the real model
+npm run bid-desk:case -- AV --check 2  # one check
+```
+
+The fetched PDFs are the districts' files and stay in `.data/bid-desk/`, outside git.
+Each brief is printed with the passage behind every item and saved under
+`.data/bid-desk/briefs/`.
+
+## How a packet becomes a brief
+
+One Temporal workflow (`checkPacket`) per check of a solicitation. Code decides what runs
+next; each clerk is one model call with a fresh context.
+
+| Step | What it does | Who |
+| --- | --- | --- |
+| Collect | Fetch each document in the order listed, keep it under what it contains, split it into pages. A page with next to no text (a scan, a drawing) is marked unreadable. | code |
+| Sort | One page: which topics of the checklist does it bear on? | small model |
+| Read | One page, one topic: claims, each with its exact passage, and the site, event and date where there is one. | small model |
+| Check | The passage is really on the page, and a site is one the page names (code). The passage says what the claim says (model). | code, small model |
+| Compare | On each topic that more than one document speaks to: where a later document changes or contradicts an earlier one. | large model |
+| Brief | From checked claims only. Every item names the claims it rests on; an item with none is dropped. | large model, code |
+
+The checklist (`desk/checklist.ts`) is data: identity, scope, responsibility, dates,
+requirements, precedence. A topic can be added and measured without touching a prompt.
+
+### Versions, and never reading twice
+
+A file is recorded by what it contains. The same file seen again is the same version, and
+its pages and claims are already there, so nothing is read again; when nothing at all has
+changed, the last brief stands. A changed file at the same address is a new version: it
+is read, and the old version's claims stop standing. Each step is saved under an ID made
+from the file's contents, so an interrupted check picks up where it stopped.
+
+Changing the checklist or a reader's prompt means raising `READING` in `desk/types.ts`;
+pages are then read afresh.
+
+### Gaps
+
+A file that could not be fetched is `unavailable`. A page without text is unreadable. Both
+are listed in the brief as gaps, and the brief's coverage says "partial" or "source
+unavailable". Neither is ever taken to mean a requirement is absent. With no checked
+claim behind it, the only recommendation the code allows is to resolve a question.
+
+The desk never logs in, pays, sends a request or gets round a gate. A site that refuses a
+plain signed-out fetch is reported as refused.
+
+## Decisions and rules
+
+`desk/policy.ts` is plain code; no model takes part.
+
+- An estimator's call on a job opens its task at once.
+- One job is one vote: its latest human decision still standing. Repeats, replays and
+  anything a rule did never count.
+- The second matching call on a different job (same company, role, trade, kind of call,
+  conditions, action and reason, under the same policy version) opens one proposal for the
+  manager. It never starts a rule.
+- Only the manager approves, rejects or withdraws. A rule may assign, tag or remind. It
+  cannot settle scope, waive a requirement, certify eligibility, move a deadline, spend or
+  make the bid decision, however many matching decisions there are.
+- A comparable case decided the other way blocks approval until the manager explains it.
+- A rule acts once per job, cites its version and approver, and leaves the job's open
+  questions open. Missing evidence means a person is asked for it.
+- Changed facts mark earlier work for review. An override pauses the rule. A rollback
+  withdraws it and lists the open work it made. History is only ever added to.
+
+The spec's manager replay (steps A to F and its four independent checks) is
+`test/bid-desk/policy.test.ts`.
+
+## Not built yet
+
+The four screens and a Mac build; finding solicitations on district sites; nightly and
+four-hourly watching; files inside ZIPs; reading scans and drawings; turning a verified
+change into the situation a rule matches on.
