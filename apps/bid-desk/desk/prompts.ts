@@ -84,6 +84,46 @@ Reply with JSON only:
 {"changes": [{"older": 1, "newer": 2, "kind": "changed", "note": "..."}]}`;
 }
 
+export const WORK = [
+  "power",
+  "conduit and pathways",
+  "structure and backing",
+  "data and network",
+  "programming",
+  "other",
+] as const;
+export const PARTY = ["owner", "contractor", "unstated"] as const;
+
+/** One change between documents: is it a move of who is responsible, and of what? */
+export function situatePrompt(input: {
+  before: string;
+  after: string;
+  note: string;
+  trades: string[];
+}): string {
+  return `A later document of a school district's bid packet changed what an earlier one said.
+
+Before:
+"""${input.before}"""
+
+Now:
+"""${input.after}"""
+
+What changed:
+"""${input.note}"""
+
+Say whether this moves who is responsible for some work, using only these words.
+- "moved": true only if responsibility for the work passes from one side to the other.
+- "work": one of ${WORK.map((one) => `"${one}"`).join(", ")}.
+- "from" and "to": who had it before and who has it now: "owner" (the district, or a contractor working for the district outside this bid), "contractor" (whoever wins this bid), or "unstated".
+- "trade": which of the company's trades the work serves: ${input.trades.map((one) => `"${one}"`).join(", ")}.
+- "tradeNamed": true only if the later document names which trade or subcontractor now does it.
+- "unsettled": the one question this leaves open about who carries the work or its cost, or "" if none.
+
+Reply with JSON only:
+{"moved": true, "work": "power", "from": "owner", "to": "contractor", "trade": "${input.trades[0]}", "tradeNamed": false, "unsettled": "..."}`;
+}
+
 /** Everything verified about one solicitation, numbered: the brief an estimator reads. */
 export function briefPrompt(input: {
   asOf: string;

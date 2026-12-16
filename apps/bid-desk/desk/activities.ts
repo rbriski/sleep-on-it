@@ -6,9 +6,10 @@ import type { Fetched } from "../../../kit/files/files.ts";
 import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import { pdfPages } from "../../../kit/web/pdf.ts";
-import { type Brief, briefReply, gapsOf, sourced } from "./brief.ts";
+import { type Brief, briefReply, gapsOf, type Routed, sourced } from "./brief.ts";
 import { checklist, topicOf } from "./checklist.ts";
 import type { FileStatus, Ledger } from "./ledger.ts";
+import { Policy, type Situation } from "./policy.ts";
 import * as prompts from "./prompts.ts";
 import type { DocumentRef, Purpose } from "./types.ts";
 
@@ -21,6 +22,16 @@ const LEAST_TEXT = 200;
 const MOST_CLAIMS = 10;
 
 const screenReply = z.object({ topics: z.array(z.string()).default([]) });
+const situateReply = z.object({
+  moved: z.boolean(),
+  work: z.enum(prompts.WORK),
+  from: z.enum(prompts.PARTY),
+  to: z.enum(prompts.PARTY),
+  trade: z.string(),
+  tradeNamed: z.boolean(),
+  unsettled: z.string().nullish(),
+});
+
 const compareReply = z.object({
   changes: z
     .array(
@@ -71,7 +82,8 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       return step({ ...args, kind: "collect", label: `Fetching: ${document.title}` }, async () => {
         ledger.addSolicitation(solicitationId, now());
         const fetched = await fetch(document.url);
-        const base = { solicitationId, ...document, fetchedMs: now() };
+        const supplied = document.supplied === true;
+        const base = { solicitationId, ...document, supplied, fetchedMs: now() };
         if (!fetched.ok) {
           const { file, fresh } = ledger.addFile({
             ...base,
@@ -313,6 +325,8 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
           ...sourced(reply, (number) => claims[number - 1]?.id),
           coverage,
           gaps,
+          supplied: files.filter((file) => file.supplied).map((file) => file.title),
+          routing: [],
         };
         ledger.saveBrief(args.runId, args.solicitationId, JSON.stringify(brief), now());
         return {
@@ -331,6 +345,81 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       if (last === undefined) return { stood: false };
       ledger.saveBrief(args.runId, args.solicitationId, last, now());
       return { stood: true };
+    },
+
+    /** The changes that may move who is responsible for work: the ones a rule could bear on. */
+    async movable(args: { solicitationId: string }): Promise<{ changeIds: string[] }> {
+      const changes = ledger
+        .changes(args.solicitationId)
+        .filter((one) => one.kind === "changed" && ["scope", "responsibility"].includes(one.topic));
+      return { changeIds: changes.map((one) => one.id) };
+    },
+
+    /**
+     * The Situator: puts one change into the fixed words a rule is written in. It says
+     * what the change is; it does not decide what to do about it.
+     */
+    async situate(
+      args: StepArgs & { solicitationId: string; changeId: string },
+    ): Promise<{ moved: boolean }> {
+      const change = ledger.changes(args.solicitationId).find((one) => one.id === args.changeId);
+      if (!change) throw missing(`change ${args.changeId}`);
+      const label = `Placing a change: ${change.note}`;
+      return step({ ...args, kind: "situate", label }, async (client) => {
+        const profile = ledger.profile();
+        const prompt = prompts.situatePrompt({
+          before: ledger.claim(change.older)?.text ?? "",
+          after: ledger.claim(change.newer)?.text ?? "",
+          note: change.note,
+          trades: profile.trades,
+        });
+        const reply = situateReply.safeParse(jsonIn(await ask(client, "situate", "small", prompt)));
+        const found = reply.success ? reply.data : undefined;
+        if (!found?.moved || found.from === found.to) return { moved: false };
+        const situation: Situation = {
+          company: profile.id,
+          role: profile.role,
+          trade: profile.trades.includes(found.trade) ? found.trade : "",
+          type: "responsibility moved",
+          facts: {
+            work: found.work,
+            from: found.from,
+            to: found.to,
+            "trade named": found.tradeNamed ? "yes" : "no",
+          },
+          missing: [],
+          open: found.unsettled ? [found.unsettled] : [],
+        };
+        ledger.put("situation", change.id, situation);
+        return { moved: true };
+      });
+    },
+
+    /**
+     * Applies the company's rules to the changes placed. Plain code: a rule in force routes
+     * the job once and cites itself; otherwise the estimator is asked. Run on every check,
+     * since the rules may have changed even when the documents have not.
+     */
+    async route(args: { runId: string; solicitationId: string }): Promise<{ routed: number }> {
+      const saved = ledger.brief(args.runId);
+      if (saved === undefined) return { routed: 0 };
+      const policy = new Policy(ledger, now);
+      const seen = new Set<string>();
+      const routing: Routed[] = [];
+      for (const change of ledger.changes(args.solicitationId)) {
+        const situation = ledger.get<Situation>("situation", change.id);
+        if (!situation) continue;
+        const { work, from, to } = situation.facts;
+        // Several passages can record one move; the job is routed for it once.
+        const key = JSON.stringify(situation.facts);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        policy.factsChanged(args.solicitationId, situation);
+        routing.push({ work, from, to, routing: policy.arrive(args.solicitationId, situation) });
+      }
+      const brief = { ...(JSON.parse(saved) as Brief), routing };
+      ledger.saveBrief(args.runId, args.solicitationId, JSON.stringify(brief), now());
+      return { routed: routing.filter((one) => one.routing.kind === "routed").length };
     },
 
     /** Noted in the step log: the run is waiting out the account's usage limit. */

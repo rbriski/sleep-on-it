@@ -38,6 +38,8 @@ if (!chosen) {
   process.exit(2);
 }
 
+/** Cases whose files the owner downloaded and attached, because the site refused the desk. */
+const SUPPLIED = new Set(["RATES", "CLARIFY"]);
 const data = here("../.data/bid-desk");
 mkdirSync(`${data}/briefs`, { recursive: true });
 const fixtureOf = new Map(
@@ -83,6 +85,16 @@ function shown(brief: Brief): string {
   return [
     `${s.district} | ${s.number} | ${s.title}`,
     `Coverage: ${brief.coverage}`,
+    ...(brief.supplied?.length
+      ? [`Supplied by the owner, not fetched: ${brief.supplied.join(", ")}`]
+      : []),
+    ...(brief.routing ?? []).map((one) => {
+      const how =
+        one.routing.kind === "routed"
+          ? ` to ${one.routing.task.action.to} under ${one.routing.rule.id} v${one.routing.rule.version}, approved by ${one.routing.rule.approver}`
+          : "";
+      return `Rules: ${one.work} moved from ${one.from} to ${one.to}: ${one.routing.kind}${how}`;
+    }),
     `Recommendation: ${brief.recommendation.action}. ${brief.recommendation.reason}`,
     section("Sites", brief.sites, (item) => item.name).replace(/\n {6}>.*/g, ""),
     section("Scope", brief.scope, (i) => `${i.site}: ${i.work} [${i.basis}; ${i.by}]`),
@@ -122,7 +134,9 @@ await signedIn(async (server) => {
       if (only !== undefined && only !== index + 1) continue;
       const started = Date.now();
       const runId = `${chosen.id}-check-${index + 1}-${started}`;
-      const documents = chosen.documents.filter((document) => check.given.includes(document.key));
+      const documents = chosen.documents
+        .filter((document) => check.given.includes(document.key))
+        .map((document) => ({ ...document, supplied: SUPPLIED.has(chosen.id) }));
       console.log(`\n===== ${chosen.id} check ${index + 1}: ${check.given.join(", ")} =====`);
       const brief = await checkSolicitation(deps, env.client, TASK_QUEUE, {
         runId,

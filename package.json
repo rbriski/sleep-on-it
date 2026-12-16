@@ -25,7 +25,8 @@
     "eval:compare": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-compare.ts",
     "eval:clerks": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-clerks.ts",
     "eval:proof": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-proof.ts",
-    "bid-desk:case": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/bid-desk-case.ts"
+    "bid-desk:case": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/bid-desk-case.ts",
+    "bid-desk:cases": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/bid-desk-cases.ts"
   },
   "dependencies": {
     "@openai/codex": "0.177.0",
