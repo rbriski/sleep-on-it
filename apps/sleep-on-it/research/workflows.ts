@@ -2,7 +2,6 @@ import {
   ActivityFailure,
   ApplicationFailure,
   CancellationScope,
-  ChildWorkflowFailure,
   condition,
   defineSignal,
   isCancellation,
@@ -12,6 +11,7 @@ import {
   startChild,
   workflowInfo,
 } from "@temporalio/workflow";
+import { failureOf, liftsAt } from "../../../kit/workflow/failures.ts";
 import type { Activities } from "./activities.ts";
 import { type ParkedRef, type PartInput, queues, type RunInput } from "./types.ts";
 
@@ -68,21 +68,6 @@ function steps() {
     }),
     local: proxyActivities<Activities>({ startToCloseTimeout: "30 seconds" }),
   };
-}
-
-/** The reason a step or a part of the run failed for good, when it gave one. */
-function failureOf(error: unknown): string | undefined {
-  const cause =
-    error instanceof ActivityFailure || error instanceof ChildWorkflowFailure ? error.cause : error;
-  return cause instanceof ApplicationFailure ? (cause.type ?? undefined) : undefined;
-}
-
-/** When the usage limit behind this failure lifts, if the account said. */
-function liftsAt(error: unknown): number | undefined {
-  const cause =
-    error instanceof ActivityFailure || error instanceof ChildWorkflowFailure ? error.cause : error;
-  const [at] = cause instanceof ApplicationFailure ? (cause.details ?? []) : [];
-  return typeof at === "number" ? at : undefined;
 }
 
 /**

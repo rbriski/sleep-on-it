@@ -4,7 +4,7 @@ import { dirname, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const kit = fileURLToPath(new URL("../kit", import.meta.url));
+const kit = fileURLToPath(new URL("../../kit", import.meta.url));
 
 test("the kit stands on its own: nothing in it imports from an app", () => {
   const files = readdirSync(kit, { recursive: true, encoding: "utf8" })

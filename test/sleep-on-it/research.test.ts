@@ -3,11 +3,11 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, Worker, type WorkflowBundle } from "@temporalio/worker";
-import { createActivities } from "../apps/sleep-on-it/research/activities.ts";
-import { queues, type RunInput } from "../apps/sleep-on-it/research/types.ts";
-import { Store } from "../apps/sleep-on-it/store/store.ts";
-import { ModelError } from "../kit/model/model.ts";
-import { type FakeScript, fakeModel } from "./fixtures/fake-model.ts";
+import { createActivities } from "../../apps/sleep-on-it/research/activities.ts";
+import { queues, type RunInput } from "../../apps/sleep-on-it/research/types.ts";
+import { Store } from "../../apps/sleep-on-it/store/store.ts";
+import { ModelError } from "../../kit/model/model.ts";
+import { type FakeScript, fakeModel } from "../fixtures/fake-model.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 let env: TestWorkflowEnvironment;
@@ -16,10 +16,10 @@ let runs = 0;
 
 before(async () => {
   env = await TestWorkflowEnvironment.createLocal({
-    server: { executable: { type: "existing-path", path: here("../vendor/temporal") } },
+    server: { executable: { type: "existing-path", path: here("../../vendor/temporal") } },
   });
   workflowBundle = await bundleWorkflowCode({
-    workflowsPath: here("../apps/sleep-on-it/research/workflows.ts"),
+    workflowsPath: here("../../apps/sleep-on-it/research/workflows.ts"),
     logger: { ...console, info() {}, debug() {}, trace() {}, log() {} } as never,
   });
 });

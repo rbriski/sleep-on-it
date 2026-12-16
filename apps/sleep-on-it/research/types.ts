@@ -1,17 +1,6 @@
 export const TASK_QUEUE = "sleep-on-it";
 
-/**
- * The queues a run's work is spread over. Each has its own limit on how much runs at
- * once, which is how the run is paced against the ChatGPT account's usage limit.
- */
-export const queues = (base: string) => ({
-  /** Workflows, and the jobs given to the large model. */
-  main: base,
-  /** Reading and checking: many small jobs. */
-  small: `${base}-small`,
-  /** Web searches. */
-  search: `${base}-search`,
-});
+export { queues } from "../../../kit/workflow/queues.ts";
 
 /**
  * Raised whenever the research workflow changes shape. A run started by an older version

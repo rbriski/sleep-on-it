@@ -50,6 +50,21 @@
       "owns": "The wrapper every job runs in: saved under its step ID, never paid for twice, stopped when it keeps failing the same way, and a usage limit passed on with when it lifts.",
       "must_not": "Import from an app or know what any job is for."
     },
+    "kit/clerks": {
+      "files": ["kit/clerks/*"],
+      "owns": "What every app's reader, checker and proofreader share: a claim with its quote, whether the quote is on the page, and cutting written text into passages to check.",
+      "must_not": "Import from an app or hold a prompt."
+    },
+    "kit/files": {
+      "files": ["kit/files/*"],
+      "owns": "Fetching a file as anyone signed out could and keeping it under what it contains, so an unchanged file is told from a new version.",
+      "must_not": "Import from an app, sign in anywhere, or take a refusal to mean nothing is there."
+    },
+    "kit/workflow": {
+      "files": ["kit/workflow/*"],
+      "owns": "What every app's workflow needs inside Temporal: the queues its work is spread over, and reading why a step failed and when a usage limit lifts.",
+      "must_not": "Import from an app, or use anything Temporal's workflow sandbox forbids."
+    },
     "kit/stack": {
       "files": ["kit/stack/*"],
       "owns": "Starting what a run stands on (Temporal, the app's worker, the model, the page service) and telling the worker where each is.",
