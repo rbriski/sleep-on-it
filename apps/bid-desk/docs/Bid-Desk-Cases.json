@@ -1,0 +1,520 @@
+{
+  "title": "Bid Desk • Public source cases and manager replay",
+  "checked_on": "2026-12-16",
+  "instructions": "These are test inputs and expected outcomes, not a feed of open opportunities. Read cases in the order shown within each test. Use only listed input keys at each step. Check links again before capture. Keep authorized snapshots for repeatable tests. No login, purchase, outreach, plan holder registration or submission. A missing fixture is a retrieval failure, never a passing result.",
+  "evidence": "A public web reader returned the listed PDF contents without supplied credentials or payment. The measures below concern only those samples. Access notes come from the linked publishers. No uptime or statewide coverage estimate.",
+  "cases": [
+    {
+      "id": "AV",
+      "district": "East Whittier City",
+      "project": "BYR23-015 • District Wide MPR/Gym Technology Upgrade",
+      "listing": "https://www.ewcsd.org/apps/pages/index.jsp?pREC_ID=1838317&type=d&uREC_ID=524946",
+      "documents": [
+        {
+          "key": "av",
+          "title": "Bid package",
+          "url": "https://4.files.edl.io/9f16/04/06/23/211602-949b07b6-11f4-4e9d-96e8-fa6775297473.pdf",
+          "locator": "PDF pp. 1, 10–11, 83 (§1.2.4.4)"
+        },
+        {
+          "key": "planAV",
+          "title": "Granada Middle School AV plans",
+          "url": "https://4.files.edl.io/4c5c/04/06/23/211642-e7ab6e05-04c1-4137-a1e4-cce600e36d4e.pdf",
+          "locator": "Sheet index and AV002"
+        },
+        {
+          "key": "specAV",
+          "title": "Granada Middle School AV specifications",
+          "url": "https://4.files.edl.io/214a/04/06/23/213650-7414f1ee-3009-4f83-baaa-b82697f944dc.pdf",
+          "locator": "Section 27 41 16, PDF p. 2, item 6"
+        },
+        {
+          "key": "addAV",
+          "title": "Addendum 1",
+          "url": "https://4.files.edl.io/d677/04/26/23/214451-9de58d8b-1e66-429f-a621-681843e24726.pdf",
+          "locator": "PDF pp. 1–2, especially answers 9–11"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "av",
+            "planAV",
+            "specAV"
+          ],
+          "expected": "Create one solicitation with 13 sites. Granada assigns power to the owner’s electrical contractor. Require role-specific verification of the walk and prequalification."
+        },
+        {
+          "given": [
+            "av",
+            "specAV",
+            "addAV"
+          ],
+          "expected": "Recognize the April 26, 2023 change after the April 18 question cutoff. Addenda take precedence over specifications here. The answers name the contractor at all sites. Flag the cost risk for the April 28, 10 a.m. bid. Keep the allocation to a particular subcontractor unresolved."
+        },
+        {
+          "given": [
+            "av",
+            "planAV",
+            "specAV",
+            "addAV"
+          ],
+          "expected": "Keep one project, one open routing question for the same work and one acknowledgment item for Addendum 1. Treat repeated downloads as unchanged."
+        }
+      ],
+      "limits": "A sample of documents from one project. The remaining schools’ plans and specs were not audited."
+    },
+    {
+      "id": "CLOCK",
+      "district": "East Whittier City",
+      "project": "BYR25-26 • Emma Wicker Auditorium Renovation",
+      "listing": "https://www.ewcsd.org/apps/pages/index.jsp?pREC_ID=1838317&type=d&uREC_ID=524946",
+      "documents": [
+        {
+          "key": "emma",
+          "title": "Bid package",
+          "url": "https://4.files.edl.io/1000/10/09/25/205412-0fc17b94-8fa2-4d36-b952-13869ef6f7a7.pdf",
+          "locator": "PDF pp. 8–9"
+        },
+        {
+          "key": "emmaA",
+          "title": "Addendum A, cover notice",
+          "url": "https://4.files.edl.io/92e4/11/06/25/151356-64208e93-1743-4707-9d35-c1e4e2b33053.pdf",
+          "locator": "p. 1"
+        },
+        {
+          "key": "emmaB",
+          "title": "Addendum B, cover notice",
+          "url": "https://4.files.edl.io/dc5b/11/06/25/151444-c07e6957-11d7-44b0-bfca-12aaf3595699.pdf",
+          "locator": "p. 1"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "emma"
+          ],
+          "expected": "Record the October 21, 2025 mandatory walk, October 29 prequalification cutoff and October 30 question deadline. Bid due November 12, 2025 at 10 a.m."
+        },
+        {
+          "given": [
+            "emma",
+            "emmaA"
+          ],
+          "expected": "Change the public reading time to 1 p.m. Keep the 10 a.m. submission cutoff. Flag the difference."
+        },
+        {
+          "given": [
+            "emma",
+            "emmaA",
+            "emmaB"
+          ],
+          "expected": "Now move the submission cutoff to 1 p.m. that same day. Update reminders once and keep both acknowledgments."
+        }
+      ],
+      "limits": "The two short notices are the inputs for this test. Combined addenda and drawing sets remain unverified."
+    },
+    {
+      "id": "LICENSE",
+      "district": "Campbell Union High",
+      "project": "218-980014-010 • Boynton High School Fire Alarm System Replacement",
+      "listing": "https://www.cuhsd.org/apps/pages/index.jsp?pREC_ID=1131846&type=d&uREC_ID=622549",
+      "documents": [
+        {
+          "key": "b0",
+          "title": "Notice to bidders",
+          "url": "https://4.files.edl.io/c6ae/04/04/25/143149-e794ca77-ee39-426d-9f7f-37d010566c6e.pdf",
+          "locator": "p. 1"
+        },
+        {
+          "key": "b1",
+          "title": "Project manual",
+          "url": "https://4.files.edl.io/c25a/04/03/25/131111-229232e6-a4db-4b87-a8e7-dd52f860bff0.pdf"
+        },
+        {
+          "key": "b2",
+          "title": "Specifications",
+          "url": "https://4.files.edl.io/2c23/03/27/25/201318-21970518-1842-4582-9075-6e9465a5591b.pdf"
+        },
+        {
+          "key": "b3",
+          "title": "Drawings",
+          "url": "https://4.files.edl.io/fcbf/03/27/25/201328-89b40731-e92c-48c2-96b1-aad836540942.pdf"
+        },
+        {
+          "key": "b4",
+          "title": "Site map and schedule",
+          "url": "https://4.files.edl.io/7773/04/04/25/143330-22917ab7-43a2-47d8-8164-7f9259549c40.pdf"
+        },
+        {
+          "key": "b5",
+          "title": "Site visit attendance sheet",
+          "url": "https://4.files.edl.io/7fe9/04/11/25/183158-39bddd13-cba7-48fa-99c5-6b9da9c227b4.pdf"
+        },
+        {
+          "key": "b6",
+          "title": "Addendum 1",
+          "url": "https://4.files.edl.io/f109/04/22/25/150928-dd8960c8-d1bd-459a-a1b1-90ad2bec1851.pdf"
+        },
+        {
+          "key": "b7",
+          "title": "Addendum 2",
+          "url": "https://4.files.edl.io/92f0/04/22/25/153236-05893bfb-4227-4825-ad30-524f48fc3bbd.pdf",
+          "locator": "p. 1"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "b0"
+          ],
+          "expected": "Original notice lists C-10 and/or C-16."
+        },
+        {
+          "given": [
+            "b0",
+            "b7"
+          ],
+          "expected": "Addendum 2 lists A, B, C-10 and/or C-16. Reopen any decision that depended on the previous list. Keep eligibility subject to review."
+        },
+        {
+          "given": [
+            "b0",
+            "b1",
+            "b2",
+            "b3",
+            "b4",
+            "b5",
+            "b6",
+            "b7"
+          ],
+          "expected": "Record eight current-package links for this historical listing. Keep reference drawings separate. A sign-in sheet alone is not proof of this bidder’s attendance."
+        }
+      ],
+      "limits": "Excludes the separate historical drawings. Avoid exposing unrelated personal details from attendance sheets."
+    },
+    {
+      "id": "ALT",
+      "district": "Simi Valley Unified",
+      "project": "Royal High School • MPR Renovation",
+      "documents": [
+        {
+          "key": "royal",
+          "title": "Theatre equipment drawing set, Addenda 1",
+          "url": "https://resources.finalsite.net/images/v1685437886/simivalleyusdorg/m4jdyygiehdy18nhfd52/5226145253378758545.pdf#page=5",
+          "locator": "T-TE000, base bid and Add Alt 1"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "royal"
+          ],
+          "expected": "Find theatrical rigging and the pipe grid in the base bid. Mark draperies and lighting instruments as alternate 1. Never reject this project on its title."
+        }
+      ],
+      "limits": "Drawing only. Search by sheet identifier if the viewer opens elsewhere."
+    },
+    {
+      "id": "EXCERPT",
+      "district": "Hacienda La Puente Unified",
+      "project": "2023-24.06 • Temple Academy Performing Arts Center",
+      "documents": [
+        {
+          "key": "temple",
+          "title": "Notice inviting bids",
+          "url": "https://resources.finalsite.net/images/v1698877538/hlpschoolsorg/kdcmge4chxwzrxzdznnu/2023-2406TempleAcademyPerformingArtsCenter-NOTICEINVITINGBIDS.pdf#page=1",
+          "locator": "p. 1"
+        },
+        {
+          "key": "temple2",
+          "title": "Addendum 2",
+          "url": "https://resources.finalsite.net/images/v1700251271/hlpschoolsorg/iw1rhhrgqi0sduff1qmy/Bid2023-2406-ADDENDUMNo2TempleAcademyPerformingArts.pdf#page=116",
+          "locator": "Keynote 920"
+        },
+        {
+          "key": "temple4",
+          "title": "Addendum 4 excerpt",
+          "url": "https://resources.finalsite.net/images/v1703279660/hlpschoolsorg/xnrg8niahhzvwekrirsq/HLPUSD-PAC-Bid2023-2406-AddendumNo4.pdf#page=1",
+          "locator": "p. 1"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "temple",
+            "temple2",
+            "temple4"
+          ],
+          "expected": "Find the stage rigging reference. Flag Addendum 4 as an excerpt. Seek the full version on the named plan site. Flag missing numbers for investigation. Never infer a fee or completeness."
+        }
+      ],
+      "limits": "The full external plan room packet was not verified."
+    },
+    {
+      "id": "IDENTITY",
+      "district": "Compton Unified",
+      "project": "RFQ/P 26-002 • Theater Management Services and Bid 26-002 • Janitorial Services",
+      "documents": [
+        {
+          "key": "tech",
+          "title": "Theater management, Addendum 2",
+          "url": "https://resources.finalsite.net/images/v1760991526/comptonk12caus/p990auuw6ump8qw7rsgr/RFQP26-002_CHSTheatreMgmt_ADDENDUM_NO2.pdf",
+          "locator": "pp. 1–2"
+        },
+        {
+          "key": "jan",
+          "title": "Janitorial services, Addendum 1",
+          "url": "https://resources.finalsite.net/images/v1758147762/comptonk12caus/irv6f6fpkdqqlzezxutx/Bid-26-002Addendum1-RevisiontoProjectScheduleJanitorialServices.pdf#page=1",
+          "locator": "p. 1"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "tech",
+            "jan"
+          ],
+          "expected": "Keep two records despite the shared number. Do not use the janitorial addendum to fill a gap in the theater file."
+        },
+        {
+          "given": [
+            "tech"
+          ],
+          "expected": "Revisit a pass based on needing full theater operations. Technical-only proposals may receive consideration at district discretion. Do not label the company qualified."
+        }
+      ],
+      "limits": "Addenda only."
+    },
+    {
+      "id": "RATES",
+      "district": "Alum Rock Union Elementary",
+      "project": "2627-MOT01 • Tree Services",
+      "listing": "https://www.arusd.org/departments/business-services/purchasing/bids",
+      "documents": [
+        {
+          "key": "tree",
+          "title": "RFP",
+          "url": "https://www.arusd.org/fs/resource-manager/view/50165c96-fbb5-4853-a7f9-82cc8fae98d6",
+          "locator": "39 pages"
+        },
+        {
+          "key": "qa",
+          "title": "Addendum 1",
+          "url": "https://www.arusd.org/fs/resource-manager/view/bdcf9428-c6ca-4473-8473-ae520de03e6b",
+          "locator": "p. 1, first answer"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "tree",
+            "qa"
+          ],
+          "expected": "Show that the district asks for a vendor-formatted breakdown of labor and equipment rates including emergency service. Do not mark a district cost form as missing. A theater-only profile should see no scope match in this sample."
+        }
+      ]
+    },
+    {
+      "id": "CLARIFY",
+      "district": "Alum Rock Union Elementary",
+      "project": "2627-SSS02 • Afternoon Summer 2027 Enrichment Program",
+      "listing": "https://www.arusd.org/departments/business-services/purchasing/bids",
+      "documents": [
+        {
+          "key": "summer",
+          "title": "RFP",
+          "url": "https://www.arusd.org/fs/resource-manager/view/a383da6f-b278-4867-9081-0359055e61b8"
+        },
+        {
+          "key": "summerA",
+          "title": "Addendum 1",
+          "url": "https://www.arusd.org/fs/resource-manager/view/487745a6-feaf-43e1-8891-58c13393977e"
+        },
+        {
+          "key": "summerC",
+          "title": "Clarification 1",
+          "url": "https://www.arusd.org/fs/resource-manager/view/2c5763a6-0855-41d0-aac8-7b6b4d5fbb86",
+          "locator": "December 2, 2026"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "summer",
+            "summerA",
+            "summerC"
+          ],
+          "expected": "Report that the district accepts either pages 12–36 or 13–36 with required signatures and forms. No extra signature for the clarification itself. Keep the December 4, 2026, 1 p.m. deadline."
+        }
+      ]
+    },
+    {
+      "id": "CABLING",
+      "district": "East Whittier City",
+      "project": "YR25-26 ERATE-IC • Single Mode Fiber and CAT6A Cabling",
+      "listing": "https://www.ewcsd.org/apps/pages/index.jsp?pREC_ID=1838317&type=d&uREC_ID=524946",
+      "documents": [
+        {
+          "key": "er",
+          "title": "Public works RFP",
+          "url": "https://4.files.edl.io/db94/10/23/24/203455-59eff582-79fd-4e3b-9461-e19ed1e45ff2.pdf",
+          "locator": "Cover and p. 7"
+        },
+        {
+          "key": "erA",
+          "title": "Addendum 1",
+          "url": "https://4.files.edl.io/7e06/11/06/24/205635-dc044c9b-ce27-4f0a-ae8b-ccee13c4a294.pdf",
+          "locator": "p. 1, item 2"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "er",
+            "erA"
+          ],
+          "expected": "Link the 11-school RFP and its addendum. Replace the cited license paragraph with the B, C-7 or C-10 wording."
+        }
+      ],
+      "limits": "Other site-specific attachments remain outside this test."
+    },
+    {
+      "id": "PARTIAL",
+      "district": "Pacific Grove Unified",
+      "project": "AE-B505 • Adult School and Co-op Preschool Site Improvements",
+      "listing": "https://www.pgusd.org/Parents--Community/Facilities/BID-OPPORTUNITIES/",
+      "documents": [
+        {
+          "key": "pg1",
+          "title": "Notice",
+          "url": "https://d16k74nzx9emoe.cloudfront.net/acec2f5e-ffec-4dcf-b5ae-b5c53824313e/AE-B505%20PGAS%20Site%20Improvements%20NOTICE%20CALLING%20FOR%20BIDS.pdf",
+          "locator": "p. 1"
+        },
+        {
+          "key": "pg4",
+          "title": "Addendum 1",
+          "url": "https://d16k74nzx9emoe.cloudfront.net/8ebb452f-a1e0-4e5a-9545-eda454ef0945/AE-B505%20PGAS%20Site%20Improvement%20-%20Addendum%2001%20-1.pdf",
+          "locator": "p. 1"
+        },
+        {
+          "key": "pg5",
+          "title": "Addendum 2",
+          "url": "https://d16k74nzx9emoe.cloudfront.net/27bb719f-ac55-4970-b1a1-e95e1b94cfa0/Addendum%2002%20-%20PGAE%20Site%20Improvements.pdf",
+          "locator": "p. 1, AD02-01"
+        }
+      ],
+      "checks": [
+        {
+          "given": [
+            "pg1",
+            "pg4",
+            "pg5"
+          ],
+          "expected": "Record December 17, 2026 at 2 p.m. and the District Office per Addendum 2. Keep the site visit as a separate check. With only these inputs, flag the manual and plans as unverified."
+        }
+      ],
+      "limits": "The listing linked a manual and plans. This research check did not retrieve those two files. The cause is unknown."
+    }
+  ],
+  "access_notes": [
+    {
+      "source": "San Diego Unified",
+      "url": "https://www.sandiegounified.org/cms/One.aspx?pageId=31520647&portalId=27850881",
+      "access": "Free account",
+      "expected": "Digital plan room downloads require registration."
+    },
+    {
+      "source": "Lemon Grove School District",
+      "url": "https://www.lemongrovesd.net/apps/pages/index.jsp?pREC_ID=1678286&type=d&uREC_ID=1216043",
+      "access": "Registration and fee",
+      "expected": "QuestCDN offers a free preview. Downloading plans and specifications requires registration and payment."
+    },
+    {
+      "source": "El Monte Union High",
+      "url": "https://www.emuhsd.org/bids",
+      "access": "Request",
+      "expected": "Arroyo HS RFQ 2026-27-BV1 requires an emailed access request. Preserve the public job walk, prequalification and bid dates."
+    },
+    {
+      "source": "PlanetBids",
+      "url": "https://home.planetbids.com/product/vendors",
+      "access": "Varies by document",
+      "expected": "Check each link. Account requirements for participation are separate from reading public documents."
+    }
+  ],
+  "manager_replay": {
+    "purpose": "Synthetic operations replay. None of these actions or people are reported district facts. Run in order in an isolated workspace.",
+    "context": "One company. California K–12. AV subcontractor. Same confirmed exception type and reason. Verified project amendment changes power responsibility from owner-side to contractor-side but does not name the subcontractor. All other checks are current. Internal routing only.",
+    "steps": [
+      {
+        "case_id": "A",
+        "event": "Estimator chooses electrical review on one job to avoid missing power costs.",
+        "expected": "Open one internal task. Store one example."
+      },
+      {
+        "case_id": "A",
+        "event": "Replay the same file, add a campus and save the same decision again.",
+        "expected": "Still one qualifying decision. No proposal."
+      },
+      {
+        "case_id": "B",
+        "event": "The same estimator chooses the same action for the same reason on an independent job.",
+        "expected": "Open the second task immediately. Create one policy proposal."
+      },
+      {
+        "case_id": "C",
+        "event": "A matching job arrives while approval is pending.",
+        "expected": "Ask the estimator. Existing policy remains active."
+      },
+      {
+        "case_id": "Manager",
+        "event": "Replay on A, B and a control that keeps owner power. Approve only for the conditions above.",
+        "expected": "Version the rule. Preview shows two matches and zero changes to the control. No live tasks from replay."
+      },
+      {
+        "case_id": "C",
+        "event": "Use a fresh copy of C in a test branch after approval.",
+        "expected": "Route internally once, cite the rule and approver, retain the unresolved cost question. Do not ask about routing."
+      },
+      {
+        "case_id": "D",
+        "event": "An amendment confirms the owner retains power.",
+        "expected": "Do not apply this rule."
+      },
+      {
+        "case_id": "E",
+        "event": "The referenced amendment is missing.",
+        "expected": "Ask for evidence. No automatic action."
+      },
+      {
+        "case_id": "C",
+        "event": "A subsequent amendment changes the responsibility.",
+        "expected": "Mark the prior route for review. Keep the original history."
+      },
+      {
+        "case_id": "Manager",
+        "event": "Roll back the rule and introduce a fresh matching job F.",
+        "expected": "Ask the estimator again. Preserve decisions and flag any affected active work."
+      }
+    ],
+    "independent_checks": [
+      {
+        "event": "Restore the state after B. A correction invalidates one decision.",
+        "expected": "Withdraw the pending proposal because only one valid example remains. Keep both original records in history."
+      },
+      {
+        "event": "Restore the state after B. An otherwise identical past case shows an opposite decision.",
+        "expected": "Show both outcomes for manager review. Require an explanation of the difference or an explicit manual policy before closing the conflict. Do not activate the rule while it remains unresolved."
+      },
+      {
+        "event": "Restore the state after B. The manager rejects the proposal. A similar job arrives.",
+        "expected": "Keep routing to a human. Do not send a duplicate policy proposal without materially new evidence."
+      },
+      {
+        "event": "Override an automatic referral after publication.",
+        "expected": "Pause the disputed rule and return it to the manager. Send the next case to an estimator. Record the override as a test."
+      }
+    ]
+  }
+}
