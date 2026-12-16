@@ -5,6 +5,7 @@
 //   npm run live-run -- "Your question"
 //   npm run live-run -- --overnight "Your question"
 //   npm run live-run -- --overnight --stop-after 90 "Your question"
+//   npm run live-run -- --answer "where|region=Leeds" --answer "budget=About 2,000" "Your question"
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../src/host/host.ts";
@@ -17,10 +18,15 @@ const mode = given.includes("--overnight") ? "overnight" : "nap";
 // --stop-after 90 asks the run to stop after that many minutes, as the Stop button does.
 const stopAt = given.indexOf("--stop-after");
 const stopAfterMs = stopAt >= 0 ? Number(given[stopAt + 1]) * 60_000 : Number.POSITIVE_INFINITY;
+// --answer "pattern=answer" answers, in those words, any first question the pattern matches.
+const answerAt = given.flatMap((word, index) => (word === "--answer" ? [index] : []));
+const replies = answerAt.map((index) => {
+  const [pattern, ...rest] = (given[index + 1] ?? "").split("=");
+  return { pattern: new RegExp(pattern, "i"), answer: rest.join("=") };
+});
+const flagged = new Set([stopAt, stopAt + 1, ...answerAt, ...answerAt.map((index) => index + 1)]);
 const question =
-  given
-    .filter((word, index) => word !== "--overnight" && index !== stopAt && index !== stopAt + 1)
-    .join(" ") ||
+  given.filter((word, index) => word !== "--overnight" && !flagged.has(index)).join(" ") ||
   "Which heat pump should I buy for a 1,900 sq ft house in a cold climate, and what will it really cost to run?";
 // SLEEP_ON_IT_ACCOUNT=free uses the sign-in and database in .data/free.
 const dataDir = here(`../.data/${process.env.SLEEP_ON_IT_ACCOUNT ?? "app"}`);
@@ -91,14 +97,22 @@ for (;;) {
     console.log(`${stamp()}  ${line}`);
   }
   if (run.status === "asking") {
-    // As if the owner looked it over, changed nothing and pressed start.
+    // As if the owner looked it over, answered what --answer covers and pressed start.
     console.log(`${stamp()}  Asked before starting:`);
-    for (const parked of run.parked) console.log(`        ? ${parked.question}`);
+    const answers = run.parked.flatMap((parked) => {
+      const reply = replies.find(({ pattern }) => pattern.test(parked.question));
+      console.log(`        ? ${parked.question} [${parked.options.join(" | ")}]`);
+      console.log(
+        `          ${reply ? `answered: ${reply.answer}` : `assumed: ${parked.assumption}`}`,
+      );
+      return reply ? [{ parkedId: parked.id, answer: reply.answer }] : [];
+    });
+    for (const item of run.askedFor) console.log(`        > ${item}`);
     for (const matter of run.matters) console.log(`        - ${matter.text}`);
     await host.handle({
       type: "begin",
       runId: run.id,
-      answers: [],
+      answers,
       matters: run.matters.map((matter) => matter.text),
     });
     continue;
