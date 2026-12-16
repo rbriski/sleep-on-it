@@ -1,8 +1,9 @@
 import { ApplicationFailure, Context } from "@temporalio/activity";
 import { z } from "zod";
 import type { PageReader } from "../providers/browser.ts";
-import type { ModelClient, Purpose } from "../providers/model.ts";
+import type { ModelClient, Page, Purpose } from "../providers/model.ts";
 import { ModelError, retryAt } from "../providers/model.ts";
+import { namesPdf } from "../providers/pdf.ts";
 import type { ReportKind, StepKind, Store, WrittenPassage } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { passages as cut, without } from "./passages.ts";
@@ -102,6 +103,8 @@ export interface ActivityDeps {
   model: ModelClient;
   /** Reads pages through the app's own browser, where there is one. */
   pages?: PageReader;
+  /** Fetches a PDF and gives its text, where the address holds one. */
+  pdfs?: (url: string) => Promise<Page | null>;
   /** Asks ChatGPT how much of the account's allowance is used, in percent. */
   usedPercent?: () => Promise<number | undefined>;
   now?: () => number;
@@ -122,6 +125,7 @@ export function createActivities({
   store,
   model,
   pages,
+  pdfs,
   usedPercent,
   now = Date.now,
 }: ActivityDeps) {
@@ -430,8 +434,12 @@ export function createActivities({
         if (store.gaveNothing(page.runId, page.url)) return nothing();
         // The app's browser gets past sites that refuse anything else. Where there is no
         // browser, or it gets nothing, the model fetches the page itself.
-        const shown = (await pages?.(page.url)) ?? undefined;
-        if (shown === "gone") return nothing();
+        const seen = (await pages?.(page.url)) ?? undefined;
+        if (seen === "gone") return nothing();
+        // A PDF shows a browser no text and the model cannot fetch one, so it is fetched
+        // here: an address that names one, or one the browser got nothing from.
+        const pdf = !seen && (pages || namesPdf(page.url)) ? await pdfs?.(page.url) : undefined;
+        const shown = seen ?? pdf ?? undefined;
         const result = await readPage(model, policy.reader.size, job, shown);
         // A quote that is not on the page is dropped here, whatever the model says of it.
         const kept = result.claims.filter((claim) => claim.onPage);

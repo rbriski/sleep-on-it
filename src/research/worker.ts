@@ -8,6 +8,7 @@ import { browserPages } from "../providers/browser.ts";
 import { codexSearch, searchingWith } from "../providers/codex.ts";
 import type { ModelClient } from "../providers/model.ts";
 import { DEFAULT_MODEL, FALLBACK_MODEL, openCode } from "../providers/opencode.ts";
+import { pdfPage } from "../providers/pdf.ts";
 import { allowance } from "../providers/usage.ts";
 import { Store } from "../store/store.ts";
 import { createActivities } from "./activities.ts";
@@ -55,7 +56,7 @@ const usageUrl = env.USAGE_URL;
 const usedPercent = usageUrl
   ? async () => (await allowance(usageUrl, env.OPENCODE_SIGN_IN ?? ""))?.usedPercent
   : undefined;
-const activities = createActivities({ store, model, pages, usedPercent });
+const activities = createActivities({ store, model, pages, pdfs: pdfPage, usedPercent });
 const queue = queues(TASK_QUEUE);
 const common = { connection, namespace: env.TEMPORAL_NAMESPACE, activities };
 // How much of each kind of work runs at once. This is the pacing against the account's

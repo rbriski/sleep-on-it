@@ -34,6 +34,7 @@
     "@temporalio/workflow": "1.28.0",
     "marked": "18.4.1",
     "opencode-ai": "1.19.5",
+    "unpdf": "2.2.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
