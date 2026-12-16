@@ -40,6 +40,21 @@
       "owns": "Reading web pages: the page as the app's browser saw it, offered to the worker on a local address, and the text of a PDF.",
       "must_not": "Import from an app or Electron, or decide what is worth reading."
     },
+    "kit/runs": {
+      "files": ["kit/runs/*"],
+      "owns": "The record every app keeps: runs, each run's steps, questions set aside for the owner, and wakes. An app extends it with tables of its own.",
+      "must_not": "Import from an app, or hold a table only one app needs."
+    },
+    "kit/steps": {
+      "files": ["kit/steps/*"],
+      "owns": "The wrapper every job runs in: saved under its step ID, never paid for twice, stopped when it keeps failing the same way, and a usage limit passed on with when it lifts.",
+      "must_not": "Import from an app or know what any job is for."
+    },
+    "kit/stack": {
+      "files": ["kit/stack/*"],
+      "owns": "Starting what a run stands on (Temporal, the app's worker, the model, the page service) and telling the worker where each is.",
+      "must_not": "Import from an app or decide what runs."
+    },
     "kit/desktop": {
       "files": ["kit/desktop/*"],
       "owns": "What an Electron app on the kit needs that is not particular to it: the hidden window that reads a page.",

@@ -1,10 +1,10 @@
-import { ApplicationFailure, Context } from "@temporalio/activity";
+import { ApplicationFailure } from "@temporalio/activity";
 import { z } from "zod";
 import type { ModelClient, Page, Purpose } from "../../../kit/model/model.ts";
-import { ModelError, retryAt } from "../../../kit/model/model.ts";
+import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import type { PageReader } from "../../../kit/web/browser.ts";
 import { namesPdf } from "../../../kit/web/pdf.ts";
-import type { ReportKind, StepKind, Store, WrittenPassage } from "../store/store.ts";
+import type { ReportKind, Store, WrittenPassage } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
 import { passages as cut, without } from "./passages.ts";
 import { type Clerk, policy } from "./policy.ts";
@@ -72,32 +72,7 @@ const MOST_LOOKS = 2;
 const reportScope = (runId: string, cycle: number) => `${runId}:report:c${cycle}`;
 /** How many disagreements the report writer is shown; all of them are attached. */
 const MOST_DISAGREEMENTS_SHOWN = 20;
-/** How many times in a row a step may fail with the very same reason. */
-const SAME_FAILURES = 4;
 const MOST_NEW_SEARCHES = 3;
-const BEAT_MS = 5000;
-
-/** Models wrap JSON in prose or code fences often enough to plan for it. */
-function parseJson<T>(text: string, shape: z.ZodType<T>): T {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("The model did not reply with JSON.");
-  return shape.parse(JSON.parse(text.slice(start, end + 1)));
-}
-
-/** Tells Temporal the step is still alive, so one that died with the computer asleep is noticed. */
-function beating(): () => void {
-  const beat = () => {
-    try {
-      Context.current().heartbeat();
-    } catch {
-      // Not running under Temporal (a test calling the step directly).
-    }
-  };
-  const timer = setInterval(beat, BEAT_MS);
-  return () => clearInterval(timer);
-}
-
 export interface ActivityDeps {
   store: Store;
   model: ModelClient;
@@ -108,11 +83,6 @@ export interface ActivityDeps {
   /** Asks ChatGPT how much of the account's allowance is used, in percent. */
   usedPercent?: () => Promise<number | undefined>;
   now?: () => number;
-}
-
-interface StepArgs {
-  runId: string;
-  stepId: string;
 }
 
 /**
@@ -129,67 +99,7 @@ export function createActivities({
   usedPercent,
   now = Date.now,
 }: ActivityDeps) {
-  async function step<T extends object>(
-    args: StepArgs & { kind: StepKind; label: string },
-    work: (model: ModelClient) => Promise<T>,
-  ): Promise<T & StepCost> {
-    const saved = store.step(args.stepId);
-    if (saved?.status === "done") return saved.result as T & StepCost;
-    store.beginStep(
-      { id: args.stepId, runId: args.runId, kind: args.kind, label: args.label },
-      now(),
-    );
-    const counted: ModelClient = {
-      async complete(request) {
-        try {
-          const reply = await model.complete(request);
-          store.addStepCost(args.stepId, reply.costUsd, reply.searches);
-          return reply;
-        } catch (error) {
-          if (error instanceof ModelError && error.failure !== "temporary") {
-            // A usage limit that says when it lifts lets the run wait exactly that long,
-            // or not wait at all when that is after the morning.
-            // Not every refusal says when: one job's answer is kept for the others.
-            let lifts: number | undefined;
-            if (error.failure === "usage-limit") {
-              const told = retryAt(error.message, now());
-              if (told !== undefined) store.noteLimit(args.runId, told);
-              const known = told ?? store.limitUntil(args.runId);
-              lifts = known !== undefined && known > now() ? known : undefined;
-            }
-            throw ApplicationFailure.create({
-              message: error.message,
-              type: error.failure,
-              nonRetryable: true,
-              details: [lifts ?? null],
-            });
-          }
-          throw error;
-        }
-      },
-    };
-    const stop = beating();
-    let result: T;
-    try {
-      result = await work(counted);
-    } catch (error) {
-      // Kept on the step, so the owner can see why it is being tried again.
-      const message = (error as Error).message;
-      const repeats = store.noteStepError(args.stepId, message);
-      // The same fault again and again will not clear by itself. A sleeping computer
-      // does not come through here (the step times out instead), so it keeps its retries.
-      if (repeats >= SAME_FAILURES && !(error instanceof ApplicationFailure)) {
-        throw ApplicationFailure.nonRetryable(message, "keeps-failing");
-      }
-      throw error;
-    } finally {
-      stop();
-    }
-    // The cost includes any earlier attempts at this step that were paid for and failed.
-    const full = { ...result, costUsd: store.step(args.stepId)?.costUsd ?? 0 };
-    store.finishStep(args.stepId, full, now());
-    return full;
-  }
+  const step = stepsOn({ store, model, now });
 
   const missing = (what: string) => ApplicationFailure.nonRetryable(`No ${what}`, "no-record");
   const question = (runId: string) => {

@@ -1,17 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { type Engine, type EngineOptions, startEngine } from "../../../kit/engine/engine.ts";
-import { availablePort } from "../../../kit/engine/ports.ts";
-import {
-  isConnected,
-  openCodeService,
-  planOf,
-  signIn,
-  signOut,
-  waitForOpenCode,
-} from "../../../kit/model/opencode.ts";
+import { isConnected, planOf, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { allowance } from "../../../kit/model/usage.ts";
-import { startPageService } from "../../../kit/web/page-service.ts";
+import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
 import { TASK_QUEUE, WORKFLOW_VERSION } from "../research/types.ts";
 import { type RunStatus, Store } from "../store/store.ts";
 import { announcement, progressOf, type Work, workOf } from "./activity.ts";
@@ -28,31 +18,13 @@ const ALLOWANCE_EVERY_MS = 5 * 60_000;
 /** With this much of the allowance used, a new question is not started. */
 const ALLOWANCE_CEILING = 90;
 
-export interface HostDeps {
-  dataDir: string;
-  engine: Pick<EngineOptions, "temporalBinary" | "nodeBinary" | "workerArgs">;
-  /** How to start OpenCode, which signs in to ChatGPT and talks to the model. */
-  openCode: { command: string; leadingArgs?: string[] };
-  /** Codex, which does the web searches. */
-  codex: { command: string; leadingArgs?: string[] };
+export interface HostDeps extends StackDeps {
   openExternal(address: string): void | Promise<void>;
   /** Offers the owner a report to save. */
   exportReport(report: { name: string; markdown: string }): void | Promise<void>;
   publish(state: AppState): void;
   /** Tells the owner something happened while they were not looking. */
   notify(message: { title: string; body: string; runId: string }): void;
-  /**
-   * Reads a web page in the app's own browser, giving the text a person would see.
-   * Without it the model fetches pages itself, and more sites refuse.
-   */
-  readPage?(url: string): Promise<{ text: string } | null>;
-  /**
-   * Where ChatGPT says how much of the account's allowance is used. Given it, a run keeps
-   * to a share of the allowance and the owner is shown where the account stands.
-   */
-  usageUrl?: string;
-  /** A model other than the default, as OpenCode names it. */
-  model?: string;
   now?: () => number;
 }
 
@@ -75,53 +47,18 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   let notice: string | null = null;
   let published = "";
 
-  const { server, service } = openCodeService({
-    ...deps.openCode,
-    root: join(deps.dataDir, "opencode"),
-    port: await availablePort(),
-    password: randomBytes(24).toString("hex"),
-  });
-  const workerEnv: Record<string, string> = {
-    SLEEP_ON_IT_DATA: deps.dataDir,
-    OPENCODE_URL: server.url,
-    OPENCODE_PASSWORD: server.password,
-    OPENCODE_DIRECTORY: server.directory,
-    // Codex borrows the sign-in OpenCode keeps here; see providers/codex.ts.
-    OPENCODE_SIGN_IN: join(deps.dataDir, "opencode", "data", "opencode", "auth.json"),
-    CODEX_COMMAND: deps.codex.command,
-    CODEX_LEADING_ARGS: JSON.stringify(deps.codex.leadingArgs ?? []),
-    CODEX_HOME: join(deps.dataDir, "codex"),
-  };
-  if (deps.model) workerEnv.SLEEP_ON_IT_MODEL = deps.model;
-  if (deps.usageUrl) workerEnv.USAGE_URL = deps.usageUrl;
-  const pageService = deps.readPage ? await startPageService(deps.readPage) : undefined;
-  if (pageService) {
-    workerEnv.PAGE_SERVICE_URL = pageService.url;
-    workerEnv.PAGE_SERVICE_TOKEN = pageService.token;
-  }
-  const engine: Engine = await startEngine({
-    ...deps.engine,
-    dataDir: deps.dataDir,
-    services: [service],
-    workerEnv,
-  });
+  const stack = await startStack(deps);
+  const { engine, server } = stack;
   const store = new Store(join(deps.dataDir, "sleep-on-it.sqlite"));
   let connected = false;
   try {
-    await waitForOpenCode(server);
     connected = await isConnected(server);
   } catch (error) {
     store.close();
-    await engine.stop();
-    await pageService?.close();
+    await stack.close();
     throw error;
   }
-
-  // OpenCode reads the sign-in only as it starts, so it is started afresh after a change.
-  const restartOpenCode = async () => {
-    await engine.restart(service.name);
-    await waitForOpenCode(server);
-  };
+  const restartOpenCode = stack.restartModel;
 
   const view = (id: string): RunView | null => {
     const run = store.run(id);
@@ -176,7 +113,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     askedMs = now();
     standing =
       connected && deps.usageUrl
-        ? ((await allowance(deps.usageUrl, workerEnv.OPENCODE_SIGN_IN)) ?? null)
+        ? ((await allowance(deps.usageUrl, stack.signInFile)) ?? null)
         : null;
     return standing;
   };
@@ -184,7 +121,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
   const state = (): AppState => ({
     connected,
     allowance: standing,
-    freeAccount: connected && planOf(workerEnv.OPENCODE_SIGN_IN) === "free",
+    freeAccount: connected && planOf(stack.signInFile) === "free",
     signingIn,
     notice,
     runs: store
@@ -394,8 +331,7 @@ export async function startHost(deps: HostDeps): Promise<Host> {
     async close() {
       closed = true;
       clearInterval(timer);
-      await engine.stop();
-      await pageService?.close();
+      await stack.close();
       store.close();
     },
   };

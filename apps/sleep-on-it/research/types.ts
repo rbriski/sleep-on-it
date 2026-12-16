@@ -59,6 +59,4 @@ export interface Branch {
   option: string;
 }
 
-export interface StepCost {
-  costUsd: number;
-}
+export type { StepCost } from "../../../kit/steps/step.ts";
