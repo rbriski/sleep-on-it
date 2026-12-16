@@ -1,4 +1,5 @@
 import type { ModelSize } from "../../../kit/model/model.ts";
+import type { StepKind } from "../store/store.ts";
 
 /** A kind of small job, done by one model call with no memory of any other. */
 export type Clerk =
@@ -122,3 +123,172 @@ export const policy: Record<Clerk, Row> = {
       "second try on 16 or 17. Both call most compound matters thin. Not scored against labels.",
   },
 };
+
+/** One clerk's job, as a person watching would want it explained. */
+interface Duty {
+  name: string;
+  /** What it does, in one sentence. */
+  job: string;
+  given: string;
+  returns: string;
+  /** Who or what holds its work to account during a run. */
+  checkedBy: string;
+  /** The kinds of step that are this clerk's jobs. */
+  steps: StepKind[];
+}
+
+/** The clerks in the order the work flows through them. */
+export const duties: [Clerk, Duty][] = [
+  [
+    "briefer",
+    {
+      name: "Briefer",
+      job: "Before any research, works out what a full answer should cover and what to ask you first.",
+      given: "Your question, and nothing else",
+      returns: "10 to 18 matters to cover, what you asked to be handed, and up to 5 questions",
+      checkedBy:
+        "You. The list and the questions are shown to you before the research starts, and you can change them.",
+      steps: ["brief"],
+    },
+  ],
+  [
+    "planner",
+    {
+      name: "Planner",
+      job: "Splits the question into parts that can each be researched on their own.",
+      given: "Your question and your answers",
+      returns: "4 to 8 parts",
+      checkedBy:
+        "Nothing checks the plan itself. The Director reads the draft later and adds what the plan missed.",
+      steps: ["plan"],
+    },
+  ],
+  [
+    "searcher",
+    {
+      name: "Searcher",
+      job: "Searches the web for pages worth reading on one part.",
+      given: "One part of the question, or one search to make",
+      returns: "Up to 8 page addresses",
+      checkedBy:
+        "Code. Only addresses the search really returned are kept, and no page is read twice.",
+      steps: ["find"],
+    },
+  ],
+  [
+    "reader",
+    {
+      name: "Reader",
+      job: "Reads one page for one part and notes what it says.",
+      given: "One page and one part of the question",
+      returns: "Up to 8 claims, each with the exact words on the page it rests on",
+      checkedBy:
+        "Code drops any claim whose quoted words are not on the page. The Checker then judges each one left.",
+      steps: ["read"],
+    },
+  ],
+  [
+    "checker",
+    {
+      name: "Checker",
+      job: "Decides whether a quote really says what a claim says it does.",
+      given: "One claim and the quote behind it",
+      returns: "Supported, or not",
+      checkedBy:
+        "A scored test: 209 pairs labelled by hand, and it must wrongly pass fewer than 5 in 100.",
+      steps: ["check"],
+    },
+  ],
+  [
+    "gap-finder",
+    {
+      name: "Gap-finder",
+      job: "Looks at what one part has found so far and says what is still missing.",
+      given: "One part and its checked claims",
+      returns: "Up to 3 new searches, or none",
+      checkedBy: "Code. A round that adds nothing new ends the part.",
+      steps: ["gap"],
+    },
+  ],
+  [
+    "sifter",
+    {
+      name: "Sifter",
+      job: "Picks out claims that might contradict each other.",
+      given: "The checked claims of one part",
+      returns: "Up to 12 pairs worth comparing",
+      checkedBy: "The Comparer, which judges every pair the Sifter proposes.",
+      steps: ["sift"],
+    },
+  ],
+  [
+    "comparer",
+    {
+      name: "Comparer",
+      job: "Decides whether two claims from different pages really disagree.",
+      given: "Two claims, from different pages",
+      returns: "Conflict, agree or unrelated, with a note saying why",
+      checkedBy:
+        "Not yet scored against labelled pairs. Read by its notes, about one conflict in six compares two different things.",
+      steps: ["compare"],
+    },
+  ],
+  [
+    "writer",
+    {
+      name: "Writer",
+      job: "Writes up each part, and then the report, from checked claims only.",
+      given: "The checked claims and the contradictions found",
+      returns: "A section with every fact cited; then the short answer and up to 80 findings",
+      checkedBy:
+        "The Proofreader. A passage that fails goes back to the Writer once, and is cut if it fails again.",
+      steps: ["write", "report"],
+    },
+  ],
+  [
+    "coverer",
+    {
+      name: "Coverer",
+      job: "Holds one thing a full answer should cover against what was found.",
+      given: "One matter and the report's findings",
+      returns: "Settled, thin or missing",
+      checkedBy:
+        "Not scored against labels. Two models given the same 18 matters agreed on 14 or 15.",
+      steps: ["cover"],
+    },
+  ],
+  [
+    "director",
+    {
+      name: "Director",
+      job: "Reads the draft and says what to look into next.",
+      given: "The findings and the parts researched so far",
+      returns: "Up to 6 new parts to research",
+      checkedBy: "Code. Three looks in a row that add nothing end the night.",
+      steps: ["next"],
+    },
+  ],
+  [
+    "decider",
+    {
+      name: "Decider",
+      job: "Finds the choices only you can make.",
+      given: "Every section written",
+      returns: "Up to 3 decisions, each with the answer it assumed meanwhile",
+      checkedBy: "You. Each decision waits for you, with the assumption the report was written on.",
+      steps: ["decide"],
+    },
+  ],
+  [
+    "proofreader",
+    {
+      name: "Proofreader",
+      job: "Checks each written passage against what its sources actually said.",
+      given: "One passage and the checked claims of the pages it cites",
+      returns: "Backed, unbacked, or no fact to check",
+      checkedBy:
+        "A scored test on 101 labelled passages: it caught 10 of 14 unbacked ones and wrongly flagged 4 of 87.",
+      steps: ["proof"],
+    },
+  ],
+];

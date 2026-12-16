@@ -1,4 +1,5 @@
 import type { AppState, Command, RunView } from "../host/protocol.ts";
+import { clerksHtml } from "./clerks.ts";
 import { clock, day, duration, h, money, plural } from "./format.ts";
 import { graphSvg } from "./graph.ts";
 import { renderMarkdown } from "./markdown.ts";
@@ -109,6 +110,7 @@ const askScreen = `
     <p id="notice" class="notice"></p>
   </section>
   <section id="past" class="past"></section>
+  <details class="who"><summary>How the work gets done: meet the clerks</summary><div id="clerks"></div></details>
   <footer id="account"></footer>`;
 
 const runScreen = `
@@ -124,6 +126,10 @@ const runScreen = `
     <h2 id="graph-title"></h2>
     <p class="quiet">Each dot is one step. Steps side by side ran at the same time; hover for what each one did.</p>
     <div id="graph"></div>
+  </section>
+  <section class="who">
+    <h2>Who did the work</h2>
+    <div id="clerks"></div>
   </section>
   <details class="log"><summary>What I did, step by step</summary><ol id="log"></ol></details>`;
 
@@ -379,6 +385,7 @@ function showRun(run: RunView) {
     run.status === "running" ? "How I'm working through it" : "How I worked through it",
   );
   set("graph", graphSvg(run.stages));
+  set("clerks", clerksHtml(run.clerks));
   set("log", logHtml(run.steps, run.earlierSteps));
 }
 
@@ -401,6 +408,7 @@ function logHtml(shown: RunView["steps"], hidden: number): string {
 }
 
 function showAsk(current: AppState) {
+  set("clerks", clerksHtml(current.clerks));
   set(
     "past",
     current.runs.length === 0
