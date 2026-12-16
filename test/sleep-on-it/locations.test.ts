@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { locations } from "../apps/sleep-on-it/shell/locations.ts";
+import { locations } from "../../apps/sleep-on-it/shell/locations.ts";
 
 test("from source, the pieces come from the repo and the worker runs as TypeScript", () => {
   const found = locations({

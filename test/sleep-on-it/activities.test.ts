@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createActivities } from "../apps/sleep-on-it/research/activities.ts";
-import { policy } from "../apps/sleep-on-it/research/policy.ts";
-import { Store } from "../apps/sleep-on-it/store/store.ts";
-import { ModelError } from "../kit/model/model.ts";
-import type { PageReader } from "../kit/web/browser.ts";
-import { type FakeScript, fakeModel, pageSays } from "./fixtures/fake-model.ts";
+import { createActivities } from "../../apps/sleep-on-it/research/activities.ts";
+import { policy } from "../../apps/sleep-on-it/research/policy.ts";
+import { Store } from "../../apps/sleep-on-it/store/store.ts";
+import { ModelError } from "../../kit/model/model.ts";
+import type { PageReader } from "../../kit/web/browser.ts";
+import { type FakeScript, fakeModel, pageSays } from "../fixtures/fake-model.ts";
 
 function setup(script: FakeScript = {}, pages?: PageReader) {
   const store = new Store(":memory:");

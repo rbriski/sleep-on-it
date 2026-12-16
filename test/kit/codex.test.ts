@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { codexSearch, searchingWith } from "../kit/model/codex.ts";
-import { type ModelClient, ModelError, type ModelRequest, retryAt } from "../kit/model/model.ts";
+import { codexSearch, searchingWith } from "../../kit/model/codex.ts";
+import { type ModelClient, ModelError, type ModelRequest, retryAt } from "../../kit/model/model.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -27,7 +27,7 @@ function setup(access?: string, expires = Date.now() + 60_000) {
     leadingArgs: [
       "--experimental-strip-types",
       "--disable-warning=ExperimentalWarning",
-      fileURLToPath(new URL("./fixtures/fake-codex.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/fake-codex.ts", import.meta.url)),
     ],
     home,
     signIn,

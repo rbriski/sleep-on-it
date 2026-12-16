@@ -1,12 +1,12 @@
 import { ApplicationFailure } from "@temporalio/activity";
 import { z } from "zod";
+import { passages as cut, without } from "../../../kit/clerks/passages.ts";
 import type { ModelClient, Page, Purpose } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import type { PageReader } from "../../../kit/web/browser.ts";
 import { namesPdf } from "../../../kit/web/pdf.ts";
 import type { ReportKind, Store, WrittenPassage } from "../store/store.ts";
 import { checkClaim, findPages, readPage } from "./clerks.ts";
-import { passages as cut, without } from "./passages.ts";
 import { type Clerk, policy } from "./policy.ts";
 import * as prompts from "./prompts.ts";
 import { type Findings, findingsOf, layOut } from "./report.ts";

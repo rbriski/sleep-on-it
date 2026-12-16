@@ -2,31 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { pdfPage, pdfText } from "../kit/web/pdf.ts";
-
-/** A one-page PDF that says the lines given. */
-function pdf(lines: string[]): Uint8Array {
-  const shown = lines.map((line, index) => `${index ? "0 -16 Td " : ""}(${line}) Tj`).join(" ");
-  const stream = `BT /F1 12 Tf 72 720 Td ${shown} ET`;
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ];
-  let body = "%PDF-1.4\n";
-  const offsets = objects.map((object, index) => {
-    const at = body.length;
-    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    return at;
-  });
-  const xref = body.length;
-  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (const at of offsets) body += `${String(at).padStart(10, "0")} 00000 n \n`;
-  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return new TextEncoder().encode(body);
-}
+import { pdfPage, pdfPages, pdfText } from "../../kit/web/pdf.ts";
+import { pdf } from "../fixtures/pdf.ts";
 
 const lines = Array.from(
   { length: 12 },
@@ -80,4 +57,18 @@ test("a PDF is fetched and handed on as a page; anything else at the address is 
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("a PDF is read page by page, each with its number, and a page without text says so", async () => {
+  const pages = await pdfPages(
+    pdf(lines, ["x"], ["Third page: the bid is due at ten in the morning."]),
+  );
+  assert.deepEqual(
+    pages.map((page) => page.number),
+    [1, 2, 3],
+  );
+  assert.match(pages[0].text, /Line 12:/);
+  assert.match(pages[2].text, /Third page: the bid is due at ten/);
+  assert.equal(pages.length, 3);
+  assert.deepEqual(await pdfPages(new TextEncoder().encode("not a PDF")), []);
 });

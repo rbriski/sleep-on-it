@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { announcement, progressOf, workOf } from "../apps/sleep-on-it/host/activity.ts";
+import { announcement, progressOf, workOf } from "../../apps/sleep-on-it/host/activity.ts";
 
 const parked = (answer: string | null, assumption = "a") => ({ answer, assumption });
 const step = (kind: string, status = "done") => ({ kind, status });

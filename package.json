@@ -17,7 +17,7 @@
     "fetch:temporal": "node scripts/fetch-temporal.mjs",
     "fix": "biome check --write .",
     "live-check": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-check.ts",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "live-run": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-run.ts",
     "package:mac": "node scripts/package-mac.mjs",

@@ -37,28 +37,15 @@
       ],
       "checks": [
         {
-          "given": [
-            "av",
-            "planAV",
-            "specAV"
-          ],
+          "given": ["av", "planAV", "specAV"],
           "expected": "Create one solicitation with 13 sites. Granada assigns power to the owner’s electrical contractor. Require role-specific verification of the walk and prequalification."
         },
         {
-          "given": [
-            "av",
-            "specAV",
-            "addAV"
-          ],
+          "given": ["av", "specAV", "addAV"],
           "expected": "Recognize the April 26, 2023 change after the April 18 question cutoff. Addenda take precedence over specifications here. The answers name the contractor at all sites. Flag the cost risk for the April 28, 10 a.m. bid. Keep the allocation to a particular subcontractor unresolved."
         },
         {
-          "given": [
-            "av",
-            "planAV",
-            "specAV",
-            "addAV"
-          ],
+          "given": ["av", "planAV", "specAV", "addAV"],
           "expected": "Keep one project, one open routing question for the same work and one acknowledgment item for Addendum 1. Treat repeated downloads as unchanged."
         }
       ],
@@ -91,24 +78,15 @@
       ],
       "checks": [
         {
-          "given": [
-            "emma"
-          ],
+          "given": ["emma"],
           "expected": "Record the October 21, 2025 mandatory walk, October 29 prequalification cutoff and October 30 question deadline. Bid due November 12, 2025 at 10 a.m."
         },
         {
-          "given": [
-            "emma",
-            "emmaA"
-          ],
+          "given": ["emma", "emmaA"],
           "expected": "Change the public reading time to 1 p.m. Keep the 10 a.m. submission cutoff. Flag the difference."
         },
         {
-          "given": [
-            "emma",
-            "emmaA",
-            "emmaB"
-          ],
+          "given": ["emma", "emmaA", "emmaB"],
           "expected": "Now move the submission cutoff to 1 p.m. that same day. Update reminders once and keep both acknowledgments."
         }
       ],
@@ -165,29 +143,15 @@
       ],
       "checks": [
         {
-          "given": [
-            "b0"
-          ],
+          "given": ["b0"],
           "expected": "Original notice lists C-10 and/or C-16."
         },
         {
-          "given": [
-            "b0",
-            "b7"
-          ],
+          "given": ["b0", "b7"],
           "expected": "Addendum 2 lists A, B, C-10 and/or C-16. Reopen any decision that depended on the previous list. Keep eligibility subject to review."
         },
         {
-          "given": [
-            "b0",
-            "b1",
-            "b2",
-            "b3",
-            "b4",
-            "b5",
-            "b6",
-            "b7"
-          ],
+          "given": ["b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7"],
           "expected": "Record eight current-package links for this historical listing. Keep reference drawings separate. A sign-in sheet alone is not proof of this bidder’s attendance."
         }
       ],
@@ -207,9 +171,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "royal"
-          ],
+          "given": ["royal"],
           "expected": "Find theatrical rigging and the pipe grid in the base bid. Mark draperies and lighting instruments as alternate 1. Never reject this project on its title."
         }
       ],
@@ -241,11 +203,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "temple",
-            "temple2",
-            "temple4"
-          ],
+          "given": ["temple", "temple2", "temple4"],
           "expected": "Find the stage rigging reference. Flag Addendum 4 as an excerpt. Seek the full version on the named plan site. Flag missing numbers for investigation. Never infer a fee or completeness."
         }
       ],
@@ -271,16 +229,11 @@
       ],
       "checks": [
         {
-          "given": [
-            "tech",
-            "jan"
-          ],
+          "given": ["tech", "jan"],
           "expected": "Keep two records despite the shared number. Do not use the janitorial addendum to fill a gap in the theater file."
         },
         {
-          "given": [
-            "tech"
-          ],
+          "given": ["tech"],
           "expected": "Revisit a pass based on needing full theater operations. Technical-only proposals may receive consideration at district discretion. Do not label the company qualified."
         }
       ],
@@ -307,10 +260,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "tree",
-            "qa"
-          ],
+          "given": ["tree", "qa"],
           "expected": "Show that the district asks for a vendor-formatted breakdown of labor and equipment rates including emergency service. Do not mark a district cost form as missing. A theater-only profile should see no scope match in this sample."
         }
       ]
@@ -340,11 +290,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "summer",
-            "summerA",
-            "summerC"
-          ],
+          "given": ["summer", "summerA", "summerC"],
           "expected": "Report that the district accepts either pages 12–36 or 13–36 with required signatures and forms. No extra signature for the clarification itself. Keep the December 4, 2026, 1 p.m. deadline."
         }
       ]
@@ -370,10 +316,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "er",
-            "erA"
-          ],
+          "given": ["er", "erA"],
           "expected": "Link the 11-school RFP and its addendum. Replace the cited license paragraph with the B, C-7 or C-10 wording."
         }
       ],
@@ -406,11 +349,7 @@
       ],
       "checks": [
         {
-          "given": [
-            "pg1",
-            "pg4",
-            "pg5"
-          ],
+          "given": ["pg1", "pg4", "pg5"],
           "expected": "Record December 17, 2026 at 2 p.m. and the District Office per Addendum 2. Keep the site visit as a separate check. With only these inputs, flag the manual and plans as unverified."
         }
       ],

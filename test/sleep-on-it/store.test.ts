@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Store } from "../apps/sleep-on-it/store/store.ts";
+import { Store } from "../../apps/sleep-on-it/store/store.ts";
 
 function storeWithRun() {
   const store = new Store(":memory:");

@@ -25,6 +25,28 @@ export async function pdfText(bytes: Uint8Array): Promise<string> {
   }
 }
 
+export interface PdfPage {
+  /** The page's number in the file, from 1. */
+  number: number;
+  text: string;
+}
+
+/**
+ * A PDF page by page, each with the text on it. A page that is a scan or a drawing has
+ * little or no text, and it is for the caller to say what that means. Empty when the
+ * bytes are not a PDF or cannot be read.
+ */
+export async function pdfPages(bytes: Uint8Array): Promise<PdfPage[]> {
+  if (!isPdf(bytes)) return [];
+  try {
+    const document = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
+    const { text } = await extractText(document, { mergePages: false });
+    return text.map((page, index) => ({ number: index + 1, text: page }));
+  } catch {
+    return [];
+  }
+}
+
 /** True for an address that names a PDF file. */
 export const namesPdf = (url: string) => /\.pdf($|[?#])/i.test(url);
 

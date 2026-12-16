@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { EngineBusyError, startEngine } from "../kit/engine/engine.ts";
-import { engineOptions } from "./fixtures/engine-options.ts";
+import { EngineBusyError, startEngine } from "../../kit/engine/engine.ts";
+import { engineOptions } from "../fixtures/engine-options.ts";
 
 async function workspace() {
   const root = await mkdtemp(join(tmpdir(), "sleep-on-it-engine-"));
@@ -66,7 +66,7 @@ test("a new engine clears the processes a killed app left behind and finishes it
     [
       "--experimental-strip-types",
       "--disable-warning=ExperimentalWarning",
-      fileURLToPath(new URL("./fixtures/engine-parent.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/engine-parent.ts", import.meta.url)),
       dataDir,
       marks,
     ],

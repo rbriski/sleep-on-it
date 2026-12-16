@@ -6,15 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../apps/sleep-on-it/host/host.ts";
+import { startHost } from "../../apps/sleep-on-it/host/host.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // The installed app has no TypeScript and no build tools at hand: its worker is built
 // ahead of time, with the workflow already bundled beside it.
 test("the worker built for the installed app runs a question with plain Node", async () => {
-  const out = here("../.data/test-built");
-  execFileSync(process.execPath, [here("../scripts/build.mjs"), "--worker-only", out]);
+  const out = here("../../.data/test-built");
+  execFileSync(process.execPath, [here("../../scripts/build.mjs"), "--worker-only", out]);
   assert.ok(existsSync(join(out, "worker.mjs")));
   assert.ok(existsSync(join(out, "workflows.js")));
 
@@ -28,7 +28,7 @@ test("the worker built for the installed app runs a question with plain Node", a
   const host = await startHost({
     dataDir,
     engine: {
-      temporalBinary: here("../vendor/temporal"),
+      temporalBinary: here("../../vendor/temporal"),
       nodeBinary: process.execPath,
       workerArgs: [join(out, "worker.mjs")],
     },
@@ -37,7 +37,7 @@ test("the worker built for the installed app runs a question with plain Node", a
       leadingArgs: [
         "--experimental-strip-types",
         "--disable-warning=ExperimentalWarning",
-        here("./fixtures/fake-opencode.ts"),
+        here("../fixtures/fake-opencode.ts"),
       ],
     },
     codex: {
@@ -45,7 +45,7 @@ test("the worker built for the installed app runs a question with plain Node", a
       leadingArgs: [
         "--experimental-strip-types",
         "--disable-warning=ExperimentalWarning",
-        here("./fixtures/fake-codex.ts"),
+        here("../fixtures/fake-codex.ts"),
       ],
     },
     openExternal: () => {},

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { availablePort } from "../kit/engine/ports.ts";
-import { ModelError } from "../kit/model/model.ts";
+import { availablePort } from "../../kit/engine/ports.ts";
+import { ModelError } from "../../kit/model/model.ts";
 import {
   isConnected,
   openCode,
@@ -15,7 +15,7 @@ import {
   signIn,
   signOut,
   waitForOpenCode,
-} from "../kit/model/opencode.ts";
+} from "../../kit/model/opencode.ts";
 
 const children: ChildProcess[] = [];
 const roots: string[] = [];
@@ -35,7 +35,7 @@ async function start(
     leadingArgs: [
       "--experimental-strip-types",
       "--disable-warning=ExperimentalWarning",
-      fileURLToPath(new URL("./fixtures/fake-opencode.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/fake-opencode.ts", import.meta.url)),
     ],
     root,
     port: await availablePort(),
