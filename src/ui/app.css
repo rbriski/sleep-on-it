@@ -298,6 +298,14 @@ nav {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.decision input.own {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.6rem;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+}
 .choices button.chosen {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);

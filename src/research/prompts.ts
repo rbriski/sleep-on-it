@@ -33,7 +33,7 @@ export function clarifyPrompt(question: string, most: number): string {
   return `The owner's question:
 """${question}"""
 
-Before the research starts, the owner can be asked at most ${most} quick questions. Ask only what would send the research in a different direction and that only the owner can know. First, any plain fact the answer depends on that the question leaves open or vague: which of these apply depends on the question, but think of when, for how long, how much, from where, for whom, and what they already have. Then what they want out of it, or a preference between kinds of answer. Do not ask for anything the question already says, anything that can be looked up, or anything that can wait until the report. For each, give 2 to 4 short options, the one to assume if the owner does not answer, and why it matters. Many questions need none.
+Before the research starts, the owner can be asked at most ${most} quick questions. Ask only what would send the research in a different direction and that only the owner can know. First, any plain fact the answer depends on that the question leaves open or vague: which of these apply depends on the question, but think of when, for how long, how much, from where, for whom, and what they already have. Then what they want out of it, or a preference between kinds of answer. Do not ask for anything the question already says, anything that can be looked up, or anything that can wait until the report. For each, give 2 to 4 short options, the one to assume if the owner does not answer, and why it matters. Each option must be a complete answer on its own: never one that needs the owner to name, specify or add something. The owner can type their own answer in place of an option, so the options need not cover every case. Many questions need none.
 
 Reply with JSON only:
 {"questions": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;
@@ -59,7 +59,7 @@ ${bulleted(matters) || "(nothing listed)"}
 What the owner was asked first:
 ${decisionsListed(asked) || "(nothing)"}
 
-Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
+Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Do not invent a specific the owner has not given: where the question and their answers leave something unnamed, keep the sub-questions general on that point. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
 
 Reply with JSON only:
 {"topics": ["sub-question", "..."]}`;
@@ -204,7 +204,7 @@ ${sections.join("\n\n") || "(nothing yet)"}
 Judgment calls already set aside for the owner:
 ${asked || "(none)"}
 
-Name at most ${parkedLeft} decisions that only the owner can make (their budget, taste, appetite for risk, where they live, constraints you cannot know) and that would change the recommendation. Do not ask for facts that can be looked up. For each, give 2 to 4 short options, the one to assume meanwhile, and why it matters. Most questions need none or one.
+Name at most ${parkedLeft} decisions that only the owner can make (their budget, taste, appetite for risk, where they live, constraints you cannot know) and that would change the recommendation. Do not ask for facts that can be looked up. For each, give 2 to 4 short options, the one to assume meanwhile, and why it matters. Each option must be a complete answer on its own: never one that needs the owner to name, specify or add something. The owner can type their own answer in place of an option, so the options need not cover every case. Most questions need none or one.
 
 Reply with JSON only:
 {"parked": [{"question": "...", "options": ["...", "..."], "assumption": "one of the options, copied exactly", "why": "..."}]}`;

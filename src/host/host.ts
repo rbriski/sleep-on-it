@@ -318,8 +318,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       const answered: { id: string; answer: string }[] = [];
       for (const parked of store.parked(runId)) {
         const answer = given.get(parked.id);
-        // Only an option that was offered counts; anything else waits for the morning.
-        if (parked.answer !== null || !answer || !parked.options.includes(answer)) continue;
+        // An option that was offered or the owner's own words; no answer waits for the morning.
+        if (parked.answer !== null || !answer) continue;
         store.answerParked(parked.id, answer);
         answered.push({ id: parked.id, answer });
       }
@@ -335,9 +335,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
       const given = new Map(answers.map(({ parkedId, answer }) => [parkedId, answer]));
       for (const parked of store.parked(runId)) {
         if (parked.answer !== null) continue;
-        const chosen = given.get(parked.id);
-        // Only an option that was offered counts; anything else goes ahead as assumed.
-        const answer = chosen && parked.options.includes(chosen) ? chosen : parked.assumption;
+        // An option that was offered or the owner's own words; no answer goes ahead as assumed.
+        const answer = given.get(parked.id) || parked.assumption;
         store.answerParked(parked.id, answer);
         await signal(runId, "answer", { id: parked.id, answer });
       }

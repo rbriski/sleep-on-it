@@ -35,7 +35,8 @@ Before it researches anything, the app works out from the question alone what
 a full answer should cover, as several kinds of people who know the subject
 would see it, what you asked to be handed at the end (a plan, a comparison,
 a shortlist), and up to five things worth asking you first. It shows you
-these and waits (ten minutes overnight, five for a nap): you can answer, remove
+these and waits (ten minutes overnight, five for a nap): you can answer by
+picking an option or typing your own words, remove
 what does not matter and add what it missed, then say go. If you have gone to
 bed it starts on its own and keeps the questions for later. After every draft, each
 item on that list is held against the findings and marked covered, thin or

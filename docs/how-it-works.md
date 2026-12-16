@@ -128,7 +128,10 @@ five kinds of people who would see the question differently, lists what each
 would want settled, and merges that into 10 to 18 matters. It says what the
 owner asked to be handed (up to four things, each named by its form). It
 also names up to five questions only the owner can answer, starting with the
-plain facts the answer depends on. Both are optional: if either
+plain facts the answer depends on. Each option it offers must be a complete
+answer; the owner can pick one or type their own, here and in the morning, and
+the Planner is told not to invent a specific (a place, a date, an amount) the
+owner has not given. Both are optional: if either
 fails, the run goes on without it.
 
 The workflow then sets the run to "asking" and waits on a Temporal condition
@@ -210,8 +213,8 @@ question, the passage, and the supported claims of the pages it cites. (A
 passage that cites nothing is held against the pages cited around it.)
 
 - The owner's own facts are allowed: the checker sees the question.
-- The Writer's advice is allowed: "the stronger option for the daughters" is a
-  judgment. A measurable claim dressed as one ("the calmest water") is not.
+- The Writer's advice is allowed: "the stronger option for this owner" is a
+  judgment. A measurable claim dressed as one ("the fastest") is not.
 - A passage found unbacked goes back to the Writer once, with the reason.
 - The mended section is cut and checked again.
 - What still fails is cut out by code.

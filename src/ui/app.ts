@@ -55,7 +55,20 @@ function set(id: string, html: string) {
   if (shown.get(id) === html) return;
   shown.set(id, html);
   const region = document.getElementById(id);
-  if (region) region.innerHTML = html;
+  if (!region) return;
+  // A box being typed in keeps its place when the markup around it is redrawn.
+  const active = document.activeElement;
+  const typing =
+    active instanceof HTMLInputElement && active.dataset.own && region.contains(active)
+      ? { own: active.dataset.own, at: active.selectionStart }
+      : null;
+  region.innerHTML = html;
+  if (!typing) return;
+  const box = [...region.querySelectorAll<HTMLInputElement>("input[data-own]")].find(
+    (input) => input.dataset.own === typing.own,
+  );
+  box?.focus();
+  box?.setSelectionRange(typing.at, typing.at);
 }
 
 function send(command: Command) {
@@ -181,6 +194,18 @@ function statusHtml(run: RunView): string {
 
 /** What the owner has picked on this screen and not yet sent, by decision. */
 const picks = new Map<string, string>();
+/** Answers the owner typed in their own words; one of these wins over an option picked. */
+const typed = new Map<string, string>();
+const own = (parkedId: string) => typed.get(parkedId)?.trim() ?? "";
+const picked = (parkedId: string) => own(parkedId) || picks.get(parkedId);
+const answers = (run: RunView | null) =>
+  (run?.parked ?? []).flatMap((p) => {
+    const answer = picked(p.id);
+    return answer ? [{ parkedId: p.id, answer }] : [];
+  });
+const ownHtml = (p: RunView["parked"][number]) =>
+  `<input class="own" type="text" maxlength="500" data-own="${h(p.id)}" value="${h(typed.get(p.id) ?? "")}"
+    placeholder="Or answer in your own words" aria-label="Your own answer to: ${h(p.question)}">`;
 
 /**
  * Before the research starts: what the run means to cover, which the owner can change,
@@ -192,14 +217,14 @@ function briefHtml(run: RunView): string {
     .map((p) => {
       const options = p.options
         .map((option) => {
-          const chosen = picks.get(p.id) === option;
+          const chosen = picked(p.id) === option;
           const assumed = option === p.assumption ? `<small>what I'll assume</small>` : "";
           return `<button data-action="pick" data-parked="${h(p.id)}" data-answer="${h(option)}"
             class="${chosen ? "chosen" : ""}" aria-pressed="${chosen}">${h(option)} ${assumed}</button>`;
         })
         .join("");
       return `<div class="decision"><h3>${h(p.question)}</h3>
-        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div></div>`;
+        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div>${ownHtml(p)}</div>`;
     })
     .join("");
   const questions =
@@ -258,7 +283,7 @@ function decisionsHtml(run: RunView): string {
   }
   // Still to decide: the choices can be changed freely until they are sent together.
   const deciding = run.status === "waiting" && run.parked.some((p) => p.answer === null);
-  const choice = (p: RunView["parked"][number]) => p.answer ?? picks.get(p.id) ?? p.assumption;
+  const choice = (p: RunView["parked"][number]) => p.answer ?? picked(p.id) ?? p.assumption;
   const changed = run.parked.filter((p) => choice(p) !== p.assumption);
   const cards = run.parked
     .map((p) => {
@@ -277,7 +302,7 @@ function decisionsHtml(run: RunView): string {
             ? `<p class="outcome">You went with what I had assumed, so nothing changed.</p>`
             : `<p class="outcome">I had assumed “${h(p.assumption)}”. You chose “${h(choice(p))}”, so I looked into what that changes and rewrote the report.</p>`;
       return `<div class="decision"><h3>${h(p.question)}</h3>
-        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div>${outcome}</div>`;
+        ${p.why ? `<p>${h(p.why)}</p>` : ""}<div class="choices">${options}</div>${deciding ? ownHtml(p) : ""}${outcome}</div>`;
     })
     .join("");
   if (deciding) {
@@ -417,6 +442,7 @@ function render() {
     screen = next;
     shown.clear();
     picks.clear();
+    typed.clear();
     app.innerHTML = next === "connect" ? connectScreen : next === "ask" ? askScreen : runScreen;
     document.body.className = "";
     window.scrollTo(0, 0);
@@ -478,6 +504,7 @@ app.addEventListener("click", (event) => {
       return send({ type: "stop", runId });
     case "pick":
       picks.set(button.dataset.parked ?? "", button.dataset.answer ?? "");
+      typed.delete(button.dataset.parked ?? "");
       return render();
     case "drop":
       if (state.run) covered(state.run).splice(Number(button.dataset.matter), 1);
@@ -492,7 +519,7 @@ app.addEventListener("click", (event) => {
       return send({
         type: "begin",
         runId,
-        answers: [...picks].map(([parkedId, answer]) => ({ parkedId, answer })),
+        answers: answers(state.run),
         matters: state.run ? covered(state.run) : [],
       });
     case "decide":
@@ -501,11 +528,18 @@ app.addEventListener("click", (event) => {
       return send({
         type: "decide",
         runId,
-        answers: [...picks].map(([parkedId, answer]) => ({ parkedId, answer })),
+        answers: answers(state.run),
       });
     case "export":
       return send({ type: "export", runId });
   }
+});
+
+app.addEventListener("input", (event) => {
+  const box = event.target as HTMLInputElement;
+  if (!box.dataset?.own) return;
+  typed.set(box.dataset.own, box.value);
+  render();
 });
 
 window.sleepOnIt.onState((next) => {
