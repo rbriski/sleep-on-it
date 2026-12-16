@@ -833,3 +833,10 @@ test("questions for the owner offer only complete answers, and the plan invents 
   }
   await run.finished();
 });
+
+test("the searcher is told to give only addresses its search returned", async () => {
+  const run = await start({ topics: ["only"] });
+  await until(() => run.status() === "done", "the run to finish");
+  assert.match(prompts(run, "find")[0], /only addresses that your search returned/);
+  await run.finished();
+});

@@ -388,7 +388,7 @@ export function findPrompt(question: string, subquestion: string): string {
 Search the web for pages that would help answer this part of it:
 """${subquestion}"""
 
-Give up to 8 pages worth reading in full, the most useful first. Prefer primary sources (the maker, the operator, the regulator, the study itself) and independent reviewers over resellers and listicles. Include pages that might disagree with each other. Give each page's own address, not a search result address. Do not answer the question.
+Give up to 8 pages worth reading in full, the most useful first. Prefer primary sources (the maker, the operator, the regulator, the study itself) and independent reviewers over resellers and listicles. Include pages that might disagree with each other. Give each page's own address, not a search result address. Give only addresses that your search returned, copied exactly; never write an address from memory or work one out from a site's name. Do not answer the question.
 
 Reply with JSON only:
 {"pages": [{"url": "https://...", "title": "..."}]}`;
