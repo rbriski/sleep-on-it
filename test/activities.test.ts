@@ -563,3 +563,58 @@ test("an address that was read for one part is still tried for the others", asyn
   assert.equal(model.count("read"), 4);
   assert.equal(store.pages("r").filter((page) => page.status === "empty").length, 3);
 });
+
+test("a PDF is fetched and read as text, where the browser and the model's own fetch get nothing", async () => {
+  const said = "What the PDF says: the loan may cover up to ninety percent of the purchase price.";
+  const asked: string[] = [];
+  const made = setup({
+    topics: ["What does it cost?"],
+    pages: () => ["https://example.com/guide.pdf", "https://example.com/page"],
+    pageText: () => null,
+    claims: () => [
+      { text: "The loan covers up to 90%.", quote: "the loan may cover up to ninety percent" },
+    ],
+  });
+  const activities = createActivities({
+    store: made.store,
+    model: made.model.client,
+    pdfs: async (url) => {
+      asked.push(url);
+      return { url, text: said };
+    },
+  });
+  const { subIds } = await activities.plan({ runId: "r", stepId: "r:plan" });
+  const found = await activities.find({ runId: "r", stepId: "find1", subId: subIds[0] });
+  const first = await activities.read({ runId: "r", stepId: "read1", pageId: found.pageIds[0] });
+  assert.equal(first.claimIds.length, 1);
+  assert.equal(made.store.page(found.pageIds[0])?.status, "read");
+  assert.equal(made.model.calls.at(-1)?.read, false);
+  assert.ok(made.model.calls.at(-1)?.prompt.includes(said));
+  // An address that does not look like a PDF is left to the model, where there is no browser.
+  await activities.read({ runId: "r", stepId: "read2", pageId: found.pageIds[1] });
+  assert.deepEqual(asked, ["https://example.com/guide.pdf"]);
+  assert.equal(made.model.calls.at(-1)?.read, true);
+});
+
+test("a page the browser could not read is tried as a PDF before the model fetches it", async () => {
+  const said = "What the PDF says: the loan may cover up to ninety percent of the purchase price.";
+  const made = setup({
+    topics: ["What does it cost?"],
+    pages: () => ["https://example.com/download?id=7"],
+    pageText: () => null,
+    claims: () => [
+      { text: "The loan covers up to 90%.", quote: "the loan may cover up to ninety percent" },
+    ],
+  });
+  const activities = createActivities({
+    store: made.store,
+    model: made.model.client,
+    pages: async () => null,
+    pdfs: async (url) => ({ url, text: said }),
+  });
+  const { subIds } = await activities.plan({ runId: "r", stepId: "r:plan" });
+  const found = await activities.find({ runId: "r", stepId: "find1", subId: subIds[0] });
+  await activities.read({ runId: "r", stepId: "read1", pageId: found.pageIds[0] });
+  assert.equal(made.store.page(found.pageIds[0])?.status, "read");
+  assert.equal(made.model.calls.at(-1)?.read, false);
+});
