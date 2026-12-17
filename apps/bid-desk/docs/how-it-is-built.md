@@ -15,7 +15,7 @@ use the earlier **Today** and **Bid briefs** screens.
 
 1. Select **Try a sample bid** to inspect three fictional projects without signing in.
    [Walk through a change to the price of electrical work](walkthrough/README.md).
-   In **Operations**, unlock the sample manager and inspect the two earlier calls.
+   In **Workflow**, unlock the sample manager and inspect the two earlier calls.
    Approve their assignment rule with a reason. The third project gets an assignment
    and the cost question stays open. Quitting clears the demo.
 2. Exit the demo. In **Workspace → Company settings**, set the trades and bidding role before the first packet.
@@ -25,13 +25,14 @@ use the earlier **Today** and **Bid briefs** screens.
 3. Connect ChatGPT. Checking a packet sends its text to the connected model. Only
    submit documents you can share. Use one procurement per packet. Add public PDF
    URLs oldest first or attach local PDFs. Reference links stay outside the check.
-4. **My work** prioritizes undecided bids and changes by the next upcoming
-   event. **Review bid** summarizes the work and key dates. Expand the bid details
-   for the full checklist. Use **Ask questions** to copy a question with its
-   sources or record an answer. **Decide** saves an owner, a reason and which
-   part of the next check should trigger another review. Watch keeps unresolved
-   questions under **Waiting for answers**. Open **All bids** to search saved
-   decisions and archived projects.
+4. **Decisions** opens with the most urgent bid’s recommendation and reason.
+   When a confirmed fact would change the recommendation, select a matching answer
+   or enter your own. **Wait for reply** saves a Watch decision. The supporting
+   brief, other questions and original documents remain available below.
+   Choose **Pursue**, **Watch** or **Pass**, confirm the owner and reason, and
+   choose which changes should reopen the decision. Find saved and archived
+   projects in **Bid history**. Use **Workflow → Edit workflow** to change the
+   priority for the next check.
 5. Keep the app running and computer awake for scheduled work. A board check finds
    candidate links on a public page. Review each lead before adding it. Nightly checks
    start at midnight Pacific. A four-hour schedule runs from the last attempt.
@@ -111,6 +112,14 @@ in the step log. Open questions use the saved sections and unresolved
 comparisons. The recommendation sees the cited items and open questions.
 It cannot rewrite earlier sections. A recommendation without sources falls
 back to resolving a question.
+
+The last step can also propose two to four conditional recommendations for
+one numbered question. Both the question and original recommendation need
+citations. The app validates the alternatives, follows an exact answer locally
+and leaves other replies for human review. A changed answer to the deciding
+question reopens a saved decision. Changing the company priority invalidates
+the cached brief on the next check. Neither the model nor an assignment rule
+can record a pursuit decision or send a bid.
 
 Raise `BRIEFING` in `desk/types.ts` when briefing changes. The next check
 then writes a fresh brief while reusing the checked claims.

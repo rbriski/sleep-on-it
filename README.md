@@ -22,6 +22,8 @@ See [packaging](docs/packaging.md) for the build process.
 Bid Deck is a separate desktop app for reviewing school district bids. Run
 `npm run deck` after the setup below. Choose **Try a sample bid** in the development build for three fictional
 projects, or set up the company and connect ChatGPT to check your own PDFs.
+The development build opens on a recommendation. Confirm the fact that could
+change it, then decide whether to pursue, watch or pass.
 The apps share the Reader and Checker in `kit/`. Each keeps its own local data.
 
 [Sample bid walkthrough](apps/bid-desk/docs/walkthrough/README.md) · [Bid Deck setup, limits and evaluation](apps/bid-desk/docs/how-it-is-built.md)

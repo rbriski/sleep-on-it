@@ -1,36 +1,37 @@
-# Who pays for the wiring?
+# Who prices the wiring?
 
-Use **Try a sample bid** from the start screen or the Workspace menu in the
-development build. This walkthrough uses fictional school projects and requires
-no account. Sample dates change with the day you open the app.
+Select **Try a sample bid** in the development build. The sample projects are
+fictional and clear when you quit. You can try both answers without signing in.
 
-## 1. Review the change
+## Start with the recommendation
 
-In **My work**, open **Auditorium modernization**. The district used to supply
-power for the stage motors. The prime contractor now has to provide it. The
-district hasn’t said which subcontractor should include the cost.
+Bid Deck recommends holding the estimate. Addendum 1 puts the prime contractor
+in charge of electrical connections, but leaves the subcontractor unspecified.
+The price could miss the wiring or count it twice.
 
-![Review showing the change, the prime bidder’s site walk and the bid deadline](review.png)
+![Recommendation and the question that affects pricing](flow-decision.png)
 
-Use **See the sample wording** to check the addendum. In a real bid you can
-open the cited page. **Documents** shows any pages the app couldn’t read.
+Use **See the sample wording** to check the text. If you need confirmation,
+**Copy question** includes the source. Send it yourself and choose **Wait for
+reply**. Find the project under **Waiting for answers** when the reply arrives.
 
-## 2. Ask the prime contractor
+## Follow the answer
 
-Select **Review questions**, then **Copy question**. The clipboard includes
-the project name, the question and its source. Review the wording before you
-send it through your own email or messaging app.
+Choose **The electrical subcontractor covers it**. Prepare the estimate and
+spell out the exclusion. The updated recommendation appears immediately.
 
-![A question about including electrical connections in the price, with the cost risk explained](questions.png)
+![Prepare an estimate with the wiring excluded](flow-answer.png)
 
-## 3. Keep working while you wait
+Use **Change confirmed answer** to try **Our team covers it**. Get a quote
+for the connections before setting the price.
 
-Choose **Go to decision**, then **Watch**. Enter “Waiting on prime contractor”
-and save. The decision belongs to your team. Nothing goes to the district.
+![Hold pricing while obtaining a wiring quote](flow-alternative.png)
 
-![Saved Watch decision with a button to review the next bid](done.png)
+Use **Other answer** for a different reply. Bid Deck leaves the interpretation
+to you. Saving a decision records it internally. Nothing goes to the district.
 
-When the prime replies, find this bid under **My work → Waiting for answers**.
-Choose **Record answer** and note who confirmed it and when. Use **Decide**
-to change the decision to **Pursue** or **Pass** if appropriate. The original
-bid wording and your team’s answer stay separate.
+## Automate repeat assignments
+
+Open **Workflow** and unlock the sample manager. Approve the proposed rule.
+On **Theater lighting retrofit** in **Bid history**, the Electrical Lead now has
+the review. The question stays open until someone confirms the scope.
