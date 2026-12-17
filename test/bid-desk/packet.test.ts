@@ -422,3 +422,70 @@ test("a brief written before the desk last changed how it reads does not stand",
     await it.close();
   }
 });
+
+test("sections see their own evidence and the recommendation sees only sourced results", async () => {
+  const it = await desk({
+    topics: (page) => [page.includes("pipe grid") ? "scope" : "dates"],
+    brief: () => ({
+      scope: [
+        { work: "Pipe grid", basis: "base bid", claims: [1] },
+        { work: "Unseen", claims: [2] },
+      ],
+      events: [{ name: "Questions close", when: "2026-10-30", claims: [1] }],
+      recommendation: { action: "review for estimate", reason: "Pipe grid", claims: [1] },
+    }),
+  });
+  try {
+    it.web.set(
+      spec.url,
+      pdf(
+        body("The pipe grid belongs in the base bid."),
+        body("Questions must arrive by October 30."),
+      ),
+    );
+    const brief = await it.check([spec]);
+    const prompts = it.model.calls
+      .filter((call) => call.purpose === "section")
+      .map((call) => call.prompt);
+    const scope = prompts.find((prompt) => prompt.includes("Write only scope.")) ?? "";
+    assert.match(scope, /pipe grid belongs/);
+    assert.doesNotMatch(scope, /Questions must arrive/);
+    const dates = prompts.find((prompt) => prompt.includes("Write only events.")) ?? "";
+    assert.match(dates, /Questions must arrive/);
+    assert.doesNotMatch(dates, /pipe grid belongs/);
+    assert.deepEqual(
+      brief.scope.map((item) => item.work),
+      ["Pipe grid"],
+    );
+    assert.match(it.ledger.claim(brief.events[0].claimIds[0])?.text ?? "", /Questions must arrive/);
+    const final = it.model.calls.find((call) => call.purpose === "brief")?.prompt ?? "";
+    assert.match(final, /Pipe grid/);
+    assert.match(final, /Questions close/);
+    assert.doesNotMatch(final, /Unseen|Questions must arrive/);
+    assert.equal(it.model.count("brief"), 1);
+  } finally {
+    await it.close();
+  }
+});
+
+test("the reader keeps each claim's own metadata even when two events quote the same sentence", async () => {
+  const it = await desk({
+    topics: () => ["dates"],
+    claims: (page) =>
+      ["opening", "closing"].map((event) => ({
+        text: firstLine(page),
+        quote: firstLine(page),
+        event,
+      })),
+  });
+  try {
+    it.web.set(spec.url, pdf(body("The period runs from Monday through Friday.")));
+    await it.check([spec]);
+    assert.deepEqual(
+      it.ledger.standing("S-1").map((claim) => claim.event),
+      ["opening", "closing"],
+    );
+  } finally {
+    await it.close();
+  }
+});
