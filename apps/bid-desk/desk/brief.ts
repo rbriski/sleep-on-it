@@ -260,6 +260,14 @@ export function gapsOf(
       });
       continue;
     }
+    if (!file.pages) {
+      gaps.push({
+        file: file.title,
+        url: file.url,
+        problem: file.problem || "No readable document.",
+      });
+      continue;
+    }
     const pages = unreadable.get(file.id) ?? [];
     if (pages.length) {
       const listed =

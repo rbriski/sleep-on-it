@@ -13,7 +13,10 @@ const CHECK_WAITS = 6;
  * thrown away, with no way to reach the app, open windows, download files or be granted
  * anything it asks for.
  */
-export async function readInBrowser(url: string): Promise<{ text: string; status: number } | null> {
+export async function readInBrowser(
+  url: string,
+  includeLinks = false,
+): Promise<{ text: string; status: number; links?: { title: string; url: string }[] } | null> {
   const own = session.fromPartition(`reader-${randomBytes(8).toString("hex")}`, { cache: false });
   own.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
   own.setPermissionCheckHandler(() => false);
@@ -71,7 +74,21 @@ export async function readInBrowser(url: string): Promise<{ text: string; status
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
       text = await seen();
     }
-    return text.trim() ? { text, status } : null;
+    if (!text.trim() || (includeLinks && CHECKING.test(text.slice(0, 400)))) return null;
+    if (!includeLinks) return { text, status };
+    const links: unknown = await contents.executeJavaScript(
+      "Array.from(document.links).slice(0,3000).map(a=>({url:a.href,title:(a.innerText||a.title||'').trim().slice(0,300)}))",
+    );
+    return {
+      text,
+      status,
+      links: Array.isArray(links)
+        ? links.filter(
+            (link) =>
+              typeof link?.url === "string" && web(link.url) && typeof link.title === "string",
+          )
+        : [],
+    };
   } catch {
     return null;
   } finally {

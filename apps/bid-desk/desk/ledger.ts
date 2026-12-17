@@ -202,7 +202,7 @@ export class Ledger extends RunLog<StepKind> {
     this.addColumn("files", "supplied", "INTEGER NOT NULL DEFAULT 0");
   }
 
-  profile(id: Profile["id"] = "demo"): Profile {
+  profile(id: Profile["id"] = this.get<Profile>("settings", "profile")?.id ?? "demo"): Profile {
     const [row] = this.rows("SELECT json FROM profiles WHERE id = ?", id);
     return row ? (JSON.parse(row.json as string) as Profile) : { ...demoProfile, id };
   }

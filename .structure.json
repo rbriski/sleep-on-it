@@ -10,6 +10,9 @@
     "apps/sleep-on-it/ui/app.ts",
     "apps/sleep-on-it/research/worker.ts",
     "apps/sleep-on-it/research/workflows.ts",
+    "apps/bid-desk/shell/main.ts",
+    "apps/bid-desk/shell/preload.ts",
+    "apps/bid-desk/ui/app.ts",
     "apps/bid-desk/desk/worker.ts",
     "apps/bid-desk/desk/workflows.ts"
   ],
@@ -19,7 +22,7 @@
   "fenced": [
     {
       "package": "electron",
-      "allowed": ["apps/sleep-on-it/shell/*", "kit/desktop/*"]
+      "allowed": ["apps/bid-desk/shell/*", "apps/sleep-on-it/shell/*", "kit/desktop/*"]
     },
     {
       "package": "@temporalio/worker",
@@ -102,9 +105,24 @@
       "owns": "The screens: rendering state and sending commands.",
       "must_not": "Decide what is allowed or call anything but the preload bridge."
     },
+    "bid-desk/shell": {
+      "files": ["apps/bid-desk/shell/*"],
+      "owns": "Bid Deck window, local file dialogs, public page reader and IPC.",
+      "must_not": "Make bid decisions or expose desktop APIs directly to the renderer."
+    },
+    "bid-desk/host": {
+      "files": ["apps/bid-desk/host/*"],
+      "owns": "Bid Deck commands, source checks, scheduling, access and view state.",
+      "must_not": "Import Electron or another app."
+    },
+    "bid-desk/ui": {
+      "files": ["apps/bid-desk/ui/*"],
+      "owns": "Bid Deck screens and user commands.",
+      "must_not": "Grant authority, read files or call anything outside the preload bridge."
+    },
     "bid-desk/desk": {
       "files": ["apps/bid-desk/desk/*"],
-      "owns": "Bid Desk: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
+      "owns": "Bid Deck: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
       "must_not": "Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app."
     }
   }
