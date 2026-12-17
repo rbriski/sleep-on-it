@@ -19,6 +19,8 @@ import { locations } from "./locations.ts";
 // Electron wiring only: the window, the bridge to the screens, sleep and wake. Anything that decides what the app does lives in the host.
 
 app.setName("Sleep On It");
+// Windows files notifications and the taskbar button under this name.
+if (process.platform === "win32") app.setAppUserModelId("com.signalandengine.sleep-on-it");
 const root = app.getAppPath();
 const userData = app.getPath("userData");
 let host: Host | undefined;
@@ -40,6 +42,8 @@ function openWindow() {
       nodeIntegration: false,
     },
   });
+  // Only a Mac keeps a menu bar; on Windows the default one is clutter in the window.
+  if (process.platform !== "darwin") window.removeMenu();
   const contents = window.webContents;
   contents.on("will-navigate", (event) => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {

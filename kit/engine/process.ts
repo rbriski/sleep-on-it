@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { dirname } from "node:path";
+import { posix, win32 } from "node:path";
 
 export interface RunningProcess {
   child: ChildProcess;
@@ -18,13 +18,53 @@ export interface RunningProcess {
 export function childEnvironment(
   command: string,
   extra: Record<string, string> = {},
+  platform: string = process.platform,
+  from: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
-  const env: Record<string, string> = { PATH: `${dirname(command)}:/usr/bin:/bin` };
-  for (const name of ["HOME", "TMPDIR", "LANG"]) {
-    const value = process.env[name];
+  const env = systemEnvironment(command, platform, from);
+  const personal =
+    platform === "win32"
+      ? ["USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"]
+      : ["HOME", "TMPDIR", "LANG"];
+  for (const name of personal) {
+    const value = from[name];
     if (value) env[name] = value;
   }
   return { ...env, ...extra };
+}
+
+/** What Windows itself needs set for any program to start: no network or DLL loads without. */
+const WINDOWS_SYSTEM = [
+  "SystemRoot",
+  "SystemDrive",
+  "windir",
+  "ComSpec",
+  "PATHEXT",
+  "ProgramData",
+  "NUMBER_OF_PROCESSORS",
+  "PROCESSOR_ARCHITECTURE",
+];
+
+/**
+ * The part of a child's environment that belongs to the computer and not to the person: a
+ * short path, and on Windows the system's own settings. No home folder, so a tool that is
+ * shut in a folder of its own can be given that folder as its home.
+ */
+export function systemEnvironment(
+  command: string,
+  platform: string = process.platform,
+  from: Record<string, string | undefined> = process.env,
+): Record<string, string> {
+  if (platform !== "win32") return { PATH: `${posix.dirname(command)}:/usr/bin:/bin` };
+  const root = from.SystemRoot ?? "C:\\Windows";
+  const env: Record<string, string> = {
+    PATH: `${win32.dirname(command)};${root}\\System32;${root}`,
+  };
+  for (const name of WINDOWS_SYSTEM) {
+    const value = from[name];
+    if (value) env[name] = value;
+  }
+  return env;
 }
 
 export function startProcess(
@@ -53,7 +93,16 @@ export function startProcess(
     lastErrors: () => tail.trim(),
     async stop() {
       if (child.exitCode !== null || child.signalCode !== null || failed) return;
-      child.kill("SIGTERM");
+      if (process.platform === "win32" && child.pid) {
+        // Windows has no signal that asks a program to stop. End it, and anything it
+        // started, outright; what it was doing is picked up again from what was saved.
+        spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }).on(
+          "error",
+          () => child.kill(),
+        );
+      } else {
+        child.kill("SIGTERM");
+      }
       const timer = setTimeout(() => child.kill("SIGKILL"), 2000);
       try {
         await exited;

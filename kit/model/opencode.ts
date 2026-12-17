@@ -85,6 +85,9 @@ export function openCodeService(options: {
         XDG_CACHE_HOME: join(root, "cache"),
         XDG_STATE_HOME: join(root, "state"),
         TMPDIR: join(root, "tmp"),
+        // Windows names the same folder twice over.
+        TEMP: join(root, "tmp"),
+        TMP: join(root, "tmp"),
         OPENCODE_DISABLE_AUTOUPDATE: "true",
         OPENCODE_DISABLE_MODELS_FETCH: "true",
         OPENCODE_DISABLE_PROJECT_CONFIG: "true",
