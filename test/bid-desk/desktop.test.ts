@@ -59,6 +59,10 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     await host.handle({ type: "unlock", password: "demo" });
     await host.handle(approve);
     assert.equal(host.state().rules.length, 1);
+    const routed = host.state().tasks.filter((t) => t.rule);
+    assert.equal(routed.length, 1);
+    assert.equal(routed[0].jobId, "sample-2");
+    assert.deepEqual(routed[0].open, ["Which subcontractor carries power?"]);
     await host.handle({ type: "company" });
     assert.equal(host.state().jobs.length, 0);
     assert.equal(host.state().rules.length, 0);
@@ -90,6 +94,7 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
       await new Promise((resolve) => setTimeout(resolve, 200));
     const job = host.state().jobs[0];
     assert.equal(job.error, undefined);
+    assert.ok(job.steps > 0);
     assert.ok(job.brief);
     assert.deepEqual(job.brief.supplied, ["Spec"]);
     assert.equal(job.files.length, 1);
