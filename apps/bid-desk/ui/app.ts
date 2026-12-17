@@ -4,6 +4,7 @@ import { btn, empty, esc, tag, time } from "./html.ts";
 import {
   basisLabels,
   dateLabel,
+  displayLabel,
   guidance,
   inbox,
   incomplete,
@@ -61,7 +62,7 @@ function message(text: string) {
   if (dialog.open) target.scrollIntoView({ block: "nearest" });
   setTimeout(() => {
     if (version === n) notice.hidden = true;
-  }, 7500);
+  }, 3500);
 }
 function modal(title: string, action: string, body: string, label: string, id = "") {
   dialog.innerHTML = `<form data-form="${action}" data-id="${esc(id)}"><header><h2>${esc(title)}</h2>${btn("Close", "close", "", "link")}</header>${body}<output></output><button class="primary" type="submit">${esc(label)}</button></form>`;
@@ -111,7 +112,7 @@ function packet(j?: Item, url = "", title = "") {
 function jobRow(j: Item) {
   const q = openQuestions(j).length;
   return `<button class="job" data-action="job" data-id="${esc(j.id)}">
- <span><strong>${esc(j.title)}</strong><small>${esc(j.brief?.solicitation.district || j.owner)}</small></span>
+ <span><strong>${esc(j.title)}</strong><small>${esc(displayLabel(j.brief?.solicitation.district) || j.owner)}</small></span>
  <span>${esc(j.event?.name || "No upcoming event")}<small>${esc(j.event && dateLabel(j.event.when))}</small></span>
  <span>${tag(status(j), j.choice?.review ? "amber" : "")}<small>${incomplete(j) && !j.pending ? "Check documents" : q ? `${q} open question${q === 1 ? "" : "s"}` : j.changed ? "Changes to review" : esc(j.owner)}</small></span><b>→</b></button>`;
 }
@@ -124,7 +125,7 @@ function rows() {
           [
             j.title,
             j.owner,
-            j.brief?.solicitation.district,
+            displayLabel(j.brief?.solicitation.district),
             j.brief?.solicitation.number,
             ...(j.brief?.sites.map((s) => s.name) ?? []),
           ]
@@ -167,7 +168,7 @@ function home() {
  ${
    j
      ? `<section class="spotlight"><div><div class="eyebrow">${task}</div><h2>${esc(j.title)}</h2>
- <p>${esc([j.brief?.solicitation.district, j.brief?.sites[0]?.name].filter(Boolean).join(" · "))}</p>
+ <p>${esc([displayLabel(j.brief?.solicitation.district), j.brief?.sites[0]?.name].filter(Boolean).join(" · "))}</p>
  <div class="focus">${esc(g.title)}</div>${btn(j.error ? "Check documents →" : "Review this bid →", "job", j.id, "primary")}</div>
  <div class="event"><div class="eyebrow">Next event</div><h3>${esc(j.event?.name || "No upcoming date found")}</h3>
  <p>${j.event ? `${esc(dateLabel(j.event.when))} PT` : "Verify dates in the original bid."}</p>${j.event?.mandatory ? tag("Required", "amber") : ""}</div></section>`

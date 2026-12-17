@@ -696,3 +696,17 @@ dialog button[type="submit"] + button {
     margin: 12px 0;
   }
 }
+.evidence[open] {
+  max-height: 40vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.evidence[open] summary {
+  display: block;
+  position: sticky;
+  top: 0;
+  background: white;
+}
+#notice {
+  pointer-events: none;
+}

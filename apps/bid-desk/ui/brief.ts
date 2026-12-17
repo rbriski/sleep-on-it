@@ -5,6 +5,7 @@ import {
   basisLabels,
   bidDeadline,
   dateLabel,
+  displayLabel,
   inbox,
   incomplete,
   openQuestions,
@@ -73,6 +74,8 @@ function overview(j: Item, b: Brief, state: State) {
   const events: [string, typeof next][] = [["Bid deadline", due]];
   if (next && (next.name !== due?.name || next.when !== due.when))
     events.unshift(["Next event", next]);
+  const past =
+    due && (due.when.length === 10 ? due.when < state.now.slice(0, 10) : due.when < state.now);
   const label = main ? "What changed" : "What matters for the estimate";
   return `<section class="sheet">
  <div class="lead">
@@ -81,7 +84,7 @@ function overview(j: Item, b: Brief, state: State) {
  ${main && work ? `<p>Work to price · ${esc(work.work)}${b.scope.length > 1 ? ` and ${b.scope.length - 1} more below` : ""}</p>` : ""}
  ${source(main?.claimIds ?? (b.recommendation.reason ? b.recommendation.claimIds : (work?.claimIds ?? [])))}
  </div>
- <div class="dates">${events.map(([title, e]) => `<div><small>${title} · Pacific time</small><strong>${e ? esc(dateLabel(e.when)) : "Verify in the bid documents"}</strong><p>${esc(e?.name)} ${e?.mandatory ? tag("Required", "amber") : ""}</p>${e ? source(e.claimIds) : ""}</div>`).join("")}</div>
+ <div class="dates">${events.map(([title, e]) => `<div><small>${title} · Pacific time ${past && title === "Bid deadline" ? tag("Past date", "amber") : ""}</small><strong>${e ? esc(dateLabel(e.when)) : "Verify in the bid documents"}</strong><p>${esc(e?.name)} ${e?.mandatory ? tag("Required", "amber") : ""}</p>${e ? source(e.claimIds) : ""}</div>`).join("")}</div>
  </section>
  <h2>Bid details</h2><section class="compact">${facts(b, j, state.demo)}
  ${state.settings.credentials ? `<details><summary>Compare company qualifications</summary><p>${esc(state.settings.credentials)}</p><small>Company notes. Confirm proof and expiration dates.</small></details>` : ""}
@@ -177,7 +180,7 @@ export function detail(
 ) {
   const b = j.brief;
   const active = j.pending || !b ? "files" : tab;
-  return `<header class="project">${btn(`← ${page}`, "back", "", "link")}<h1>${esc(j.title)}</h1>${b ? btn("Export brief", "export", j.id) : ""}</header><p>${esc([b?.solicitation.district, b?.solicitation.number, j.owner].filter(Boolean).join(" · "))}</p>
+  return `<header class="project">${btn(`← ${page}`, "back", "", "link")}<h1>${esc(j.title)}</h1>${b ? btn("Export brief", "export", j.id) : ""}</header><p>${esc([displayLabel(b?.solicitation.district), displayLabel(b?.solicitation.number), j.owner].filter(Boolean).join(" · "))}</p>
  ${j.pending ? `<p class="alert">Checking documents · ${j.steps} steps · ${esc(j.doing)}. Keep Bid Deck open.</p>` : ""}
  ${j.error ? `<p class="alert">${esc(j.error)} Any earlier results may be out of date.</p>` : ""}
  ${

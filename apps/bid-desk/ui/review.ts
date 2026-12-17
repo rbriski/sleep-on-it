@@ -41,19 +41,32 @@ export function guidance(j: Item) {
       : j.choice?.why || "Review the work and dates, then decide whether to prepare an estimate.",
   };
 }
+/** Strip model bookkeeping from labels. Source quotes stay verbatim. */
+export const displayLabel = (s?: string) => s?.replace(/\s*\(claims? [\d, ]+\)$/i, "").trim();
 export function requestText(j: Item, q: Brief["open"][number]) {
   const b = j.brief;
-  const project = [j.title, b?.solicitation.number, b?.sites.map((s) => s.name).join(", ")]
+  const project = [
+    j.title,
+    displayLabel(b?.solicitation.number),
+    b?.sites.length === 1 ? b.sites[0].name : undefined,
+  ]
     .filter(Boolean)
     .join(" · ");
-  const sources = [
-    ...new Set(
-      q.claimIds
-        .map((id) => j.sources[id])
-        .filter(Boolean)
-        .map((s) => `${s.title} (page ${s.page})`),
-    ),
-  ];
+  const documents = new Map<string, { title: string; pages: Set<number> }>();
+  for (const id of q.claimIds) {
+    const source = j.sources[id];
+    if (!source) continue;
+    const doc = documents.get(source.file) ?? { title: source.title, pages: new Set<number>() };
+    doc.pages.add(source.page);
+    documents.set(source.file, doc);
+  }
+  const sources = Array.from(
+    documents.values(),
+    ({ title, pages }) =>
+      `${title} (${pages.size > 1 ? "pages" : "page"} ${Array.from(pages)
+        .sort((a, b) => a - b)
+        .join(", ")})`,
+  );
   return [project, q.question, sources.length ? `Related documents: ${sources.join(", ")}` : ""]
     .filter(Boolean)
     .join("\n\n");
@@ -94,7 +107,8 @@ export function bidDeadline(events: Brief["events"]) {
   return deadlines.length === 1 ? deadlines[0] : undefined;
 }
 export function topic(name: string) {
-  if (/deadline|when|time|date\b|cutoff|due\b|site walk/i.test(name)) return "Dates and deadlines";
+  if (/deadline|when|time|days? before|date\b|cutoff|due\b|site walk/i.test(name))
+    return "Dates and deadlines";
   if (/qualif|licen|certif|eligib|bond|insurance|experience/i.test(name)) return "Qualifications";
   if (/drawing|missing|attachment|page|exhibit|document/i.test(name)) return "Documents";
   if (
