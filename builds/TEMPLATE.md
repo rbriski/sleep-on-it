@@ -8,6 +8,9 @@ platform: mac
 # bump: minor        (a feature people will notice: 0.1.7 -> 0.2.0)
 # bump: major        (a break or a first real release: 0.2.3 -> 1.0.0)
 # version: X.Y.Z     (an exact number; must be higher than the last build)
+# Optional. Leave both out for an ordinary build that stays on the DGX.
+# release: github    (publish the verified .dmg / -Setup.exe as a GitHub Release; only when Bob says to)
+# notify: <agent>    (your herdr agent's name: the build agent tells it when the build is done)
 ---
 
 # <one line: which app, what to build and why>

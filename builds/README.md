@@ -69,6 +69,23 @@ overwritten. Versions count across both platforms. A failed build does not use u
 When a report says a `build/<slug>` version branch was pushed, the requesting
 agent merges it into `main`, so `main`'s version matches the build.
 
+## Release and notify
+
+Two more optional lines in the front matter:
+
+| Front matter | Result |
+| --- | --- |
+| `release: github` | The build agent publishes the verified `.dmg` and `-Setup.exe` as a GitHub Release tagged `v<version>`. |
+| `notify: <agent name>` | The build agent prompts that herdr agent on the DGX with the result when the build is done, passed or failed. |
+
+Use `release: github` only when Bob wants the build public: the release is
+public if the repo on GitHub is. The tag `v<version>` must point at a commit
+that is already on GitHub, so push the requested commit before filing. Leave
+the line out for a build that stays on the DGX.
+
+Put `notify:` in every request, with your own agent's name from
+`herdr agent list`.
+
 ## The watcher on the Mac
 
 `watch/watch.sh` is that job and `watch/com.builder.watch.plist` runs it from
