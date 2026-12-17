@@ -3,7 +3,14 @@ import { test } from "node:test";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
-import { guidance, inbox, openQuestions, requestText } from "../../apps/bid-desk/ui/review.ts";
+import { detail } from "../../apps/bid-desk/ui/brief.ts";
+import {
+  bidDeadline,
+  guidance,
+  inbox,
+  openQuestions,
+  requestText,
+} from "../../apps/bid-desk/ui/review.ts";
 
 function sample() {
   const db = new Ledger(":memory:");
@@ -54,6 +61,48 @@ test("demo explains the price risk, names the work and drafts a question without
 test("a failed or incomplete check remains visible ahead of a recommendation", () => {
   const [j] = sample();
   assert.equal(guidance({ ...j, error: "Timed out" }).action, "files");
-  assert.equal(guidance({ ...j, brief: { ...j.brief!, coverage: "partial" } }).action, "files");
+  assert.ok(j.brief);
+  assert.equal(guidance({ ...j, brief: { ...j.brief, coverage: "partial" } }).action, "files");
   assert.equal(guidance({ ...j, pending: "run" }).action, "progress");
+});
+test("review separates questions by topic and keeps all the evidence reachable", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, Date.now());
+    const state = snapshot(db, true, false, false, false, Date.now());
+    const j = state.jobs[0];
+    assert.ok(j.brief);
+    const first = j.brief.open[0];
+    j.brief.open.push(
+      { ...first, question: "When is the deadline for requests?" },
+      { ...first, question: "Which license is required?" },
+    );
+    const html = detail(j, state, "My work", "questions", 0, false);
+    for (const label of [
+      "Pricing and scope",
+      "Dates and deadlines",
+      "Qualifications",
+      "Copy question",
+      "See the sample wording",
+    ])
+      assert.ok(html.includes(label), label);
+    for (const q of j.brief.open) assert.ok(html.includes(q.question));
+    const review = detail(j, state, "My work", "overview", 0, false);
+    assert.ok(review.includes("Addendum 1"));
+    assert.ok(!review.includes("Illustrative packet"));
+  } finally {
+    db.close();
+  }
+});
+test("a public reading or a deadline to submit questions cannot become the bid deadline", () => {
+  const j = sample()[0];
+  assert.ok(j.brief);
+  const event = j.brief.events[0];
+  const events = [
+    "Deadline to submit bidder questions",
+    "Bid opening and public reading",
+    "Bid submission deadline; opening time changed",
+  ].map((name) => ({ ...event, name }));
+  assert.equal(bidDeadline(events), events[2]);
+  assert.equal(bidDeadline(events.slice(0, 2)), undefined);
 });
