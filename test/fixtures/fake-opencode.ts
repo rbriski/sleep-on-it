@@ -25,6 +25,17 @@ const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !
 const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
+  if (prompt.includes("topics a bid brief")) return '{"topics":["scope"]}';
+  if (
+    prompt.includes("The question you are reading for") &&
+    prompt.includes("Stage rigging is part of this base bid.")
+  )
+    return '{"claims":[{"text":"Stage rigging is in the base bid.","quote":"Stage rigging is part of this base bid.","site":"","event":"","when":""}]}';
+  if (prompt.includes("Write only scope."))
+    return '{"scope":[{"work":"Stage rigging","basis":"base bid","claims":[1]}]}';
+  if (prompt.includes("Write only open.")) return '{"open":[]}';
+  if (prompt.includes("Write only recommendation."))
+    return '{"recommendation":{"action":"review for estimate","reason":"Stage rigging","claims":[1]}}';
   if (prompt.includes('{"perspectives"')) {
     return '{"matters": ["Running costs", "Noise"], "asked": ["A recommendation"]}';
   }
