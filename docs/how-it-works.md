@@ -37,7 +37,7 @@ Each job is one model call. The app calls the roles "clerks".
 
 | Clerk | Given | Returns | Model |
 | --- | --- | --- | --- |
-| Planner | the question | 4 to 8 parts to research separately | large |
+| Planner | the question and what a full answer should cover | 4 to 10 parts to research separately, each saying which matters it takes up; code adds a part for any matter left out | large |
 | Searcher | one part (or one search to make) | up to 8 page links | small, with web search |
 | Reader | one page and one part | up to 8 claims, each with the exact quote it rests on | small |
 | Checker | one claim and its quote | supported: yes or no | small |
@@ -306,7 +306,7 @@ of 2026-12-11:
 | Checker | small | 209 labelled pairs: wrong "supported" 1 time in 96; finds 95 of 101 good claims |
 | Reader | small | 47 pages: 92% of its quotes were on the page (large: 100%); the rest are dropped by code |
 | Searcher | small | two live searches returned 8 real pages each; not compared with the large model |
-| Comparer | small | a trial on a real run, read by its notes; not yet scored against labels |
+| Comparer | small | 364 labelled pairs (2026-12-16): agrees with the label on 67%; of 88 it called conflicts, 29 are; found 29 of 37 real ones. Not good enough yet |
 | Planner | large | blind trial: large better in 4 of 5 |
 | Gap-finder | large | blind trial: large better in 5 of 5 |
 | Writer | large | blind trial: large better in 7 of 8; small stated more that nothing backed |
@@ -335,8 +335,9 @@ The scripts that produce these numbers:
 
 - The Searcher has never been compared with the large model, and whether the
   Reader's claims are as useful as the large model's is not scored.
-- The Comparer has no labelled score. By reading its notes, about one conflict
-  in seven compares two different things.
+- The Comparer calls a conflict too readily: against 364 labelled pairs, only 29
+  of its 88 conflicts are ones. The labels came from one model, with ten read by
+  hand. The scoring was done by hand from `evals/work`; it has no command yet.
 - The Sifter's misses: how many real contradictions it never proposes.
 - The Decider and Director rest on three cases each.
 - The rewriting after a failed check has been tested only against stand-in

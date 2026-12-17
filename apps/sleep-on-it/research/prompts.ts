@@ -53,16 +53,16 @@ export function planPrompt(
 What the owner asked to be handed:
 ${bulleted(askedFor) || "(an answer to the question)"}
 
-What a thorough answer is expected to cover:
-${bulleted(matters) || "(nothing listed)"}
+What a thorough answer is expected to cover, numbered:
+${matters.map((matter, index) => `${index + 1}. ${matter}`).join("\n") || "(nothing listed)"}
 
 What the owner was asked first:
 ${decisionsListed(asked) || "(nothing)"}
 
 Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Do not invent a specific the owner has not given: where the question and their answers leave something unnamed, keep the sub-questions general on that point. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
 
-Reply with JSON only:
-{"topics": ["sub-question", "..."]}`;
+Reply with JSON only. "covers" has one list for each sub-question, in the same order: the numbers of the matters that sub-question takes up. Name a matter only where the sub-question really asks about it.
+{"topics": ["sub-question", "..."], "covers": [[1, 4], [2]]}`;
 }
 
 /** One matter held against the findings: is it covered? */

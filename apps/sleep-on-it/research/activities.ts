@@ -12,7 +12,13 @@ import * as prompts from "./prompts.ts";
 import { type Findings, findingsOf, layOut } from "./report.ts";
 import type { Branch, ParkedRef, Purpose, StepCost } from "./types.ts";
 
-const planReply = z.object({ topics: z.array(z.string()).min(1).max(12) });
+const planReply = z.object({
+  topics: z.array(z.string()).min(1).max(12),
+  /** For each topic, the numbers of the matters it takes up. */
+  covers: z.array(z.array(z.number())).optional(),
+});
+/** The most parts added to a plan for matters it left out. */
+const MOST_ADDED_PARTS = 4;
 const mattersReply = z.object({
   matters: z.array(z.string()).default([]),
   asked: z.array(z.string()).default([]),
@@ -303,7 +309,20 @@ export function createActivities({
             askedFor(args.runId),
           );
           const reply = parseJson(await ask(model, "planner", "plan", prompt), planReply);
-          const subIds = reply.topics.map((text, index) => {
+          // The plan is held to the list it was given: a matter no part says it takes up
+          // gets a part of its own. A Planner that does not say is taken at its word.
+          const taken = new Set(reply.covers?.flat());
+          const left = reply.covers
+            ? store
+                .matters(args.runId)
+                .filter((_, index) => !taken.has(index + 1))
+                .slice(0, MOST_ADDED_PARTS)
+                .map(
+                  (matter) =>
+                    `What is known about this, as it bears on the question: ${matter.text}?`,
+                )
+            : [];
+          const subIds = [...reply.topics, ...left].map((text, index) => {
             const id = `${args.runId}:q${index + 1}`;
             store.addSubquestion({ id, runId: args.runId, text });
             return id;

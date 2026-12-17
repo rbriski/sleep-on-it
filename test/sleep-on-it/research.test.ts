@@ -669,8 +669,8 @@ test("what the owner answers and changes before the start shapes the plan", asyn
   // Answered before the start: nothing is left to decide, and nothing to rework.
   assert.equal(run.status(), "done");
   const [plan] = prompts(run, "plan");
-  assert.match(plan, /- Crowds/);
-  assert.doesNotMatch(plan, /- Weather/);
+  assert.match(plan, /1\. Crowds/);
+  assert.doesNotMatch(plan, /\d\. Weather/);
   assert.match(plan, /The owner decided: City/);
   assert.equal(run.model.count("report"), 1);
 });
