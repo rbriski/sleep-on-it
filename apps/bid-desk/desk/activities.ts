@@ -286,8 +286,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
             const newer = claims[found.newer - 1];
             // A change is between two documents; a model naming one document twice is ignored.
             if (!older || !newer || older.fileId === newer.fileId) continue;
-            const [first, second] =
-              fileOf(older.fileId).n <= fileOf(newer.fileId).n ? [older, newer] : [newer, older];
+            const [first, second] = found.older < found.newer ? [older, newer] : [newer, older];
             ledger.addChange({
               solicitationId: args.solicitationId,
               topic: topic.id,
@@ -365,6 +364,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
             ...drafted,
             coverage,
             made: MADE,
+            fileIds: files.map((file) => file.id),
             gaps,
             supplied: files.filter((file) => file.supplied).map((file) => file.title),
             routing: [],
@@ -379,7 +379,10 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
     async standBy(args: { runId: string; solicitationId: string }): Promise<{ stood: boolean }> {
       const last = ledger.lastBrief(args.solicitationId);
       if (last === undefined) return { stood: false };
-      if ((JSON.parse(last) as Partial<Brief>).made !== MADE) return { stood: false };
+      const prior = JSON.parse(last) as Partial<Brief>;
+      const current = ledger.current(args.solicitationId).map((file) => file.id);
+      if (prior.made !== MADE || JSON.stringify(prior.fileIds) !== JSON.stringify(current))
+        return { stood: false };
       ledger.saveBrief(args.runId, args.solicitationId, last, now());
       return { stood: true };
     },

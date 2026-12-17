@@ -68,6 +68,8 @@ export interface Routed {
 
 /** The brief as kept: every item points at the claims, and so the passages, behind it. */
 export interface Brief {
+  /** Exact versions in packet order. Older briefs without this list must be regenerated. */
+  fileIds?: string[];
   solicitation: Sourced<Reply["solicitation"]>;
   sites: Sourced<Reply["sites"][number]>[];
   scope: Sourced<Reply["scope"][number]>[];

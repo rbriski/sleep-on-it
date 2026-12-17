@@ -301,7 +301,7 @@ export class Ledger extends RunLog<StepKind> {
 
   current(solicitationId: string): FileVersion[] {
     return this.rows(
-      "SELECT f.* FROM files f JOIN current_files c ON c.file_id = f.id WHERE c.solicitation_id = ? ORDER BY f.n",
+      "SELECT f.* FROM files f JOIN current_files c ON c.file_id = f.id WHERE c.solicitation_id = ? ORDER BY c.rowid",
       solicitationId,
     ).map(toFile);
   }
@@ -371,7 +371,7 @@ export class Ledger extends RunLog<StepKind> {
          JOIN files f ON f.id = c.file_id JOIN pages p ON p.id = c.page_id
         WHERE c.solicitation_id = ? AND c.status = 'supported' AND c.reading = ?
           AND (? IS NULL OR c.topic = ?)
-        ORDER BY f.n, p.number, c.rowid`,
+        ORDER BY cur.rowid, p.number, c.rowid`,
       solicitationId,
       READING,
       topic ?? null,
