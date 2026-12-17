@@ -561,3 +561,29 @@ test("a dated obligation and a document reference reach every section that needs
     await it.close();
   }
 });
+
+test("a replacement keeps its place before addenda and an interrupted check cannot reuse the old brief", async () => {
+  const it = await desk({ claims: (page) => [{ text: firstLine(page), quote: firstLine(page) }] });
+  try {
+    it.web.set(spec.url, pdf(body("Stage rigging is in the base bid.")));
+    it.web.set(addendum.url, pdf(body("Stage rigging is now an alternate.")));
+    const old = await it.check([spec, addendum]);
+    it.web.set(spec.url, pdf(body("Stage rigging includes steel support beams.")));
+    await it.check([spec, addendum]);
+    assert.deepEqual(
+      it.ledger.current("S-1").map((f) => f.key),
+      ["spec", "add1"],
+    );
+    assert.deepEqual(
+      it.ledger.standing("S-1").map((c) => c.text),
+      ["Stage rigging includes steel support beams.", "Stage rigging is now an alternate."],
+    );
+    // Simulate the state after collecting the replacement but before finishing the new brief.
+    it.ledger.saveBrief("prior", "S-1", JSON.stringify(old), Date.now());
+    const count = it.model.count("brief");
+    await it.check([spec, addendum]);
+    assert.equal(it.model.count("brief"), count + 1);
+  } finally {
+    await it.close();
+  }
+});
