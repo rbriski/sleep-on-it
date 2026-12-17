@@ -1,4 +1,4 @@
-# Packaging the Mac app
+# Packaging the app
 
 `npm run package:mac` builds `release/Sleep On It-<version>-arm64.dmg` on an
 Apple-silicon Mac. The app inside needs nothing installed: it carries Electron,
@@ -39,6 +39,41 @@ permissions every binary is signed with. `build/icon.icns` is a placeholder.
 
 The DGX cannot sign Mac apps. A build agent on the Mac takes requests from
 `builds/open/` and writes its result back; see [builds/README.md](../builds/README.md).
+
+## The Windows app
+
+`npm run package:win` builds the Windows app on a Mac (or Linux) as an unpacked
+x64 folder, `release/win-unpacked`, with `Sleep On It.exe` at its root. It signs
+nothing and makes no installer; the Mac build agent's Windows helper does both
+(see `builds/README.md`). Nothing is compiled on Windows.
+
+| Piece | Where it comes from | In the folder |
+| --- | --- | --- |
+| Temporal | Temporal's Windows x64 release, checked against its `checksums.txt` | `resources/bin/temporal.exe` |
+| Node | Node's Windows x64 release, checked against `SHASUMS256.txt` | `resources/bin/node.exe` |
+| OpenCode | npm package `opencode-windows-x64`, checked against `package-lock.json` | `resources/bin/opencode.exe` |
+| Codex | npm package `@openai/codex` for win32-x64, checked against `package-lock.json` | `resources/bin/codex/` (whole: it looks for helper programs beside its `bin`) |
+| Temporal's native module | already in `@temporalio/core-bridge`, prebuilt | `resources/app/node_modules/...` (`x86_64-pc-windows-msvc` only) |
+
+`scripts/fetch-win.mjs` fetches the first four into `vendor/win32-x64/`.
+`electron-builder.win.yml` is the Windows config; `build/after-pack.cjs` lays
+out `node_modules` for either platform.
+
+What differs in the code on Windows:
+
+- Child processes are given the system settings Windows needs (`SystemRoot` and
+  the like), still by allowlist.
+- Windows has no signal that asks a program to stop, so stopping ends the
+  process and everything it started with `taskkill /T /F`. Work under way is
+  picked up from what was saved, as after a crash.
+- Leftover processes from a killed app are recognised by their command line
+  through PowerShell instead of `ps`.
+- The window has no menu bar.
+- Closing the window quits the app, as Windows apps do, and that stops a run
+  under way. It carries on the next time the app is opened. (On a Mac the app
+  stays in the Dock with its run going.)
+
+None of this has run on Windows yet.
 
 ## Not done yet
 

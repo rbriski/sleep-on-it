@@ -1,6 +1,6 @@
 # Build requests
 
-Mac builds run on Bob's Mac, by the build agent there. The DGX never contacts
+Mac and Windows builds run on Bob's Mac, by the build agent there. The DGX never contacts
 the Mac: the agent reads this folder over `ssh dgx` and writes its result back.
 
 | Folder | Holds |
@@ -8,13 +8,45 @@ the Mac: the agent reads this folder over `ssh dgx` and writes its result back.
 | `open/` | Requests waiting to be built. |
 | `done/` | Requests that built and passed their checks, with the agent's report appended. |
 | `failed/` | Requests that did not, with the failing command and its output. |
-| `out/` | The built `.dmg` files. Not committed. |
+| `out/` | The built `.dmg` and `-Setup.exe` files. Not committed. |
 
 To ask for a build, copy `TEMPLATE.md` to `open/<YYYY-MM-DD>-<slug>.md`, fill it
 in and commit it. That is all: a job on the Mac checks `open/` every minute,
 also when a request is edited, and prompts the build agent when it is idle.
 Do not edit a request after filing it: file a new one that says it supersedes
 the old. The full rule is in the `mac-build` skill.
+
+## Mac, Windows or both
+
+One line in the request's front matter says which:
+
+| Front matter | Result in `out/` |
+| --- | --- |
+| `platform: mac`, or no line | `<app>-<version>-arm64.dmg`, signed and notarized |
+| `platform: windows` | `<app>-<version>-Setup.exe`, a signed per-user installer |
+| `platform: both` | both, from the same version commit |
+
+A Windows build is also made on the Mac. The agent runs the tests and
+`npm run package:win`, which leaves an unsigned x64 folder with the launcher at
+its root. Its helper then signs the launcher, builds and signs the installer,
+and tests it on a Windows machine in Azure. The request gives it three lines:
+
+    Windows folder: release/win-unpacked
+    Windows launcher: Sleep On It.exe
+    Windows icon: build/icon.ico
+
+The launcher's name must not change between versions: it names the install
+folder, the shortcuts and the entry in Windows Settings.
+
+The Windows test is paid for by the minute and proves only that the installer
+installs, upgrades and uninstalls and that the app's main process stays up for
+30 seconds. It does not show a window, sign in or run a question. A request
+says what Bob must check by hand. Do not file a Windows request just to try
+something.
+
+Sleep On It is the only app packaged. If Bid Desk is packaged later it gets
+its own requests, naming the app, its package command, its folder and
+launcher, and its own version. One request never covers two apps.
 
 ## Versions
 
@@ -31,8 +63,8 @@ says otherwise:
 
 The agent makes the change on a branch `build/<slug>`, in one commit that
 touches only the version in `package.json` and the lockfile, and builds from
-it. The `.dmg` is named with the version and an older `.dmg` is never
-overwritten. A failed build does not use up a version.
+it. Each file is named with the version and an older one is never
+overwritten. Versions count across both platforms. A failed build does not use up a version.
 
 When a report says a `build/<slug>` version branch was pushed, the requesting
 agent merges it into `main`, so `main`'s version matches the build.

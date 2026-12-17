@@ -381,6 +381,8 @@ test("asked what it is doing after it has closed, the host answers that it is id
   assert.equal(it.host.active(), false);
   assert.deepEqual(it.host.activity(), { progress: null, needsYou: 0 });
   it.host.woke();
+  // So can a click: it is dropped, not run against a record that has been closed.
+  await it.host.handle({ type: "show", runId: null });
 });
 
 test("before the start, an answer typed in the owner's own words is taken", async () => {

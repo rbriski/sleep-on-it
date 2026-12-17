@@ -106,13 +106,23 @@ interface Recorded {
  * file. End them before starting new ones. A recorded process is only ended when its
  * command line still carries its marker, so a reused process ID is never touched.
  */
+/** The command line a running process was started with. */
+async function commandLineOf(pid: number): Promise<string> {
+  const run = promisify(execFile);
+  if (process.platform === "win32") {
+    const ask = `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`;
+    return (await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ask])).stdout;
+  }
+  return (await run("ps", ["-p", String(pid), "-o", "command="])).stdout;
+}
+
 async function clearLeftovers(dataDir: string): Promise<void> {
   const text = await readFile(record(dataDir), "utf8").catch(() => undefined);
   if (!text) return;
   for (const { pid, marker } of JSON.parse(text) as Recorded[]) {
     if (!Number.isInteger(pid) || pid <= 0 || !marker) continue;
-    const ours = await promisify(execFile)("ps", ["-p", String(pid), "-o", "command="]).then(
-      ({ stdout }) => stdout.includes(marker),
+    const ours = await commandLineOf(pid).then(
+      (line) => line.includes(marker),
       () => false,
     );
     if (!ours) continue;

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { systemEnvironment } from "../engine/process.ts";
 import {
   type ModelClient,
   ModelError,
@@ -94,8 +95,10 @@ export function codexSearch(options: CodexOptions): ModelClient {
     ];
     // Codex gets nothing of this process's environment but a path, and its own folder as home.
     const env = {
-      PATH: `${dirname(options.command)}:/usr/bin:/bin`,
+      ...systemEnvironment(options.command),
       HOME: options.home,
+      // Windows calls the home folder this.
+      ...(process.platform === "win32" ? { USERPROFILE: options.home } : {}),
       CODEX_HOME: options.home,
     };
     const child = spawn(options.command, args, { env, stdio: ["pipe", "pipe", "pipe"] });

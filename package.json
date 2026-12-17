@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit",
     "live-run": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/live-run.ts",
     "package:mac": "node scripts/package-mac.mjs",
+    "package:win": "node scripts/package-win.mjs",
     "fetch:node": "node scripts/fetch-node.mjs",
     "eval:compare": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-compare.ts",
     "eval:comparer": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/eval-comparer.ts",

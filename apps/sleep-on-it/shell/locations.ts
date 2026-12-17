@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { posix, win32 } from "node:path";
 
 export interface Locations {
   temporalBinary: string;
@@ -31,14 +31,19 @@ export function locations(where: {
   platform: string;
   arch: string;
 }): Locations {
+  const windows = where.platform === "win32";
+  const { join } = windows ? win32 : posix;
   if (where.packaged) {
     const bin = join(where.resourcesPath, "bin");
+    const exe = windows ? ".exe" : "";
     return {
-      temporalBinary: join(bin, "temporal"),
-      nodeBinary: join(bin, "node"),
+      temporalBinary: join(bin, `temporal${exe}`),
+      nodeBinary: join(bin, `node${exe}`),
       workerArgs: [join(where.appPath, "dist", "worker.mjs")],
-      openCode: join(bin, "opencode"),
-      codex: join(bin, "codex"),
+      openCode: join(bin, `opencode${exe}`),
+      // On Windows Codex looks for its helper programs beside its bin folder, so the
+      // folder its package ships is kept whole.
+      codex: windows ? join(bin, "codex", "bin", "codex.exe") : join(bin, "codex"),
     };
   }
   return {

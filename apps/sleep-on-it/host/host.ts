@@ -303,6 +303,8 @@ export async function startHost(deps: HostDeps): Promise<Host> {
 
   return {
     async handle(input) {
+      // A click can arrive while the app is quitting; the record is already closed.
+      if (closed) return;
       const command = commandSchema.parse(input);
       notice = null;
       try {
