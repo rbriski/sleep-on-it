@@ -1,6 +1,6 @@
 # Who prices the wiring?
 
-Select **Try a sample bid** in the development build. The sample projects are
+Select **Try a sample bid** in Bid Deck 1.1.0. The sample projects are
 fictional and clear when you quit. You can try both answers without signing in.
 
 ## Start with the recommendation

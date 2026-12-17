@@ -10,7 +10,7 @@ From the repo root with Node 22.22.1, run `npm ci`, `npm run fetch:temporal` and
 `bid-desk` spelling. The desktop product has its own data directory and version.
 `npm run deck:build` builds the shell and the bundled worker for a packaging check.
 
-The steps below describe the development build. The 1.0.0 installers still
+The steps below describe Bid Deck 1.1.0. The 1.0.0 installers still
 use the earlier **Today** and **Bid briefs** screens.
 
 1. Select **Try a sample bid** to inspect three fictional projects without signing in.
