@@ -145,9 +145,9 @@ const topics: Record<Section, string[]> = {
   sites: ["identity"],
   scope: ["scope", "responsibility", "precedence"],
   events: ["dates", "precedence"],
-  requirements: ["requirements", "precedence"],
+  requirements: ["requirements", "precedence", "dates"],
   changes: ["precedence", "dates"],
-  missing: ["completeness"],
+  missing: ["completeness", "precedence", "identity"],
   open: [],
   recommendation: [],
 };
@@ -167,9 +167,34 @@ export function evidenceFor(
   );
   const compared = new Set(relevant.flatMap((change) => [change.older, change.newer]));
   const titles = new Map(files.map((file) => [file.id, file.title]));
-  const shown = claims.filter(
-    (claim) => topics[section].includes(claim.topic) || compared.has(claim.id),
-  );
+  // The reader sorts by what it was asked, but a claim can serve several jobs.
+  // A mandatory walk is both an event and a requirement, for example.
+  const present = new Set(claims.map((claim) => claim.topic));
+  const sites = new Set<string>();
+  const shown = claims.filter((claim) => {
+    if (topics[section].includes(claim.topic) || compared.has(claim.id)) return true;
+    switch (section) {
+      case "events":
+        return !!(claim.event || claim.when);
+      case "requirements":
+        return (
+          claim.topic === "completeness" &&
+          /\b(forms?|submit|include|attach|return|provide|signatures?)\b/i.test(claim.text)
+        );
+      case "missing":
+        return claim.topic === "dates" && /\baddend(um|a)\b/i.test(claim.text);
+      case "scope":
+        return !present.has("scope") && claim.topic === "identity";
+      case "solicitation":
+      case "sites":
+        // Drawing-only packets can identify the job solely in site annotations.
+        if (present.has("identity") || !claim.site || sites.has(claim.site)) return false;
+        sites.add(claim.site);
+        return true;
+      default:
+        return false;
+    }
+  });
   const evidence: Evidence[] = shown.map((claim) => {
     const details = [
       `[${claim.topic}]`,

@@ -51,7 +51,10 @@ claim, even if two claims quote the same passage.
 
 The workflow schedules seven independent jobs for solicitation identity,
 sites, scope, events, requirements, changes and missing documents. Each
-receives relevant checked claims and comparisons. Scope also receives the
+receives relevant checked claims and comparisons. One claim can inform
+several sections. Dated obligations go to the requirements writer and
+event annotations reach the dates writer even when a different topic
+produced them. Scope also receives the
 quoted scope passages so list items stay with their headings. A section
 without evidence stays empty and costs no model call.
 
