@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Brief } from "../../apps/bid-desk/desk/brief.ts";
+import { type Brief, partOf } from "../../apps/bid-desk/desk/brief.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import {
   decide,
@@ -70,4 +70,24 @@ test("reminders cover simultaneous deadlines once and follow a changed submissio
   } finally {
     db.close();
   }
+});
+test("an uncertain location stays a cited question outside the confirmed school count", () => {
+  const part = partOf(
+    "sites",
+    {
+      sites: [{ name: "Franklin School", claims: [1] }],
+      siteQuestions: [
+        { question: "Is the nursery separate?", why: "The count excludes it.", claims: [2] },
+        { question: "Unsupported", claims: [42] },
+      ],
+    },
+    [
+      { text: "Franklin School", claimIds: ["a"] },
+      { text: "Nursery", claimIds: ["b"] },
+    ],
+  );
+  assert.equal(part.sites?.length, 1);
+  assert.deepEqual(part.open, [
+    { question: "Is the nursery separate?", why: "The count excludes it.", claimIds: ["b"] },
+  ]);
 });
