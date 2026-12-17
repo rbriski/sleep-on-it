@@ -33,7 +33,7 @@ say({
   item: { id: "0", type: "agent_message", text: "Looking.", phase: "commentary" },
 });
 say({ type: "item.completed", item: { id: "1", ...search } });
-say({ type: "item.completed", item: { id: "2", ...search } });
+say({ type: "item.completed", item: { id: "2", type: "web_search", query: "q" } });
 say({ type: "item.completed", item: { id: "3", ...open } });
 say({
   type: "item.completed",

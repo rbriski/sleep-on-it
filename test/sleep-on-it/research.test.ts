@@ -895,3 +895,36 @@ test("a plan that takes up every matter is left as the Planner made it", async (
   await run.finished();
   assert.equal(run.store.subquestions(run.runId).length, 2);
 });
+
+test("an empty first search gets distinct, focused follow-ups within the round budget", async () => {
+  const run = await start(
+    {
+      topics: ["Local demand?"],
+      pages: (query) => (query === "County awards?" ? ["https://example.com/award"] : []),
+      gaps: () => ["local demand?", "County awards?", " COUNTY AWARDS? ", "Operator prices?"],
+    },
+    { rounds: 3 },
+  );
+  await run.finished();
+  assert.equal(run.status(), "done");
+  assert.equal(run.model.count("find"), 3);
+  assert.equal(run.model.count("support"), 1);
+  const receipt = run.store.receipt(run.runId, Date.now());
+  assert.equal(receipt?.searchJobs, 3);
+  assert.equal(receipt?.withoutNewPages, 2);
+});
+
+test("a fruitless recovery ends the part, and a nap stays one round", async () => {
+  for (const rounds of [1, 3]) {
+    const run = await start(
+      {
+        topics: ["Local demand?"],
+        pages: () => [],
+        gaps: (_, n) => [`Source ${n}?`],
+      },
+      { rounds },
+    );
+    await run.finished();
+    assert.equal(run.model.count("find"), rounds === 1 ? 1 : 2);
+  }
+});

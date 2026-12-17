@@ -40,6 +40,7 @@ const request: ModelRequest = {
   purpose: "find",
   system: "Be careful.",
   prompt: "Find pages.",
+  outputSchema: { type: "object" },
   search: true,
 };
 
@@ -59,6 +60,8 @@ test("a search runs through Codex on the sign-in the app already has", async () 
 
   const call = JSON.parse(readFileSync(join(home, "fake-call.json"), "utf8"));
   assert.ok(call.args.includes("--search"));
+  const schema = call.args[call.args.indexOf("--output-schema") + 1];
+  assert.deepEqual(JSON.parse(readFileSync(schema, "utf8")), request.outputSchema);
   assert.equal(call.args[call.args.indexOf("-m") + 1], "small-one");
   assert.equal(call.args[call.args.indexOf("-s") + 1], "read-only");
   assert.ok(call.args.includes("--ephemeral"));

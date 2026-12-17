@@ -104,3 +104,12 @@ test("the searcher returns distinct web addresses, at most eight", async () => {
   assert.equal(calls[0].search, true);
   assert.equal(calls[0].size, "small");
 });
+
+test("a malformed search reply is distinguishable from an empty result", async () => {
+  const job = { question: "q", subquestion: "s" };
+  for (const text of ["no JSON", '{"pages":[{"url":"invented"}]}']) {
+    await assert.rejects(findPages(model(text).client, "small", job), /search reply/i);
+  }
+  const empty = await findPages(model('{"pages":[]}').client, "small", job);
+  assert.deepEqual(empty.pages, []);
+});

@@ -10,6 +10,8 @@ const receipt: Receipt = {
   retries: 1,
   sleeps: 0,
   searches: 4,
+  searchJobs: 3,
+  withoutNewPages: 1,
   sources: 3,
   claims: 10,
   supported: 7,
