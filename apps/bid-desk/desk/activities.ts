@@ -354,6 +354,10 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
               )
             : {};
           const part = partOf(section, reply, evidence);
+          if (section === "open" && draft.open?.length) {
+            const known = new Set(draft.open.map((q) => q.question));
+            part.open = [...draft.open, ...(part.open ?? []).filter((q) => !known.has(q.question))];
+          }
           if (section !== "recommendation") return { part };
           const drafted = { ...draft, ...part } as Draft;
           const { coverage, gaps } = gapsOf(files, unreadable, drafted.missing.length);

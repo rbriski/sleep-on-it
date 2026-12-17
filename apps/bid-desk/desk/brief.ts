@@ -230,6 +230,10 @@ export function partOf(
 ): Partial<Draft> {
   if (evidence.length && !(section in reply)) throw new Error(`Missing bid section: ${section}`);
   const parsed = briefReply.parse({ [section]: reply[section] });
+  if (section === "sites" && Array.isArray(reply.siteQuestions)) {
+    const questions = briefReply.parse({ open: reply.siteQuestions });
+    return { sites: sourced(parsed, evidence).sites, open: sourced(questions, evidence).open };
+  }
   const part = sourced(parsed, evidence)[section];
   return { [section]: part };
 }

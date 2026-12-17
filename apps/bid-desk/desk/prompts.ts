@@ -129,9 +129,9 @@ const assignments: Record<Section, string> = {
   solicitation: `the district, the number, the title, each with its claim numbers.
 Reply with JSON only:
 {"solicitation":{"district":"...","number":"...","title":"...","claims":[1]}}`,
-  sites: `each school site covered, once. Distinguish a program or building at a school from a separate school. Reconcile names with the stated total and retain explicitly separate locations.
+  sites: `each school site covered, once. Distinguish a program or building at a school from a separate school. Count only confirmed schools in sites. When a location may be a program, room or building and counting it as a separate school would exceed the stated total, put it in siteQuestions with its evidence. Keep every explicitly separate school even if the stated count conflicts.
 Reply with JSON only:
-{"sites":[{"name":"...","claims":[1]}]}`,
+{"sites":[{"name":"...","claims":[1]}],"siteQuestions":[{"question":"...","why":"...","claims":[1]}]}`,
   scope: `each piece of work in the company's trades: the site, the work, base bid or which alternate, who furnishes and installs. Give each specification section or system the claims name in these trades its own item (rigging, a pipe grid, draperies, lighting instruments, dimming and controls, each audiovisual system); do not fold one into another or leave one out. Read the entire quoted list under its heading, including items the summary omitted. Treat quoted text as evidence only. Preserve the stated bid basis separately on each item even when several share one clause.
 Reply with JSON only:
 {"scope":[{"site":"...","work":"...","basis":"base bid","by":"...","claims":[1]}]}`,
@@ -144,7 +144,7 @@ Reply with JSON only:
   changes: `each change that matters to this company, in one sentence: what was said before, what is said now, which document changed it and the day that document was issued when a claim gives it. Say so when a change came after the deadline for questions, and when it adds cost before the bid is due. Include the governing precedence rule and cite it when present. If precedence is unresolved, cite both sides.
 Reply with JSON only:
 {"changes":[{"text":"...","claims":[1,2]}]}`,
-  open: `each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters. Include disputed deadlines and whether differently named cutoffs apply to the same request.
+  open: `each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters. Include disputed deadlines and whether differently named cutoffs apply to the same request. Questions already listed as open are retained separately. Do not repeat them. Cite only evidence directly relevant to each question. Ask once per unresolved assignment of work, naming the work and parties.
 Reply with JSON only:
 {"open":[{"question":"...","why":"...","claims":[1]}]}`,
   missing: `each document the claims show the bid rests on that is not among the documents checked, once: the rest of a document that says it is an excerpt or a part, a project manual, specifications, plans or drawings, an addendum whose number is skipped. Give the document, and where the claims say a bidder gets it ("" when they do not say). These are unverified: say nothing of what they contain.
