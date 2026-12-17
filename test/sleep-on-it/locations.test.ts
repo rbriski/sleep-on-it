@@ -53,3 +53,21 @@ test("installed, everything comes from inside the app and nothing from the compu
   assert.deepEqual(found.workerArgs, [`${app}/app/dist/worker.mjs`]);
   assert.equal(found.openCode, `${app}/bin/opencode`);
 });
+
+test("installed on Windows, each tool is an .exe inside the app, and Codex keeps its own folder", () => {
+  const app = "C:\\Users\\me\\AppData\\Local\\Programs\\Sleep On It\\resources";
+  const found = locations({
+    packaged: true,
+    appPath: `${app}\\app`,
+    resourcesPath: app,
+    platform: "win32",
+    arch: "x64",
+    env: {},
+  });
+  assert.equal(found.temporalBinary, `${app}\\bin\\temporal.exe`);
+  assert.equal(found.nodeBinary, `${app}\\bin\\node.exe`);
+  assert.equal(found.openCode, `${app}\\bin\\opencode.exe`);
+  // Codex looks for its helper programs beside its bin folder, so the folder is kept whole.
+  assert.equal(found.codex, `${app}\\bin\\codex\\bin\\codex.exe`);
+  assert.deepEqual(found.workerArgs, [`${app}\\app\\dist\\worker.mjs`]);
+});
