@@ -46,7 +46,17 @@ const FEWEST_WORDS = 4;
 export function quoteOnPage(quote: string, page: string): boolean {
   const wanted = plain(quote);
   if (wanted.split(" ").length < FEWEST_WORDS) return false;
-  return plain(page).includes(wanted);
+  // A substring alone can turn "ineligible" into "eligible" or "$125" into "$12".
+  const text = plain(page);
+  // PDF extraction can run section numbers directly into the following heading.
+  const split = (a: string, b: string) => /^(?:\p{L}{2}|\p{N}{2})$/u.test(a + b);
+  for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) {
+    const end = at + wanted.length;
+    if (at && split(text[at - 1], wanted[0])) continue;
+    if (end < text.length && split(wanted[wanted.length - 1], text[end])) continue;
+    return true;
+  }
+  return false;
 }
 
 interface Job {
