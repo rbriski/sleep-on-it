@@ -527,3 +527,37 @@ test("scope receives the quoted list and heading even if the claim names one ite
     await it.close();
   }
 });
+
+test("a dated obligation and a document reference reach every section that needs them", async () => {
+  const it = await desk({
+    topics: (page) => [
+      page.includes("walk") ? "dates" : page.includes("forms") ? "completeness" : "precedence",
+    ],
+    claims: (page) => [
+      {
+        text: firstLine(page),
+        quote: firstLine(page),
+        when: page.includes("forms") ? "2026-10-30" : "",
+      },
+    ],
+  });
+  try {
+    it.web.set(
+      spec.url,
+      pdf(
+        body("The job walk is mandatory on Friday."),
+        body("Required forms are due October 30."),
+        body("Obtain the referenced plans and drawings."),
+      ),
+    );
+    await it.check([spec]);
+    const prompt = (key: string) =>
+      it.model.calls.find((call) => call.prompt.includes(`Write only ${key}.`))?.prompt ?? "";
+    assert.match(prompt("requirements"), /job walk is mandatory/);
+    assert.match(prompt("requirements"), /Required forms/);
+    assert.match(prompt("events"), /Required forms/);
+    assert.match(prompt("missing"), /plans and drawings/);
+  } finally {
+    await it.close();
+  }
+});
