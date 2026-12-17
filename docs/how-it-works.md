@@ -326,6 +326,7 @@ The scripts that produce these numbers:
 | Command | Scores |
 | --- | --- |
 | `npm run eval` | the Checker, against `evals/checker.jsonl` |
+| `npm run eval -- --bid-desk` | the same Checker with Bid Desk’s prompt and labelled bid examples in `evals/bid-checker.jsonl` |
 | `npm run eval:collect` | the Reader, on saved pages |
 | `npm run eval:compare -- <run> [small]` | the Sifter and Comparer, on a stored run |
 | `npm run eval:comparer -- [small\|large]` | the Comparer, against `evals/comparer.jsonl` |

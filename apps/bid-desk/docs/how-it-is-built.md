@@ -65,6 +65,16 @@ back to resolving a question.
 Raise `BRIEFING` in `desk/types.ts` when briefing changes. The next check
 then writes a fresh brief while reusing the checked claims.
 
+### Checking the shared Checker
+
+`npm run eval -- --bid-desk` runs both models with the Bid Desk prompt on
+24 synthetic examples in `evals/bid-checker.jsonl`. Each passage has one
+supported claim and one near miss, such as confusing a public reading time
+with a submission deadline. This small set checks specific errors and cannot
+establish overall accuracy. Run `npm run eval` separately for the Sleep On It
+prompt and examples. Both commands use the signed-in account. Results go to
+separate files in `evals/work/`. The regular test suite uses fake models.
+
 ### Versions, and never reading twice
 
 A file is recorded by what it contains. The same file seen again is the same version, and

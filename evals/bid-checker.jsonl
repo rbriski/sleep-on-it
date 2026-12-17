@@ -1,0 +1,24 @@
+{"id": "b00a", "claim": "The pipe grid is part of the base bid.", "quote": "Base bid includes the projection screen and pipe grid. Price the draperies under Alternate 1.", "supported": true, "kind": "supported"}
+{"id": "b00b", "claim": "Draperies are part of the base bid.", "quote": "Base bid includes the projection screen and pipe grid. Price the draperies under Alternate 1.", "supported": false, "kind": "basis"}
+{"id": "b01a", "claim": "The theatrical pipe grid appears in Section 11 61 51.", "quote": "Section 11 61 51 covers the theatrical pipe grid.", "supported": true, "kind": "supported"}
+{"id": "b01b", "claim": "The theatrical pipe grid is in the base bid.", "quote": "Section 11 61 51 covers the theatrical pipe grid.", "supported": false, "kind": "basis"}
+{"id": "b02a", "claim": "The RFI cutoff is October 30 at 5 p.m.", "quote": "Pre-bid RFIs close October 30 at 5 p.m. Prequalification closes October 29.", "supported": true, "kind": "supported"}
+{"id": "b02b", "claim": "The RFI cutoff is October 29.", "quote": "Pre-bid RFIs close October 30 at 5 p.m. Prequalification closes October 29.", "supported": false, "kind": "date"}
+{"id": "b03a", "claim": "Bids will be read publicly at 1 p.m.", "quote": "The submission deadline remains 10 a.m. The public reading moves to 1 p.m.", "supported": true, "kind": "supported"}
+{"id": "b03b", "claim": "Bids are due at 1 p.m.", "quote": "The submission deadline remains 10 a.m. The public reading moves to 1 p.m.", "supported": false, "kind": "date"}
+{"id": "b04a", "claim": "The owner’s electrical contractor supplies power.", "quote": "The owner’s electrical contractor supplies power. The audiovisual subcontractor supplies low-voltage cabling.", "supported": true, "kind": "supported"}
+{"id": "b04b", "claim": "The audiovisual subcontractor supplies power.", "quote": "The owner’s electrical contractor supplies power. The audiovisual subcontractor supplies low-voltage cabling.", "supported": false, "kind": "party"}
+{"id": "b05a", "claim": "Power is the contractor’s responsibility at every site.", "quote": "The contractor shall provide power at all sites.", "supported": true, "kind": "supported"}
+{"id": "b05b", "claim": "The electrical subcontractor is assigned all power costs.", "quote": "The contractor shall provide power at all sites.", "supported": false, "kind": "party"}
+{"id": "b06a", "claim": "Oak School receives screens.", "quote": "Install controls at Elm School only. Provide screens at both Elm and Oak.", "supported": true, "kind": "supported"}
+{"id": "b06b", "claim": "Oak School receives controls.", "quote": "Install controls at Elm School only. Provide screens at both Elm and Oak.", "supported": false, "kind": "site"}
+{"id": "b07a", "claim": "Addenda take precedence over conflicting specifications.", "quote": "If an addendum conflicts with the specifications, the addendum governs.", "supported": true, "kind": "supported"}
+{"id": "b07b", "claim": "The specifications take precedence over conflicting addenda.", "quote": "If an addendum conflicts with the specifications, the addendum governs.", "supported": false, "kind": "precedence"}
+{"id": "b08a", "claim": "Attendance is optional for subcontractors.", "quote": "Only prime bidders must attend the walk. Subcontractors may attend.", "supported": true, "kind": "supported"}
+{"id": "b08b", "claim": "Every subcontractor must attend the walk.", "quote": "Only prime bidders must attend the walk. Subcontractors may attend.", "supported": false, "kind": "eligibility"}
+{"id": "b09a", "claim": "A class B license meets the stated license condition.", "quote": "A current class B or C-10 license is required of the bidder.", "supported": true, "kind": "supported"}
+{"id": "b09b", "claim": "The bidder holds a current class B license.", "quote": "A current class B or C-10 license is required of the bidder.", "supported": false, "kind": "eligibility"}
+{"id": "b10a", "claim": "The complete addendum is available from the district plan room.", "quote": "This excerpt is from Addendum 4. Download the complete document from the district plan room.", "supported": true, "kind": "supported"}
+{"id": "b10b", "claim": "The excerpt contains every change in Addendum 4.", "quote": "This excerpt is from Addendum 4. Download the complete document from the district plan room.", "supported": false, "kind": "completeness"}
+{"id": "b11a", "claim": "Emergency service rates must be itemized for labor and equipment.", "quote": "Include a breakdown of labor and equipment rates for emergency service.", "supported": true, "kind": "supported"}
+{"id": "b11b", "claim": "The district mandates its own rate form.", "quote": "Include a breakdown of labor and equipment rates for emergency service.", "supported": false, "kind": "completeness"}
