@@ -15,6 +15,19 @@ import { build } from "electron-builder";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(root);
+const deck = process.argv.includes("--bid-deck");
+const product = deck ? "Bid Deck" : "Sleep On It";
+const output = deck ? "release/bid-deck" : "release";
+const config = deck
+  ? {
+      appId: "com.signalandengine.bid-deck",
+      productName: product,
+      directories: { output },
+      extraMetadata: (await import("../apps/bid-desk/package.json", { with: { type: "json" } }))
+        .default,
+    }
+  : {};
+const flags = deck ? ["--bid-deck"] : [];
 const release = process.argv.includes("--release");
 if (process.platform !== "darwin" || process.arch !== "arm64") {
   throw new Error("Packaging runs on an Apple-silicon Mac.");
@@ -37,17 +50,22 @@ if (release) {
 
 step(process.execPath, ["scripts/fetch-temporal.mjs"]);
 step(process.execPath, ["scripts/fetch-node.mjs"]);
-step(process.execPath, ["scripts/build.mjs", "--packaged"]);
+step(process.execPath, ["scripts/build.mjs", "--packaged", ...flags]);
 await build({
   mac: ["dmg"],
   arm64: true,
   publish: "never",
-  config: { extends: "electron-builder.yml", mac: { identity, notarize: release } },
+  config: {
+    extends: "electron-builder.yml",
+    ...config,
+    dmg: { title: product },
+    mac: { identity, notarize: release, ...(deck ? { icon: "build/bid-deck.icns" } : {}) },
+  },
 });
 
 // Check the result here, so a build that cannot open never looks like a success.
-const out = join(root, "release", "mac-arm64");
-const app = join(out, "Sleep On It.app");
+const out = join(root, output, "mac-arm64");
+const app = join(out, `${product}.app`);
 const bin = join(app, "Contents", "Resources", "bin");
 step("codesign", ["--verify", "--deep", "--strict", app]);
 for (const name of ["temporal", "node", "opencode", "codex"])
@@ -57,9 +75,9 @@ if (release) {
   step("xcrun", ["stapler", "validate", app]);
   step("spctl", ["--assess", "--type", "execute", "-vv", app]);
 }
-const dmg = readdirSync(join(root, "release")).find((name) => name.endsWith(".dmg"));
+const dmg = readdirSync(join(root, output)).find((name) => name.endsWith(".dmg"));
 if (!dmg) throw new Error("No .dmg was produced.");
-const path = join(root, "release", dmg);
+const path = join(root, output, dmg);
 console.log(
   `\n${release ? "Signed and notarized" : "Signed without a certificate (this Mac only)"}:`,
 );

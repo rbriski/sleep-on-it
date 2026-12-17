@@ -12,10 +12,13 @@ import { build } from "esbuild";
  * app needs neither TypeScript nor a bundler at run time. Temporal's own packages stay
  * in node_modules: they load a native module.
  */
+const deck = process.argv.includes("--bid-deck");
+const app = deck ? "apps/bid-desk" : "apps/sleep-on-it";
+const worker = deck ? "desk" : "research";
 async function buildWorker(out) {
   await mkdir(out, { recursive: true });
   await build({
-    entryPoints: ["apps/sleep-on-it/research/worker.ts"],
+    entryPoints: [join(app, worker, "worker.ts")],
     outfile: join(out, "worker.mjs"),
     bundle: true,
     platform: "node",
@@ -25,7 +28,7 @@ async function buildWorker(out) {
   });
   const { bundleWorkflowCode } = await import("@temporalio/worker");
   const { code } = await bundleWorkflowCode({
-    workflowsPath: join(process.cwd(), "apps", "sleep-on-it", "research", "workflows.ts"),
+    workflowsPath: join(process.cwd(), app, worker, "workflows.ts"),
     logger: {
       log() {},
       trace() {},
@@ -50,19 +53,19 @@ await mkdir("dist/ui", { recursive: true });
 const node = { bundle: true, platform: "node", format: "cjs", target: "node24" };
 await build({
   ...node,
-  entryPoints: ["apps/sleep-on-it/shell/main.ts"],
+  entryPoints: [join(app, "shell/main.ts")],
   outfile: "dist/main.cjs",
   // Temporal's client loads its own files at run time, so it stays in node_modules.
   external: ["electron", "@temporalio/*"],
 });
 await build({
   ...node,
-  entryPoints: ["apps/sleep-on-it/shell/preload.ts"],
+  entryPoints: [join(app, "shell/preload.ts")],
   outfile: "dist/preload.cjs",
   external: ["electron"],
 });
 await build({
-  entryPoints: ["apps/sleep-on-it/ui/app.ts"],
+  entryPoints: [join(app, "ui/app.ts")],
   outfile: "dist/ui/app.js",
   bundle: true,
   platform: "browser",
@@ -70,5 +73,5 @@ await build({
   target: "chrome140",
 });
 for (const file of ["index.html", "app.css"])
-  await copyFile(`apps/sleep-on-it/ui/${file}`, `dist/ui/${file}`);
-if (mode === "--packaged") await buildWorker("dist");
+  await copyFile(join(app, "ui", file), `dist/ui/${file}`);
+if (process.argv.includes("--packaged")) await buildWorker("dist");

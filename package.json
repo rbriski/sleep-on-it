@@ -9,6 +9,10 @@
     "node": ">=22.22.1 <23"
   },
   "scripts": {
+    "deck": "node scripts/build.mjs --bid-deck && electron .",
+    "deck:build": "node scripts/build.mjs --bid-deck --packaged",
+    "deck:mac": "node scripts/package-mac.mjs --bid-deck",
+    "deck:win": "node scripts/package-win.mjs --bid-deck",
     "app": "npm run build && electron .",
     "build": "node scripts/build.mjs",
     "check": "biome check --error-on-warnings .",

@@ -13,23 +13,37 @@ import { Arch, build, Platform } from "electron-builder";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(root);
+const deck = process.argv.includes("--bid-deck");
+const product = deck ? "Bid Deck" : "Sleep On It";
+const output = deck ? "release/bid-deck" : "release";
+const config = deck
+  ? {
+      appId: "com.signalandengine.bid-deck",
+      win: { icon: "build/bid-deck.ico" },
+      productName: product,
+      directories: { output },
+      extraMetadata: (await import("../apps/bid-desk/package.json", { with: { type: "json" } }))
+        .default,
+    }
+  : {};
+const flags = deck ? ["--bid-deck"] : [];
 const step = (script, ...args) =>
   execFileSync(process.execPath, [script, ...args], { stdio: "inherit" });
 
 step("scripts/fetch-win.mjs");
-step("scripts/build.mjs", "--packaged");
+step("scripts/build.mjs", "--packaged", ...flags);
 await build({
   targets: Platform.WINDOWS.createTarget("dir", Arch.x64),
   publish: "never",
-  config: "electron-builder.win.yml",
+  config: { extends: "electron-builder.win.yml", ...config },
 });
 
 // Check the result here, so a folder that cannot start never looks like a success.
-const out = join(root, "release", "win-unpacked");
+const out = join(root, output, "win-unpacked");
 const app = join(out, "resources", "app");
 const bridge = join(app, "node_modules", "@temporalio", "core-bridge", "releases");
 const needed = [
-  join(out, "Sleep On It.exe"),
+  join(out, `${product}.exe`),
   join(out, "resources", "bin", "temporal.exe"),
   join(out, "resources", "bin", "node.exe"),
   join(out, "resources", "bin", "opencode.exe"),
@@ -46,4 +60,4 @@ if (others.length > 0) {
   throw new Error(`Temporal's native module for other platforms was packed: ${others.join(", ")}`);
 }
 console.log(`\nWindows folder: ${out}`);
-console.log("Windows launcher: Sleep On It.exe (not signed)");
+console.log(`Windows launcher: ${product}.exe (not signed)`);
