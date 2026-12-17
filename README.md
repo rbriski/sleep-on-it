@@ -17,6 +17,8 @@ See [packaging](docs/packaging.md) for the build process.
 
 ## Bid Deck
 
+[Download Bid Deck 1.0.0 for Apple silicon or Windows x64](https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.0.0).
+
 Bid Deck is a separate desktop app for reviewing school district bids. Run
 `npm run deck` after the setup below. Choose **Explore demo** for three fictional
 projects, or set up the company and connect ChatGPT to check your own PDFs.
