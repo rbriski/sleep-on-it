@@ -363,6 +363,7 @@ test("the director adds only parts not already researched, and no more than allo
   const prompt = model.calls.at(-1)?.prompt ?? "";
   // It is shown the findings, not the pages of supporting material.
   assert.match(prompt, /Report number 1\./);
+  assert.match(prompt, /No supported claims: What does it cost\?/);
   assert.doesNotMatch(prompt, /Supporting material/);
 });
 
