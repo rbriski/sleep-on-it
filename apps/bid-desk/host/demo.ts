@@ -17,18 +17,21 @@ export function seed(db: Ledger, now: number) {
     const site = ["Cedar High", "Ridge Middle", "Bayview Arts Academy"][n];
     const trade = ["Stage rigging and pipe grid", "AV equipment", "Lighting controls"][n];
     const day = (days: number) => pacific(now + days * 86400000).slice(0, 10);
+    const equipment = ["stage rigging motors", "AV equipment", "lighting controls"][n];
+    const question = `Should we include the electrical connections for the ${equipment} in our price, or will the electrical subcontractor cover them?`;
+    const change = `The district originally agreed to provide electrical power for the ${equipment}. Addendum 1 now makes the prime contractor responsible.`;
     const quotes = [
       `${district} requests proposals for ${title} at ${site}.`,
       `Base bid includes ${trade} at ${site}.`,
       `Attendance at the site walk on ${day(n * 3 + 1)} at 09:00 is mandatory for prime bidders.`,
       `Submit the bid by ${day(12 + n)} at 14:00. Acknowledge Addendum 1.`,
-      "Addendum 1 transfers power from the owner to the contractor. The subcontractor is not specified.",
+      `Addendum 1. Delete “Owner shall supply power to the ${equipment}.” Replace with “The Contractor shall furnish and install all electrical connections to the ${equipment}.”`,
     ];
     db.addSolicitation(id, now);
     const { file } = db.addFile({
       key: "spec",
       solicitationId: id,
-      title: "Illustrative packet",
+      title: `${site} bid documents including Addendum 1`,
       url: "",
       supplied: false,
       sha256: id,
@@ -74,23 +77,29 @@ export function seed(db: Ledger, now: number) {
       sites: [{ name: site, claimIds: ids[0] }],
       scope: [{ site, work: trade, basis: "Base bid", by: "Contractor", claimIds: ids[1] }],
       events: [
-        { name: "Site walk", when: `${day(n * 3 + 1)} 09:00`, mandatory: true, claimIds: ids[2] },
+        {
+          name: "Site walk for prime bidders",
+          when: `${day(n * 3 + 1)} 09:00`,
+          mandatory: true,
+          claimIds: ids[2],
+        },
         { name: "Bid due", when: `${day(12 + n)} 14:00`, mandatory: true, claimIds: ids[3] },
       ],
       requirements: [
         { text: "Acknowledge Addendum 1", binds: "Prime", when: "With the bid", claimIds: ids[3] },
       ],
-      changes: [{ text: quotes[4], claimIds: ids[4] }],
+      changes: [{ text: change, claimIds: ids[4] }],
       open: [
         {
-          question: situation.open[0],
-          why: "Power is now the contractor’s responsibility.",
+          question,
+          why: "The prime contractor must provide the connections. The bid doesn’t say which subcontractor should price them. If both trades leave them out, the cost goes uncovered.",
           claimIds: ids[4],
         },
       ],
       recommendation: {
-        action: "Resolve a question",
-        reason: "Confirm who carries power before committing.",
+        action: "Confirm electrical costs before pricing",
+        reason:
+          "Ask the prime contractor who will include the wiring and connections in their estimate.",
         claimIds: ids[4],
       },
       routing: [],

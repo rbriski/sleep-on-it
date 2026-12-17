@@ -141,16 +141,16 @@ Reply with JSON only:
   requirements: `what a bidder must hold or hand in, and whether it binds the prime, subcontractors or both. At most 15: first what could stop this company bidding or being listed (licences, certifications, prequalification, mandatory attendance, experience), then what goes in with the bid (forms, security, acknowledgment of each addendum by name). Leave out duties that only arise after award. "when" is "to qualify", "with the bid" or "after award".
 Reply with JSON only:
 {"requirements":[{"text":"...","binds":"prime","when":"with the bid","claims":[1]}]}`,
-  changes: `each change that matters to this company, in one sentence: what was said before, what is said now, which document changed it and the day that document was issued when a claim gives it. Say so when a change came after the deadline for questions, and when it adds cost before the bid is due. Include the governing precedence rule and cite it when present. If precedence is unresolved, cite both sides.
+  changes: `each change that matters to this company, in one sentence: what was said before, what is said now, which document changed it and the day that document was issued when a claim gives it. Say so when a change came after the deadline for questions, and when it adds cost before the bid is due. Name the physical work and who must provide it in plain language. Spell out what a change of responsibility means for pricing without guessing which subcontractor will do it. Include the governing precedence rule and cite it when present. If precedence is unresolved, cite both sides.
 Reply with JSON only:
 {"changes":[{"text":"...","claims":[1,2]}]}`,
-  open: `each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters. Include disputed deadlines and whether differently named cutoffs apply to the same request. Questions already listed as open are retained separately. Do not repeat them. Cite only evidence directly relevant to each question. Ask once per unresolved assignment of work, naming the work and parties.
+  open: `each question that could change the decision and that the documents do not settle: the narrowest question that would settle it, and why it matters. Include disputed deadlines and whether differently named cutoffs apply to the same request. Questions already listed as open are retained separately. Do not repeat them. Cite only evidence directly relevant to each question. Ask once per unresolved assignment of work, naming the work and parties. Put the questions most likely to block a bid or change the price first. Write each as a short question the estimator can copy into a message. In "why", explain the practical consequence of leaving it unanswered.
 Reply with JSON only:
 {"open":[{"question":"...","why":"...","claims":[1]}]}`,
   missing: `each document the claims show the bid rests on that is not among the documents checked, once: the rest of a document that says it is an excerpt or a part, a project manual, specifications, plans or drawings, an addendum whose number is skipped. Give the document, and where the claims say a bidder gets it ("" when they do not say). These are unverified: say nothing of what they contain.
 Reply with JSON only:
 {"missing":[{"document":"...","where":"...","claims":[1]}]}`,
-  recommendation: `one of "review for estimate", "resolve a question", "explore as a sub", "recommend pass", with one sentence of reason. Recommend a pass only on a stated exclusion or a plain mismatch with the trades; never on a missing file or a title.
+  recommendation: `one of "review for estimate", "resolve a question", "explore as a sub", "recommend pass", with one short, plain-language reason. Lead with the work this company would price and the most important cost, qualification or deadline to verify. Give the estimator a concrete next step. Aim for 40 words. Recommend a pass only on a stated exclusion or a plain mismatch with the trades; never on a missing file or a title.
 Reply with JSON only:
 {"recommendation":{"action":"...","reason":"...","claims":[1]}}`,
 };
@@ -187,7 +187,7 @@ ${input.changes || "(nothing)"}
 Files and pages that could not be read:
 ${input.gaps || "(none)"}
 
-Write only ${section}. Use just the numbered evidence above. Every item must give the numbers of the claims it rests on, and say nothing they do not say. Where the documents leave something open, say it is open; never fill it in. A file or page that could not be read is a gap to name, never a sign that a requirement is absent. Never say the company is eligible, qualified or a plan holder.
+Write only ${section}. Use just the numbered evidence above. Keep claim numbers in the claims array only. Every item must give the numbers of the claims it rests on, and say nothing they do not say. Where the documents leave something open, say it is open; never fill it in. A file or page that could not be read is a gap to name, never a sign that a requirement is absent. Never say the company is eligible, qualified or a plan holder.
 
 ${assignments[section]}`;
 }
