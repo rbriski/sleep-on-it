@@ -4,6 +4,7 @@ import type { Brief } from "../../apps/bid-desk/desk/brief.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import {
   decide,
+  dueReminders,
   keyFor,
   nextCheck,
   nextEvent,
@@ -50,6 +51,22 @@ test("a license change reopens a pass once while a date change leaves its basis 
     assert.equal(reconcile(db, "job", later, amended, 3).review, true);
     assert.equal(reconcile(db, "job", amended, amended, 4).changed, false);
     assert.equal(db.history("job").filter((e) => e.what === "decision reopened").length, 1);
+  } finally {
+    db.close();
+  }
+});
+test("reminders cover simultaneous deadlines once and follow a changed submission time", () => {
+  const db = new Ledger(":memory:");
+  try {
+    const one = first.events[0];
+    const events = [one, { ...one, name: "Submission" }, { ...one, name: "Document issued" }];
+    const at = Date.parse("2027-01-19T19:00Z");
+    const check = () => dueReminders(db, "job", { ...first, events }, at, 1).map((e) => e.name);
+    assert.deepEqual(check(), ["Bid opening", "Submission"]);
+    assert.deepEqual(check(), []);
+    events[1] = { ...events[1], when: "2027-01-20 13:00" };
+    assert.deepEqual(check(), ["Submission"]);
+    assert.deepEqual(check(), []);
   } finally {
     db.close();
   }
