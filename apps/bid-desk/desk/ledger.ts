@@ -202,6 +202,16 @@ export class Ledger extends RunLog<StepKind> {
     this.addColumn("files", "supplied", "INTEGER NOT NULL DEFAULT 0");
   }
 
+  /** Poll a check without loading every page and model response. */
+  progress(runId: string) {
+    const [row] = this.rows("SELECT count(*) AS n FROM steps WHERE run_id=?", runId);
+    const [step] = this.rows(
+      "SELECT label FROM steps WHERE run_id=? AND status='running' ORDER BY started_ms DESC, rowid DESC LIMIT 1",
+      runId,
+    );
+    return { steps: Number(row.n), doing: String(step?.label ?? "") };
+  }
+
   profile(id: Profile["id"] = this.get<Profile>("settings", "profile")?.id ?? "demo"): Profile {
     const [row] = this.rows("SELECT json FROM profiles WHERE id = ?", id);
     return row ? (JSON.parse(row.json as string) as Profile) : { ...demoProfile, id };

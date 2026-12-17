@@ -27,7 +27,7 @@ export function answerKey(id: string, question: string) {
 export function item(db: Ledger, j: Job, now: string): Item {
   const brief = read(db, j.run),
     previous = read(db, j.prior);
-  const steps = db.steps(j.pending ?? j.run ?? "");
+
   const files = db.files(j.id);
   const sources: Item["sources"] = {};
   for (const b of [brief, previous]) {
@@ -74,8 +74,7 @@ export function item(db: Ledger, j: Job, now: string): Item {
     sources,
     answers,
     situations: situations(db, j.id),
-    steps: steps.length,
-    doing: steps.findLast((step) => step.status === "running")?.label ?? "",
+    ...db.progress(j.pending ?? j.run ?? ""),
     event: nextEvent(brief, now),
     references: db.get<string[]>("reference", j.id),
   };

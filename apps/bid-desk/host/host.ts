@@ -381,6 +381,12 @@ export async function start(deps: StackDeps, shell: Shell) {
       }
       case "approve":
         policy.approve(c.id, actor, c.why);
+        // In the sample only, show the next matching job immediately.
+        if (demo)
+          for (const j of db.all<Job>("job")) {
+            if (!policy.tasks(j.id).length)
+              for (const s of situations(db, j.id)) policy.arrive(j.id, s);
+          }
         return;
       case "reject":
         policy.reject(c.id, actor, c.why);

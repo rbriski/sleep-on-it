@@ -149,7 +149,7 @@ function list() {
    .filter((b) => b.error || b.next < Date.now())
    .map((b) => `<p class="alert">${esc(b.title)} · ${esc(b.error ?? "Board check overdue")}</p>`)
    .join("")}
- <section><header><h2>${page === "Today" ? "Upcoming deadlines" : "All packets"}</h2>${!state.demo ? btn("Check watchlist", "checkAll") : ""}</header>
+ <section><header><h2>${page === "Today" ? "Upcoming deadlines" : "All packets"}</h2>${!state.demo ? (state.busy ? tag("Checking…") : btn("Check watchlist", "checkAll")) : ""}</header>
  <div class="filter"><input id="search" placeholder="Search jobs, districts or owners" aria-label="Search bids" value="${esc(query)}"><select id="filter" aria-label="Filter status">${["", "New", "Checking", "Review", "Pursue", "Watch", "Pass", "Archived"].map((t) => `<option value="${t}" ${filter === t ? "selected" : ""}>${t || "All statuses"}</option>`).join("")}</select></div>
  <div id="rows">${rows()}</div></section>${boards()}`;
 }
@@ -230,6 +230,7 @@ function detail(j: Item) {
  <section><h2>Questions & assignments</h2>${decisionRows(j) || empty("Nothing outstanding.")}</section>
  ${j.previous ? `<section><header><h2>Version comparison</h2>${j.changed ? btn("Mark reviewed", "seen", j.id) : ""}</header><details><summary>Compare the previous and current evidence</summary><div class="pair"><div><h3>Previous</h3>${factRows(j.previous, j)}</div><div><h3>Current</h3>${factRows(b, j)}</div></div></details></section>` : ""}
  ${b.gaps.map((g) => `<p class="alert">${esc(`${g.file} · ${g.problem}`)}</p>`).join("")}
+ ${state.settings.credentials ? `<details><summary>Company qualifications to compare with the checklist</summary><p>${esc(state.settings.credentials)}</p><small>Company notes · Check proof and expiration before bidding.</small></details>` : ""}
  ${factRows(b, j)}`
      : ""
  }
@@ -247,6 +248,16 @@ function operations() {
        (
          p,
        ) => `<div class="line"><strong>${esc(`${p.action.kind} → ${p.action.to}`)}</strong><p>${esc(p.reason)} · ${esc(p.conditions.trade)} · ${esc(Object.values(p.conditions.facts).join(" · "))}</p>
+ ${[...p.decisionIds, ...p.contrary]
+   .map((id) => {
+     const d = state.decisions.find((one) => one.id === id);
+     if (!d) return "";
+     const job = state.jobs.find((one) => one.id === d.jobId);
+     return job
+       ? `<details><summary>${p.contrary.includes(id) ? "Exception" : "Precedent"} · ${esc(job.title)}</summary><p>${esc(d.by)} → ${esc(d.action.to)} · ${esc(d.words)}</p>${d.evidence.map((key) => (job.sources[key] ? `<blockquote>${esc(job.sources[key].quote)} · ${esc(job.sources[key].title)} p. ${job.sources[key].page}</blockquote>` : "")).join("")}${btn("Open brief", "job", job.id, "link")}</details>`
+       : "";
+   })
+   .join("")}
  ${p.preview.map((r) => `<p>${esc(state.jobs.find((j) => j.id === r.jobId)?.title)} · ${r.matches ? (r.changes ? "Would change" : "Matches") : "No match"}</p>`).join("")}
  ${state.manager ? (p.contrary.length && !p.explained ? btn("Explain exception", "explain", p.id) : btn("Approve", "approve", p.id, "primary")) + btn("Reject", "reject", p.id) : ""}</div>`,
      )
@@ -317,6 +328,7 @@ async function send(c: Command) {
   if (sending) return;
   sending = true;
   try {
+    if (c.type === "connect") message("Finish signing in with your browser.");
     await window.deck.send(c);
     dialog.close();
     if (["demo", "company", "packet", "profile"].includes(c.type)) {
@@ -326,6 +338,7 @@ async function send(c: Command) {
       filter = "";
     }
     await refresh(true);
+    if (c.type === "unlock" && page !== "Operations") setup();
   } catch (e) {
     message(e instanceof Error ? e.message : "Action failed.");
   } finally {
