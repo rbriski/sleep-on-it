@@ -1,0 +1,34 @@
+# The Windows app, as an unpacked x64 folder. `npm run package:win` builds it on a Mac
+# (or Linux); see docs/packaging.md. It is not signed and no installer is made here: the
+# Mac build agent's Windows helper signs the launcher and builds the installer.
+appId: com.signalandengine.sleep-on-it
+productName: Sleep On It
+copyright: Copyright © 2026 Signal & Engine
+directories:
+  output: release
+# The worker runs on the bundled Node, which cannot read an archive: keep plain files.
+asar: false
+files:
+  - dist/**
+  - package.json
+  # OpenCode and Codex are copied into resources/bin, below.
+  - "!node_modules/opencode-*/**"
+  - "!node_modules/@openai/**"
+  # Temporal ships its native module for every platform; keep Windows x64 only.
+  - "!node_modules/@temporalio/core-bridge/releases/{aarch64-apple-darwin,aarch64-unknown-linux-gnu,x86_64-apple-darwin,x86_64-unknown-linux-gnu}/**"
+extraResources:
+  - from: vendor/win32-x64/temporal.exe
+    to: bin/temporal.exe
+  - from: vendor/win32-x64/node.exe
+    to: bin/node.exe
+  - from: vendor/win32-x64/opencode.exe
+    to: bin/opencode.exe
+  - from: vendor/win32-x64/codex
+    to: bin/codex
+win:
+  target:
+    - target: dir
+      arch: x64
+  icon: build/icon.ico
+npmRebuild: false
+afterPack: build/after-pack.cjs
