@@ -10,25 +10,32 @@ From the repo root with Node 22.22.1, run `npm ci`, `npm run fetch:temporal` and
 `bid-desk` spelling. The desktop product has its own data directory and version.
 `npm run deck:build` builds the shell and the bundled worker for a packaging check.
 
-1. Select **Explore demo** to inspect three fictional projects without signing in.
+The steps below describe the development build. The 1.0.0 installers still
+use the earlier **Today** and **Bid briefs** screens.
+
+1. Select **Try a sample bid** to inspect three fictional projects without signing in.
+   [Walk through a change to the price of electrical work](walkthrough/README.md).
    In **Operations**, unlock the sample manager and inspect the two earlier calls.
    Approve their assignment rule with a reason. The third project gets an assignment
    and the cost question stays open. Quitting clears the demo.
-2. In **Company workspace**, set the trades and bidding role before the first packet.
+2. Exit the demo. In **Workspace → Company settings**, set the trades and bidding role before the first packet.
    Those fields determine which claims are read and become fixed once checks begin.
    Store the manager passphrase safely. It controls edits and rule approval locally.
    The SQLite ledger and PDFs rely on the protection of your OS account.
 3. Connect ChatGPT. Checking a packet sends its text to the connected model. Only
    submit documents you can share. Use one procurement per packet. Add public PDF
    URLs oldest first or attach local PDFs. Reference links stay outside the check.
-4. **Today** lists dates in Pacific time. **Bid briefs** shows passages, changes,
-   unavailable pages and a check receipt. Open a citation to inspect the kept page.
-   Record a decision and choose which section should trigger another review.
-   **Decisions** lists unresolved questions and assignments. Export saves a text checklist.
+4. **My work** prioritizes undecided bids and changes by the next upcoming
+   event. **Review bid** summarizes the work and key dates. Expand the bid details
+   for the full checklist. Use **Ask questions** to copy a question with its
+   sources or record an answer. **Decide** saves an owner, a reason and which
+   part of the next check should trigger another review. Watch keeps unresolved
+   questions under **Waiting for answers**. Open **All bids** to search saved
+   decisions and archived projects.
 5. Keep the app running and computer awake for scheduled work. A board check finds
    candidate links on a public page. Review each lead before adding it. Nightly checks
    start at midnight Pacific. A four-hour schedule runs from the last attempt.
-   Archive a job to stop reminders. Notifications are local to this computer.
+   Use **Documents** to add revisions, change the check schedule or archive a job to stop reminders. Notifications are local to this computer.
 
 ## Limits of v1
 
