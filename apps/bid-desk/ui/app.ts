@@ -1,48 +1,48 @@
-import type { Brief } from "../desk/brief.ts";
 import type { Command, Item, State } from "../host/protocol.ts";
+import { detail, isTab, type Tab } from "./brief.ts";
+import { btn, empty, esc, tag, time } from "./html.ts";
+import {
+  basisLabels,
+  dateLabel,
+  guidance,
+  inbox,
+  incomplete,
+  openQuestions,
+  requestText,
+} from "./review.ts";
 
 declare global {
   interface Window {
-    deck: { state(): Promise<State | undefined>; send(command: Command): Promise<void> };
+    deck: {
+      copy(text: string): Promise<void>;
+      state(): Promise<State | undefined>;
+      send(command: Command): Promise<void>;
+    };
   }
 }
 const root = document.querySelector("#root") as HTMLElement;
 const notice = document.querySelector("#notice") as HTMLElement;
 const dialog = document.querySelector("dialog") as HTMLDialogElement;
-const esc = (s: unknown) =>
-  String(s ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+let tab: Tab = "overview",
+  index = 0,
+  done = false;
 let state: State;
-let page = "Today",
+let setupRequested = false;
+let page = "My work",
   selected = "",
   filter = "",
   query = "",
   serialized = "",
   sending = false,
   version = 0;
-const pages = ["Today", "Bid briefs", "Decisions", "Operations"];
-const btn = (label: string, action: string, id = "", style = "") =>
-  `<button class="${style}" data-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`;
-const tag = (label: string, style = "") => `<span class="tag ${style}">${esc(label)}</span>`;
-const time = (ms?: number) =>
-  ms
-    ? new Date(ms).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "Never";
+
 const field = (label: string, name: string, value = "", type = "text", required = true) =>
   `<label>${esc(label)}<input type="${type}" name="${name}" value="${esc(value)}" ${required ? "required" : ""} maxlength="500"/></label>`;
 const area = (label: string, name: string, value = "", required = false) =>
   `<label>${esc(label)}<textarea name="${name}" rows="3" ${required ? "required" : ""}>${esc(value)}</textarea></label>`;
 const pick = (label: string, name: string, items: string[], value = "") =>
   `<label>${label}<select name="${name}">${items.map((t) => `<option ${t === value ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-const empty = (text: string) => `<p class="empty">${esc(text)}</p>`;
+
 const current = () => state.jobs.find((j) => j.id === selected);
 const status = (j: Item) =>
   j.pending
@@ -52,12 +52,13 @@ const status = (j: Item) =>
       : j.choice?.review
         ? "Review"
         : (j.choice?.action ?? "New");
-const questions = (j: Item) => j.brief?.open.filter((o) => !j.answers[o.question]) ?? [];
+
 function message(text: string) {
   const n = ++version;
   const target = dialog.open ? (dialog.querySelector("output") ?? notice) : notice;
   target.textContent = text;
   notice.hidden = dialog.open;
+  if (dialog.open) target.scrollIntoView({ block: "nearest" });
   setTimeout(() => {
     if (version === n) notice.hidden = true;
   }, 7500);
@@ -65,6 +66,10 @@ function message(text: string) {
 function modal(title: string, action: string, body: string, label: string, id = "") {
   dialog.innerHTML = `<form data-form="${action}" data-id="${esc(id)}"><header><h2>${esc(title)}</h2>${btn("Close", "close", "", "link")}</header>${body}<output></output><button class="primary" type="submit">${esc(label)}</button></form>`;
   dialog.showModal();
+  dialog.scrollTop = 0;
+  dialog
+    .querySelector<HTMLElement>("input:not([type=hidden]),textarea,select")
+    ?.focus({ preventScroll: true });
 }
 function setup() {
   const s = state.settings;
@@ -72,91 +77,131 @@ function setup() {
     "Company settings",
     "profile",
     `<p>Set up the local company workspace. The manager passphrase controls policy changes on this device.</p>
- ${field("Primary estimator", "owner", s.owner)}${field("Backup owner", "backup", s.backup)}
+ <div class="pair">${field("Primary estimator", "owner", s.owner)}${field("Backup owner", "backup", s.backup)}</div>
  ${field("Territory", "territory", s.territory)}${field("Bidding role", "role", s.role)}
  ${field("Trades, separated by commas", "trades", s.trades.join(", "))}
  <small>Trades and role are fixed after your first check.</small>
- ${area("Known qualifications, sources and expiry dates", "credentials", s.credentials)}
- <div class="pair">${field("Reminder lead (days)", "lead", String(s.lead), "number")}${field("Budget per check (minutes)", "budget", String(s.budget), "number")}</div>
+ <details><summary>Qualifications, reminders and time limit</summary>${area("Known qualifications, sources and expiry dates", "credentials", s.credentials)}
+ <div class="pair">${field("Remind me this many days ahead (0–120)", "lead", String(s.lead), "number")}${field("Minutes per check (5–720)", "budget", String(s.budget), "number")}</div></details>
  ${field(state.configured ? "New manager passphrase (optional)" : "Manager passphrase · 10+ characters", "password", "", "password", !state.configured)}`,
     "Save settings",
   );
 }
 function packet(j?: Item, url = "", title = "") {
   modal(
-    j ? "Update packet" : "Check a bid",
+    j ? "Update bid and check again" : "Check a bid",
     "packet",
-    `<p>Use one packet per procurement. List public PDF links from oldest to newest. Keep unrelated jobs separate, even if they share a number.</p>
+    `<p>Add one project at a time. Choose PDFs from your computer or paste links below, oldest first.</p>
  ${field("Project name", "title", j?.title ?? title)}${field("Owner", "owner", j?.owner ?? state.settings.owner)}
  ${area(j ? "Additional PDF links, one per line" : "Public PDF links, one per line", "urls", url)}
- <label class="inline"><input type="checkbox" name="attach"/> Choose local PDFs on submission</label>
- ${area("Reference links only · excluded from checks", "references", j?.references?.join("\n"))}
+
+ <details ${j?.references?.length ? "open" : ""}><summary>Keep reference links separate</summary>${area("For your records only, one link per line", "references", j?.references?.join("\n"))}</details>
  ${pick("Repeat while Bid Deck is running", "frequency", ["once", "nightly", "four hours"], j?.frequency)}
  <small>Nightly checks start at midnight Pacific. Checking sends document text to your AI account. Only attach documents you can share.</small>`,
-    "Check now",
+    j ? "Save and check again" : "Check links",
     j?.id,
   );
+  const submit = dialog.querySelector('button[type="submit"]');
+  submit?.insertAdjacentHTML(
+    "beforebegin",
+    '<button type="submit" data-attach="yes" class="primary">Choose PDFs and check…</button>',
+  );
+  submit?.classList.remove("primary");
 }
 function jobRow(j: Item) {
-  const b = j.brief,
-    e = j.event;
+  const q = openQuestions(j).length;
   return `<button class="job" data-action="job" data-id="${esc(j.id)}">
- <span class="date">${e ? esc(new Date(`${e.when.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })) : "—"}<small>${esc(e?.when.slice(11))}</small></span>
- <span><strong>${esc(j.title)}</strong><small>${esc([b?.solicitation.district, b?.sites[0]?.name, b?.scope[0]?.work].filter(Boolean).join(" · ") || j.error || j.doing || "Awaiting check")}</small></span>
- <span>${esc(e?.name ?? "No upcoming date")}<small>${e?.mandatory ? "Mandatory · " : ""}${esc(j.owner)}</small></span>
- <span class="tags">${tag(status(j), j.choice?.review ? "amber" : "")}${j.error || b?.coverage === "partial" ? tag("Gap", "amber") : j.changed ? tag("Changed", "blue") : ""}</span></button>`;
+ <span><strong>${esc(j.title)}</strong><small>${esc(j.brief?.solicitation.district || j.owner)}</small></span>
+ <span>${esc(j.event?.name || "No upcoming event")}<small>${esc(j.event && dateLabel(j.event.when))}</small></span>
+ <span>${tag(status(j), j.choice?.review ? "amber" : "")}<small>${incomplete(j) && !j.pending ? "Check documents" : q ? `${q} open question${q === 1 ? "" : "s"}` : j.changed ? "Changes to review" : esc(j.owner)}</small></span><b>→</b></button>`;
 }
 function rows() {
-  const list = state.jobs.filter(
-    (j) =>
-      (page !== "Today" || !j.stopped) &&
-      (!filter || status(j) === filter) &&
-      [
-        j.title,
-        j.owner,
-        j.brief?.solicitation.district,
-        j.brief?.sites.map((s) => s.name).join(" "),
-        state.settings.role,
-        state.settings.territory,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  return (
+    state.jobs
+      .filter(
+        (j) =>
+          (!filter || filter === status(j)) &&
+          [
+            j.title,
+            j.owner,
+            j.brief?.solicitation.district,
+            j.brief?.solicitation.number,
+            ...(j.brief?.sites.map((s) => s.name) ?? []),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      )
+      .map(jobRow)
+      .join("") || empty("No matching bids.")
   );
-  return list.map(jobRow).join("") || empty("No matching bids.");
 }
-function list() {
-  const count = state.jobs.filter((j) => !j.stopped).length;
-  const gaps = state.jobs.filter(
-    (j) => !j.stopped && (j.error || j.brief?.coverage === "partial"),
-  ).length;
-  const waiting = state.jobs.reduce(
-    (n, j) => n + (j.stopped ? 0 : questions(j).length + Number(!!j.choice?.review)),
-    0,
+function allBids() {
+  return `<section><div class="filter"><input id="search" placeholder="Search projects, districts or owners" aria-label="Search bids" value="${esc(query)}"><select id="filter" aria-label="Filter status">${["", "New", "Checking", "Review", "Pursue", "Watch", "Pass", "Archived"].map((t) => `<option value="${t}" ${filter === t ? "selected" : ""}>${t || "All statuses"}</option>`).join("")}</select></div><div id="rows">${rows()}</div>
+ ${state.demo ? "" : state.busy ? tag("Checking…") : btn("Check active bids", "checkAll", "", "link")}</section>`;
+}
+function home() {
+  const [j, ...rest] = inbox(state.jobs);
+  const checking = state.jobs.filter((one) => one.pending);
+  const tracked = state.jobs.filter(
+    (one) =>
+      !one.stopped &&
+      !one.pending &&
+      one.choice &&
+      !one.choice.review &&
+      !one.changed &&
+      !one.error,
   );
-  return `${
-    page === "Today"
-      ? `<div class="stats">${[
-          ["Active bids", count],
-          ["Open decisions", waiting],
-          ["Source gaps", gaps],
-        ]
-          .map(([name, n]) => `<div><span>${name}</span><b>${n}</b></div>`)
-          .join("")}</div>`
-      : ""
-  }
- ${state.boards
-   .filter((b) => b.error || b.next < Date.now())
-   .map((b) => `<p class="alert">${esc(b.title)} · ${esc(b.error ?? "Board check overdue")}</p>`)
-   .join("")}
- <section><header><h2>${page === "Today" ? "Upcoming deadlines" : "All packets"}</h2>${!state.demo ? (state.busy ? tag("Checking…") : btn("Check watchlist", "checkAll")) : ""}</header>
- <div class="filter"><input id="search" placeholder="Search jobs, districts or owners" aria-label="Search bids" value="${esc(query)}"><select id="filter" aria-label="Filter status">${["", "New", "Checking", "Review", "Pursue", "Watch", "Pass", "Archived"].map((t) => `<option value="${t}" ${filter === t ? "selected" : ""}>${t || "All statuses"}</option>`).join("")}</select></div>
- <div id="rows">${rows()}</div></section>${boards()}`;
+  const waiting = tracked.filter(
+    (job) => job.choice?.action === "Watch" && openQuestions(job).length,
+  );
+  const saved = tracked.filter((job) => !waiting.includes(job));
+  const g = j && guidance(j);
+  const task = j?.choice?.review
+    ? "Decision needs review"
+    : j?.changed
+      ? "Bid updated"
+      : "Review next";
+  const boardAlerts = state.boards.filter((b) => b.error || b.next < Date.now());
+  return `${boardAlerts.length ? `<div class="alert">${btn("Review district boards", "nav", "District boards", "link")} · A check is overdue or failed.</div>` : ""}
+ ${
+   j
+     ? `<section class="spotlight"><div><div class="eyebrow">${task}</div><h2>${esc(j.title)}</h2>
+ <p>${esc([j.brief?.solicitation.district, j.brief?.sites[0]?.name].filter(Boolean).join(" · "))}</p>
+ <div class="focus">${esc(g.title)}</div>${btn(j.error ? "Check documents →" : "Review this bid →", "job", j.id, "primary")}</div>
+ <div class="event"><div class="eyebrow">Next event</div><h3>${esc(j.event?.name || "No upcoming date found")}</h3>
+ <p>${j.event ? `${esc(dateLabel(j.event.when))} PT` : "Verify dates in the original bid."}</p>${j.event?.mandatory ? tag("Required", "amber") : ""}</div></section>`
+     : checking.length || waiting.length
+       ? ""
+       : empty("No bids waiting for review. You can revisit saved decisions in All bids.")
+ }
+ ${rest.length ? `<section class="queue"><header><h2>Up next</h2><small>Earliest event first · Pacific time</small></header>${rest.map(jobRow).join("")}</section>` : ""}
+ ${checking.length ? `<section><h2>Checking documents</h2><p>Leave Bid Deck open. Choose a bid to see progress.</p>${checking.map(jobRow).join("")}</section>` : ""}
+ ${waiting.length ? `<section><h2>Waiting for answers</h2><p>Select a bid to record a reply or revisit the decision.</p>${waiting.map(jobRow).join("")}</section>` : ""}
+ ${saved.length ? `<section><header><h2>Saved decisions</h2>${btn("All bids →", "nav", "All bids", "link")}</header>${saved.slice(0, 5).map(jobRow).join("")}</section>` : ""}`;
 }
+function welcome() {
+  const s = state.configured,
+    c = state.connected;
+  return `<section class="welcome"><div class="eyebrow">Get started</div><h1>Is this bid worth estimating?</h1><p>Give Bid Deck the bid documents. See the work, deadlines and questions that could change your price.</p>
+ <ol>${[
+   [s, "Set up your company", "Tell us which trades you estimate."],
+   [c, "Connect ChatGPT", "Use your account to read the documents."],
+   [false, "Check your first bid", "Attach PDFs or paste public links."],
+ ]
+   .map(
+     ([done, label, note], n) =>
+       `<li><b>${done ? "✓" : n + 1}</b><div><strong>${label}</strong><small>${note}</small></div></li>`,
+   )
+   .join("")}</ol>
+ <div class="buttons">${!s ? btn("Set up company", "setup", "", "primary") : !c ? btn("Connect ChatGPT", "connect", "", "primary") : btn("Check a bid", "packet", "", "primary")}${btn("Try a sample bid", "demo")}</div>
+ <small>The demo is fictional and needs no sign-in.</small></section>`;
+}
+
 function boards() {
   if (state.demo) return "";
   return `<section><header><h2>District boards</h2>${btn("Watch board", "board")}</header>
- <p>Review discovered links before adding them to a bid. Boards refresh nightly.</p>
+ <p>Add a public district posting page. Each night, Bid Deck looks for links. Choose a PDF below to start a bid.</p>
  ${state.boards
    .map(
      (
@@ -166,148 +211,86 @@ function boards() {
    )
    .join("")}</section>`;
 }
-function evidence(j: Item, ids: string[]) {
-  return ids.length
-    ? `<details class="evidence"><summary>${ids.length} source passage${ids.length === 1 ? "" : "s"}</summary>${ids
-        .map((id) => {
-          const s = j.sources[id];
-          if (!s) return empty("Source unavailable.");
-          const label = `${s.title} · p. ${s.page}`;
-          return `<blockquote>${esc(s.quote)}<br>${state.demo ? esc(label) : btn(label, "source", id, "link")}</blockquote>`;
-        })
-        .join("")}</details>`
-    : "";
-}
-function factRows(b: Brief, j: Item) {
-  return (["events", "scope", "requirements", "changes", "missing", "sites"] as const)
-    .map((key) => {
-      const names = {
-        events: "Key dates",
-        scope: "Scope of work",
-        requirements: "Estimator checklist",
-        changes: "Changes",
-        missing: "Named but not checked",
-        sites: "Sites",
-      };
-      return `<section><h2>${names[key]}</h2>${
-        b[key]
-          .map(
-            ({ claimIds, ...row }) =>
-              `<div class="line">${Object.values(row)
-                .filter(Boolean)
-                .map((v) => (v === true ? tag("Mandatory", "amber") : esc(v)))
-                .join(" · ")}${evidence(j, claimIds)}</div>`,
-          )
-          .join("") || empty("No verified items.")
-      }</section>`;
-    })
-    .join("");
-}
-function decisionRows(j: Item) {
-  return `${j.choice?.review ? `<p class="alert">The ${esc(j.choice.basis)} changed. Review the ${esc(j.choice.action)} decision. ${btn("Review", "choice", j.id)}</p>` : ""}
- ${j.brief?.open.map((o) => `<div class="line"><strong>${esc(o.question)}</strong><p>${esc(o.why)}</p>${evidence(j, o.claimIds)}${j.answers[o.question] ? esc(j.answers[o.question]) : btn("Record answer", "answer", o.question)}</div>`).join("") ?? ""}
- ${j.situations.map((s, i) => `<div class="line">${esc(s.facts.work)} · ${esc(s.facts.from)} → ${esc(s.facts.to)} ${btn("Assign review", "assign", String(i))}</div>`).join("")}
- ${state.tasks
-   .filter((t) => t.jobId === j.id)
-   .map(
-     (t) =>
-       `<p>${esc(t.action.to)} · ${esc(t.status)} ${t.rule ? esc(`${t.rule.id} · ${t.rule.approver}`) : "Assigned by estimator"} ${t.rule && t.status === "open" ? btn("Override", "override", t.id) : ""}</p>`,
-   )
-   .join("")}`;
-}
-function detail(j: Item) {
-  const b = j.brief;
-  return `<header>${btn("← All bids", "nav", "Bid briefs", "link")}<div>
- ${state.demo ? "" : j.pending ? btn("Stop", "stop", j.id) : btn("Update packet", "packet", j.id) + btn("Check now", "check", j.id) + btn(j.stopped ? "Restore" : "Archive", j.stopped ? "restore" : "archive", j.id)}
- ${b ? btn("Export", "export", j.id) : ""}</div></header>
- <h1>${esc(j.title)}</h1><p>${esc(b?.solicitation.district)} · ${esc(b?.solicitation.number)} · ${esc(j.owner)} ${tag(status(j))}</p>
- ${j.pending ? empty(`Checking · ${j.steps} steps · ${j.doing}`) : ""}
- ${j.error ? `<p class="alert">${esc(j.error)}. Any brief below is from an earlier completed check or a partial result.</p>` : ""}
- ${
-   b
-     ? `<section class="recommend"><small>RECOMMENDATION</small><h2>${esc(b.recommendation.action)}</h2>${esc(b.recommendation.reason)}${evidence(j, b.recommendation.claimIds)}
- <header><span>${j.choice ? esc(`${j.choice.action} · ${j.choice.why}`) : "No decision recorded"}</span>${btn("Record decision", "choice", j.id, "primary")}</header></section>
- <section><h2>Questions & assignments</h2>${decisionRows(j) || empty("Nothing outstanding.")}</section>
- ${j.previous ? `<section><header><h2>Version comparison</h2>${j.changed ? btn("Mark reviewed", "seen", j.id) : ""}</header><details><summary>Compare the previous and current evidence</summary><div class="pair"><div><h3>Previous</h3>${factRows(j.previous, j)}</div><div><h3>Current</h3>${factRows(b, j)}</div></div></details></section>` : ""}
- ${b.gaps.map((g) => `<p class="alert">${esc(`${g.file} · ${g.problem}`)}</p>`).join("")}
- ${state.settings.credentials ? `<details><summary>Company qualifications to compare with the checklist</summary><p>${esc(state.settings.credentials)}</p><small>Company notes · Check proof and expiration before bidding.</small></details>` : ""}
- ${factRows(b, j)}`
-     : ""
- }
- <section><h2>Check receipt</h2><p>${esc(b?.coverage)} · ${j.steps} steps · ${esc(j.frequency)}</p>
- <p>Last attempt ${time(j.last)} · Last success ${time(j.success)} · Next ${j.next && !j.stopped ? time(j.next) : "Manual"}</p>
- ${j.files.map((f) => `<div class="line">${state.demo ? esc(f.title) : btn(f.title, "file", f.id, "link")} · ${esc(f.status)} · ${f.pages} pages · ${time(f.fetchedMs)}<small>${esc(f.supplied ? "Attached locally" : f.url)}</small></div>`).join("")}
- ${j.references?.map((url) => `<p>Reference only · ${esc(url)}</p>`).join("") ?? ""}</section>`;
-}
+
 function operations() {
-  return `<section><header><h2>Policy review</h2>${btn(state.manager ? "Lock manager" : "Unlock manager", state.manager ? "lock" : "unlock")}</header>
- <p>Only the manager may approve standing rules. Assignments keep cost and eligibility questions open.</p>
+  return `<section><header><h2>Suggested assignments</h2>${btn(state.manager ? "Lock manager" : "Unlock manager", state.manager ? "lock" : "unlock")}</header>
+ <p>When two projects get the same review assignment for the same reason, a manager can make it automatic for future matches. The estimator still decides what to price.</p>
  ${
    state.proposals
      .map(
        (
          p,
-       ) => `<div class="line"><strong>${esc(`${p.action.kind} → ${p.action.to}`)}</strong><p>${esc(p.reason)} · ${esc(p.conditions.trade)} · ${esc(Object.values(p.conditions.facts).join(" · "))}</p>
+       ) => `<div class="line"><strong>${esc(p.action.kind === "assign" ? `Assign the review to ${p.action.to}` : `${p.action.kind} ${p.action.to}`)}</strong><p>For ${esc(p.conditions.trade || "this trade")} bids as ${esc(p.conditions.role)}, apply this when responsibility for ${esc(p.conditions.facts.work === "power" ? "electrical power" : p.conditions.facts.work)} moves from ${esc(p.conditions.facts.from)} to ${esc(p.conditions.facts.to)}. ${p.conditions.facts["trade named"] === "no" ? "The documents must leave the trade unspecified." : "The documents must name the trade."}</p><p>Reason · ${esc(p.reason)}</p>
  ${[...p.decisionIds, ...p.contrary]
    .map((id) => {
      const d = state.decisions.find((one) => one.id === id);
      if (!d) return "";
      const job = state.jobs.find((one) => one.id === d.jobId);
      return job
-       ? `<details><summary>${p.contrary.includes(id) ? "Exception" : "Precedent"} · ${esc(job.title)}</summary><p>${esc(d.by)} → ${esc(d.action.to)} · ${esc(d.words)}</p>${d.evidence.map((key) => (job.sources[key] ? `<blockquote>${esc(job.sources[key].quote)} · ${esc(job.sources[key].title)} p. ${job.sources[key].page}</blockquote>` : "")).join("")}${btn("Open brief", "job", job.id, "link")}</details>`
+       ? `<details><summary>${p.contrary.includes(id) ? "Exception" : "Earlier decision"} · ${esc(job.title)}</summary><p>${esc(d.by)} → ${esc(d.action.to)} · ${esc(d.words)}</p>${d.evidence.map((key) => (job.sources[key] ? `<blockquote>${esc(job.sources[key].quote)} · ${esc(job.sources[key].title)} p. ${job.sources[key].page}</blockquote>` : "")).join("")}${btn("Open brief", "job", job.id, "link")}</details>`
        : "";
    })
    .join("")}
- ${p.preview.map((r) => `<p>${esc(state.jobs.find((j) => j.id === r.jobId)?.title)} · ${r.matches ? (r.changes ? "Would change" : "Matches") : "No match"}</p>`).join("")}
+ <details><summary>Which bids would this affect?</summary>${p.preview.map((r) => `<p>${esc(state.jobs.find((j) => j.id === r.jobId)?.title)} · ${r.matches ? (r.changes ? "Would change" : "Matches") : "No match"}</p>`).join("")}</details>
  ${state.manager ? (p.contrary.length && !p.explained ? btn("Explain exception", "explain", p.id) : btn("Approve", "approve", p.id, "primary")) + btn("Reject", "reject", p.id) : ""}</div>`,
      )
      .join("") || empty("No proposed rules.")
  }</section>
  <section><h2>Standing rules</h2>${state.rules.map((r) => `<p>${esc(`${r.action.kind} → ${r.action.to} · ${r.status} · ${r.rationale}`)} ${state.manager && r.status !== "withdrawn" ? btn("Withdraw", "withdraw", r.id) : ""}</p>`).join("") || empty("No standing rules.")}</section>
- <section><h2>Assignments</h2>${state.decisions.map((d) => `<div class="line">${esc(`${d.by} · ${d.action.to} · ${d.reason}`)} ${d.invalidated ? "Corrected" : d.kind === "human" ? btn("Correct", "correct", d.id) : ""}</div>`).join("")}</section>
- <section><h2>Activity</h2>${state.history.map((h) => `<p>${time(h.atMs)} · ${esc(`${h.who} · ${h.what} · ${state.jobs.find((j) => j.id === h.about)?.title ?? h.about}`)}</p>`).join("")}</section>`;
+ <section><h2>Review assignments</h2>${state.decisions.map((d) => `<div class="line">${esc(state.jobs.find((j) => j.id === d.jobId)?.title)} · ${esc(d.action.to)}<small>${esc(d.by)} · ${esc(d.reason)}</small> ${d.invalidated ? "Corrected" : d.kind === "human" ? btn("Correct", "correct", d.id) : ""}</div>`).join("")}</section>
+ <section><details><summary>Activity history</summary>${state.history.map((h) => `<p>${time(h.atMs)} · ${esc(`${h.who} · ${h.what} · ${state.jobs.find((j) => j.id === h.about)?.title ?? h.about}`)}</p>`).join("")}</details></section>`;
 }
 function render() {
   const j = current();
-  const unready = !state.demo && (!state.configured || !state.connected);
-  const intro = `<section class="welcome"><small>ESTIMATOR WORKSPACE</small><h1>Review your first bid</h1><p>Set up your company and connect ChatGPT to check a real packet. Or explore three fictional school projects without signing in.</p>
- <div>${state.configured ? tag("Company ready") : btn("Set up company", "setup", "", "primary")}${state.connected ? tag("Connected") : btn("Connect ChatGPT", "connect", "", state.configured ? "primary" : "")}</div>
- ${btn("Explore demo →", "demo", "", "link")}</section>`;
-  const panel =
+  const ready = state.demo || (state.configured && state.connected);
+  const onboarding = !j && page === "My work" && !state.demo && !state.jobs.length;
+  const alert =
+    !ready && !onboarding
+      ? `<p class="alert">${state.configured ? btn("Reconnect ChatGPT", "connect") : btn("Set up company", "setup")} to check bids.</p>`
+      : "";
+  const pages = ["My work", "All bids", ...(state.demo ? [] : ["District boards"]), "Operations"];
+  const panel = () =>
     page === "Operations"
       ? operations()
-      : page === "Decisions"
-        ? state.jobs
-            .filter(
-              (job) =>
-                !job.stopped &&
-                (questions(job).length || job.choice?.review || job.situations.length),
-            )
-            .map(
-              (job) =>
-                `<section>${btn(job.title, "job", job.id, "link")}<p>${esc(job.owner)} · ${esc(job.event?.when || "No upcoming deadline")}</p>${questions(
-                  job,
-                )
-                  .map((q) => `<p>${esc(q.question)}</p>`)
-                  .join(
-                    "",
-                  )}${job.choice?.review ? tag("Decision needs review", "amber") : ""}${job.situations.length ? tag("Assignment", "blue") : ""}</section>`,
-            )
-            .join("") || empty("No pending decisions.")
-        : list();
-  root.innerHTML = `<aside><div class="brand"><i></i>Bid Deck</div><nav>${pages.map((p) => btn(p, "nav", p, page === p ? "active" : "")).join("")}</nav>
- <footer>${state.demo ? `${tag("Demo · Fictional data", "amber")}${btn("Company workspace", "company")}` : `${btn("Company settings", "setup")}${btn("Explore demo", "demo")}${btn(state.connected ? "Disconnect" : "Connect ChatGPT", state.connected ? "disconnect" : "connect")}`}<small>${state.manager ? "Manager" : "Estimator"} · ${esc(state.settings.territory)}</small></footer></aside>
- <main>${state.demo ? `<p class="alert">Demo workspace · Fictional bids · Changes stay here until you quit.</p>` : ""}
- ${j ? detail(j) : `<header><div><small>${esc(state.now.slice(0, 10))} · PACIFIC</small><h1>${page}</h1></div>${!unready && !state.demo ? btn("+ Check a bid", "packet", "", "primary") : ""}</header>${unready && page === "Today" ? intro : ""}${!unready || state.jobs.length || page !== "Today" ? panel : ""}`}</main>`;
+      : page === "District boards"
+        ? boards()
+        : page === "All bids"
+          ? allBids()
+          : home();
+  root.innerHTML = `<div class="top"><div class="bar"><div class="brand"><i></i>Bid Deck</div><nav>${pages.map((p) => btn(p, "nav", p, page === p ? "active" : "")).join("")}</nav>
+ ${state.demo ? btn("Exit demo", "company", "", "exit") : `<details class="account"><summary>Workspace</summary>${btn("Company settings", "setup")}${btn("Try a sample bid", "demo")}${btn(state.connected ? "Disconnect" : "Connect ChatGPT", state.connected ? "disconnect" : "connect")}</details>`}</div></div>
+ <main>${state.demo && !j ? `<small class="demo">SAMPLE WORKSPACE &nbsp; / &nbsp; Fictional bids · Changes clear when you quit</small>` : ""}${alert}
+ ${j ? detail(j, state, page, tab, index, done) : onboarding ? welcome() : `<header><h1>${page}</h1>${!state.demo && ready ? btn("+ Check a bid", "packet", "", "primary") : ""}</header>${panel()}`}</main>`;
 }
 function go(to: string, id = "") {
-  selected = id;
   page = to;
+  selected = id;
   query = "";
   filter = "";
+  const job = current();
+  tab = job?.error
+    ? "files"
+    : job?.choice?.action === "Watch" &&
+        !job.changed &&
+        !job.choice.review &&
+        openQuestions(job).length
+      ? "questions"
+      : "overview";
+  index = 0;
+  done = false;
+  redraw();
+}
+function redraw() {
+  notice.hidden = true;
   render();
   window.scrollTo(0, 0);
+  const h = root.querySelector<HTMLElement>("h1");
+  if (h) {
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
 }
+
 async function refresh(force = false) {
   const next = await window.deck.state();
   if (!next) return;
@@ -317,7 +300,8 @@ async function refresh(force = false) {
     (data === serialized ||
       dialog.open ||
       document.activeElement?.matches("input,select,textarea") ||
-      root.querySelector("details[open]"))
+      root.querySelector("main details[open]") ||
+      root.querySelector(".account[open]"))
   )
     return;
   serialized = data;
@@ -328,17 +312,66 @@ async function send(c: Command) {
   if (sending) return;
   sending = true;
   try {
+    if (c.type === "packet" && !c.id && !c.attach && !c.urls.length) {
+      message("Paste a public PDF link or choose PDFs from your computer.");
+      return;
+    }
+    if (
+      c.type === "packet" &&
+      [...c.urls, ...c.references].some(
+        (link) => !/^https?:\/\//i.test(link) || !URL.canParse(link),
+      )
+    ) {
+      message("Use one complete web address per line, starting with https:// or http://.");
+      return;
+    }
+    if (
+      c.type === "profile" &&
+      (c.budget < 5 ||
+        c.budget > 720 ||
+        c.lead < 0 ||
+        c.lead > 120 ||
+        !Number.isInteger(c.budget) ||
+        !Number.isInteger(c.lead))
+    ) {
+      message("Choose whole numbers from 5 to 720 minutes and 0 to 120 days.");
+      return;
+    }
     if (c.type === "connect") message("Finish signing in with your browser.");
+    const before = state.jobs.map((j) => j.id);
     await window.deck.send(c);
     dialog.close();
     if (["demo", "company", "packet", "profile"].includes(c.type)) {
-      page = "Today";
+      page = "My work";
       selected = "";
       query = "";
       filter = "";
     }
     await refresh(true);
-    if (c.type === "unlock" && page !== "Operations") setup();
+    if (["company", "demo", "profile"].includes(c.type)) redraw();
+    if (c.type === "packet") {
+      const job = state.jobs.find((j) => j.id === c.id || !before.includes(j.id));
+      if (job) go("My work", job.id);
+    }
+    if (c.type === "choice") {
+      done = true;
+      tab = "decide";
+      redraw();
+    }
+    if (c.type === "answer") {
+      index = 0;
+      redraw();
+      message("Answer saved.");
+    }
+    if (c.type === "assign") message("Review assigned. The question stays open.");
+    if (c.type === "approve")
+      message(
+        state.demo
+          ? "Rule approved. See the new assignment on Theater lighting retrofit."
+          : "Rule approved for matching checks.",
+      );
+    if (c.type === "archive") go("All bids");
+    if (c.type === "unlock" && setupRequested) setup();
   } catch (e) {
     message(e instanceof Error ? e.message : "Action failed.");
   } finally {
@@ -349,6 +382,7 @@ document.addEventListener("click", (e) => {
   const button = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
   if (!button) return;
   e.preventDefault();
+  root.querySelector("details.account")?.removeAttribute("open");
   const a = button.dataset.action ?? "",
     id = button.dataset.id ?? "",
     j = current();
@@ -356,10 +390,35 @@ document.addEventListener("click", (e) => {
     case "nav":
       return go(id);
     case "job":
-      return go("Bid briefs", id);
+      return go(page, id);
+    case "back":
+      selected = "";
+      return redraw();
+    case "tab":
+      if (isTab(id)) {
+        tab = id;
+        index = 0;
+        done = false;
+        redraw();
+      }
+      return;
+    case "question":
+      index = Number(id);
+      return redraw();
+    case "copy": {
+      const q = j && openQuestions(j)[Number(id)];
+      if (q && j)
+        void window.deck.copy(requestText(j, q)).then(
+          () => message("Question and source copied. Paste them into your message."),
+          () => message("Copy failed. Select the question and copy it manually."),
+        );
+      return;
+    }
+
     case "close":
       return dialog.close();
     case "setup":
+      setupRequested = true;
       return state.configured && !state.manager
         ? modal(
             "Unlock Operations",
@@ -369,6 +428,7 @@ document.addEventListener("click", (e) => {
           )
         : setup();
     case "unlock":
+      setupRequested = false;
       return state.demo
         ? send({ type: "unlock", password: "demo" })
         : modal(
@@ -378,7 +438,7 @@ document.addEventListener("click", (e) => {
             "Unlock",
           );
     case "lead":
-      return packet(undefined, id, button.textContent ?? "");
+      return packet(undefined, id, (button.textContent ?? "").slice(0, 500));
     case "packet":
       return packet(id ? j : undefined);
     case "board":
@@ -392,24 +452,45 @@ document.addEventListener("click", (e) => {
       return send({ type: "unwatch", url: id });
     case "refresh":
       return send({ type: "refresh", url: id });
-    case "choice":
+    case "choice": {
+      if (!j) return;
+      const basis =
+        j.choice?.basis ??
+        (incomplete(j) ? "gaps" : openQuestions(j).length ? "open" : "requirements");
       return modal(
-        "Record your decision",
+        `${id} · ${j.title}`,
         "choice",
-        pick("Next step", "action", ["Watch", "Pursue", "Pass"], j?.choice?.action) +
-          field("Owner", "owner", j?.owner) +
-          pick(
-            "Reopen if these facts change",
-            "basis",
-            ["requirements", "events", "scope", "changes", "missing", "gaps", "open"],
-            j?.choice?.basis,
+        `<input type="hidden" name="action" value="${esc(id)}">` +
+          field("Who owns this decision?", "owner", j.owner) +
+          area(
+            "Why are you choosing this?",
+            "reason",
+            j.choice?.action === id ? j.choice.why : "",
+            true,
           ) +
-          area("Reason", "reason", "", true),
+          `<label>Ask me to review again if this changes<select name="basis">${Object.entries(
+            basisLabels,
+          )
+            .map(
+              ([key, label]) =>
+                `<option value="${key}" ${key === basis ? "selected" : ""}>${label}</option>`,
+            )
+            .join(
+              "",
+            )}</select></label><small>Bid Deck compares this part of the next document check with today’s brief.</small>`,
         "Save decision",
+        j.id,
+      );
+    }
+    case "answer":
+      return modal(
+        "Record an answer",
+        "answer",
+        `${area(id, "answer", j?.answers[id], true)}<small>Include who confirmed it and when. This note stays with the bid.</small>`,
+        "Save answer",
         id,
       );
-    case "answer":
-      return modal("Answer a question", "answer", area(id, "answer", "", true), "Save answer", id);
+
     case "assign":
       return modal(
         "Assign review",
@@ -427,7 +508,7 @@ document.addEventListener("click", (e) => {
       return modal(
         "Record a reason",
         a,
-        area("Manager or estimator note", "why", "", true),
+        area("Why are you making this change?", "why", "", true),
         a[0].toUpperCase() + a.slice(1),
         id,
       );
@@ -470,7 +551,7 @@ dialog.addEventListener("submit", (event) => {
       : type === "packet"
         ? {
             id: id || undefined,
-            attach: !!data.attach,
+            attach: event.submitter?.hasAttribute("data-attach") ?? false,
             urls: lines(data.urls),
             references: lines(data.references),
           }

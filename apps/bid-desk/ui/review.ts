@@ -1,0 +1,107 @@
+import type { Brief } from "../desk/brief.ts";
+import type { Item } from "../host/protocol.ts";
+
+export const openQuestions = (j: Item) =>
+  j.brief?.open.filter((q) => !Object.hasOwn(j.answers, q.question)) ?? [];
+export const incomplete = (j: Item) =>
+  !!j.error || !j.brief || j.brief.coverage !== "all identified files checked";
+export function inbox(jobs: Item[]) {
+  return jobs.filter(
+    (j) => !j.stopped && !j.pending && (!j.choice || j.changed || j.choice.review || j.error),
+  );
+}
+export function guidance(j: Item) {
+  if (j.pending)
+    return {
+      action: "progress",
+      title: "Checking documents",
+      note: "You can leave this page. Keep Bid Deck open while the check runs.",
+    };
+  if (incomplete(j))
+    return {
+      action: "files",
+      title: j.error ? "Check interrupted" : "Some information is missing",
+      note:
+        j.error ||
+        j.brief?.gaps[0]?.problem ||
+        j.brief?.missing[0]?.document ||
+        "Check the original posting for missing documents.",
+    };
+  const q = openQuestions(j)[0];
+  if (q) return { action: "questions", title: q.question, note: q.why };
+  return {
+    action: "decide",
+    title: j.choice?.review
+      ? "Revisit your decision"
+      : j.choice
+        ? "Decision recorded"
+        : "Choose your next step",
+    note: j.choice?.review
+      ? "The facts behind your decision changed."
+      : j.choice?.why || "Review the work and dates, then decide whether to prepare an estimate.",
+  };
+}
+export function requestText(j: Item, q: Brief["open"][number]) {
+  const b = j.brief;
+  const project = [j.title, b?.solicitation.number, b?.sites.map((s) => s.name).join(", ")]
+    .filter(Boolean)
+    .join(" · ");
+  const sources = [
+    ...new Set(
+      q.claimIds
+        .map((id) => j.sources[id])
+        .filter(Boolean)
+        .map((s) => `${s.title} (page ${s.page})`),
+    ),
+  ];
+  return [project, q.question, sources.length ? `Related documents: ${sources.join(", ")}` : ""]
+    .filter(Boolean)
+    .join("\n\n");
+}
+export function dateLabel(when: string) {
+  if (!/^\d{4}-\d\d-\d\d( \d\d:\d\d)?$/.test(when)) return when;
+  const d = new Date(`${when.replace(" ", "T") + (when.length === 10 ? "T12:00" : "")}:00Z`);
+  if (!Number.isFinite(+d)) return when;
+  return d.toLocaleString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    ...(when.length === 10 ? {} : { hour: "numeric", minute: "2-digit" }),
+  });
+}
+export const basisLabels = {
+  requirements: "Bid requirements",
+  events: "Dates and deadlines",
+  scope: "Work to price",
+  changes: "Addenda and revisions",
+  missing: "Missing documents",
+  gaps: "Unreadable or unavailable pages",
+  open: "Open questions",
+};
+
+export function bidDeadline(events: Brief["events"]) {
+  const deadlines = events.filter((e) => {
+    const name = e.name.split(";")[0];
+    return (
+      /\b(bids?|proposals?|submission)\b/i.test(name) &&
+      /\b(due|submit|submission|deadline|receipt|cutoff|received)\b/i.test(name) &&
+      !/opening|reading|prequal|questions?|clarif|walk|requests?|substitution|registration|protest|rfi|notice|intent|form|withdraw|attendance|advertis|award/i.test(
+        name,
+      )
+    );
+  });
+  return deadlines.length === 1 ? deadlines[0] : undefined;
+}
+export function topic(name: string) {
+  if (/deadline|when|time|date\b|cutoff|due\b|site walk/i.test(name)) return "Dates and deadlines";
+  if (/qualif|licen|certif|eligib|bond|insurance|experience/i.test(name)) return "Qualifications";
+  if (/drawing|missing|attachment|page|exhibit|document/i.test(name)) return "Documents";
+  if (
+    /price|pric[ei]|cost|work|electric|power|install|scope|supply|furnish|alternate|quantity|responsib/i.test(
+      name,
+    )
+  )
+    return "Pricing and scope";
+  return "Other questions";
+}

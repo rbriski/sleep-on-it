@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { copyFile, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } from "electron";
 import { readInBrowser } from "../../../kit/desktop/reader-window.ts";
 import { keepFile } from "../../../kit/files/files.ts";
 import { start } from "../host/host.ts";
@@ -72,6 +72,11 @@ else {
   });
   void app.whenReady().then(() => {
     mkdirSync(files, { recursive: true, mode: 0o700 });
+    ipcMain.handle("deck:copy", (event, text: unknown) => {
+      if (!trusted(event) || typeof text !== "string" || text.length > 100000)
+        throw Error("Could not copy this question.");
+      clipboard.writeText(text);
+    });
     ipcMain.handle("deck:state", (event) => (trusted(event) ? host?.state() : undefined));
     ipcMain.handle("deck:command", async (event, data) => {
       if (!trusted(event) || !host) throw Error("Bid Deck is starting.");

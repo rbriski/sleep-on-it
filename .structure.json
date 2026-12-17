@@ -117,7 +117,7 @@
     },
     "bid-desk/ui": {
       "files": ["apps/bid-desk/ui/*"],
-      "owns": "Bid Deck screens and user commands.",
+      "owns": "Bid Deck review queue, question groups, decisions, evidence and user commands.",
       "must_not": "Grant authority, read files or call anything outside the preload bridge."
     },
     "bid-desk/desk": {
