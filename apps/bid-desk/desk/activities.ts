@@ -12,12 +12,28 @@ import type { Fetched } from "../../../kit/files/files.ts";
 import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import { pdfPages } from "../../../kit/web/pdf.ts";
-import { type Brief, briefReply, gapsOf, type Routed, sourced } from "./brief.ts";
+import {
+  type Brief,
+  type Draft,
+  evidenceFor,
+  gapsOf,
+  partOf,
+  type Routed,
+  summarized,
+} from "./brief.ts";
 import { checklist, inRound, rounds, topicOf } from "./checklist.ts";
 import type { FileStatus, Ledger } from "./ledger.ts";
 import { Policy, type Situation } from "./policy.ts";
 import * as prompts from "./prompts.ts";
-import { BRIEFING, type DocumentRef, type Purpose, READING } from "./types.ts";
+import {
+  BRIEFING,
+  type DocumentRef,
+  type Purpose,
+  READING,
+  type Section,
+  sectionId,
+  sections,
+} from "./types.ts";
 
 /** The site, when the page really names it; otherwise none. */
 const named = (site: string, page: string) =>
@@ -287,78 +303,72 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       );
     },
 
-    /** The Briefer: the brief an estimator reads, every item held to the claims it names. */
+    /** Each job saves one section locally. Only completion passes through Temporal. */
     async brief(
-      args: StepArgs & { solicitationId: string; asOf: string },
-    ): Promise<{ items: number }> {
-      return step({ ...args, kind: "brief", label: "Writing the bid brief" }, async (client) => {
-        const profile = ledger.profile();
-        const claims = ledger.standing(args.solicitationId);
-        const numberOf = new Map(claims.map((claim, index) => [claim.id, index + 1]));
-        const files = ledger.current(args.solicitationId);
-        const titles = new Map(files.map((file) => [file.id, file.title]));
-        const listed = checklist
-          .map((topic) => {
-            const lines = claims
-              .filter((claim) => claim.topic === topic.id)
-              .map(
-                (claim) =>
-                  `  ${numberOf.get(claim.id)}. ${claim.text}${claim.site ? ` [site: ${claim.site}]` : ""}${claim.when ? ` [when: ${claim.when}]` : ""} (${titles.get(claim.fileId)})`,
-              );
-            return lines.length ? `${topic.id}:\n${lines.join("\n")}` : "";
-          })
-          .filter(Boolean)
-          .join("\n");
-        const changes = ledger
-          .changes(args.solicitationId)
-          .map(
-            (change) =>
-              `- ${change.kind === "conflict" ? "Unresolved conflict" : "Changed"} (claims ${numberOf.get(change.older)} and ${numberOf.get(change.newer)}): ${change.note}`,
-          )
-          .join("\n");
-        const unreadable = new Map(
-          files.map((file) => [
-            file.id,
-            ledger
-              .pages(file.id)
-              .filter((page) => !page.readable)
-              .map((page) => page.number),
-          ]),
-        );
-        const prompt = prompts.briefPrompt({
-          checked: files
-            .filter((file) => file.status !== "unavailable")
-            .map((file) => `- ${file.title}`)
-            .join("\n"),
-          asOf: args.asOf,
-          trades: profile.trades,
-          role: profile.role,
-          claims: listed,
-          changes,
-          gaps: gapsOf(files, unreadable, 0)
-            .gaps.map((gap) => `- ${gap.file}: ${gap.problem}`)
-            .join("\n"),
-        });
-        const reply = parseJson(await ask(client, "brief", "large", prompt), briefReply);
-        const drafted = sourced(reply, (number) => claims[number - 1]?.id);
-        const { coverage, gaps } = gapsOf(files, unreadable, drafted.missing.length);
-        const brief: Brief = {
-          ...drafted,
-          coverage,
-          made: MADE,
-          gaps,
-          supplied: files.filter((file) => file.supplied).map((file) => file.title),
-          routing: [],
-        };
-        ledger.saveBrief(args.runId, args.solicitationId, JSON.stringify(brief), now());
-        return {
-          items:
-            brief.sites.length +
-            brief.scope.length +
-            brief.events.length +
-            brief.requirements.length,
-        };
-      });
+      args: StepArgs & { solicitationId: string; asOf: string; section: Section },
+    ): Promise<void> {
+      const { runId, section, solicitationId } = args;
+      await step(
+        { ...args, kind: "brief", label: `Writing bid brief: ${section}` },
+        async (client) => {
+          const profile = ledger.profile();
+          const files = ledger.current(solicitationId);
+          const { evidence, notes } = evidenceFor(
+            section,
+            ledger.standing(solicitationId),
+            ledger.changes(solicitationId),
+            files,
+          );
+          const draft: Partial<Draft> = {};
+          if (section === "open" || section === "recommendation") {
+            const prior: readonly Section[] = section === "open" ? sections : [...sections, "open"];
+            for (const key of prior) {
+              const saved = ledger.step(sectionId(runId, key))?.result as
+                | { part: Partial<Draft> }
+                | undefined;
+              if (!saved?.part?.[key]) throw missing(`section ${key} for ${runId}`);
+              Object.assign(draft, saved.part);
+              evidence.push(...summarized(saved.part));
+            }
+          }
+          const unreadable = new Map(files.map((file) => [file.id, ledger.unreadable(file.id)]));
+          const prompt = prompts.briefPrompt(section, {
+            checked: files
+              .filter((file) => file.status !== "unavailable")
+              .map((file) => `- ${file.title}`)
+              .join("\n"),
+            asOf: args.asOf,
+            trades: profile.trades,
+            role: profile.role,
+            claims: evidence.map((one, i) => `  ${i + 1}. ${one.text}`).join("\n"),
+            changes: notes,
+            gaps: gapsOf(files, unreadable, 0)
+              .gaps.map((gap) => `- ${gap.file}: ${gap.problem}`)
+              .join("\n"),
+          });
+          const purpose = section === "recommendation" ? "brief" : "section";
+          const reply = evidence.length
+            ? parseJson(
+                await ask(client, purpose, "large", prompt),
+                z.record(z.string(), z.unknown()),
+              )
+            : {};
+          const part = partOf(section, reply, evidence);
+          if (section !== "recommendation") return { part };
+          const drafted = { ...draft, ...part } as Draft;
+          const { coverage, gaps } = gapsOf(files, unreadable, drafted.missing.length);
+          const brief: Brief = {
+            ...drafted,
+            coverage,
+            made: MADE,
+            gaps,
+            supplied: files.filter((file) => file.supplied).map((file) => file.title),
+            routing: [],
+          };
+          ledger.saveBrief(args.runId, args.solicitationId, JSON.stringify(brief), now());
+          return { part };
+        },
+      );
     },
 
     /** Nothing changed since the last check: the last brief stands for this one too. */

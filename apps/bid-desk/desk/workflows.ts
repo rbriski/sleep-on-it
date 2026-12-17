@@ -2,7 +2,15 @@ import { executeChild, proxyActivities, workflowInfo } from "@temporalio/workflo
 import { patiently } from "../../../kit/workflow/patience.ts";
 import type { Activities } from "./activities.ts";
 import { rounds } from "./checklist.ts";
-import { type FileInput, type PacketInput, queues, READING } from "./types.ts";
+import {
+  type FileInput,
+  type PacketInput,
+  queues,
+  READING,
+  type Section,
+  sectionId,
+  sections,
+} from "./types.ts";
 
 /** How many pages of one file are worked on at once. */
 const PAGES_AT_ONCE = 12;
@@ -113,9 +121,19 @@ export async function checkPacket(input: PacketInput): Promise<void> {
         ),
       ),
     );
-    await wait(() =>
-      large.brief({ runId, stepId: `${runId}:brief`, solicitationId, asOf: input.asOf }),
-    );
+    const write = (section: Section) =>
+      wait(() =>
+        large.brief({
+          runId,
+          solicitationId,
+          section,
+          stepId: sectionId(runId, section),
+          asOf: input.asOf,
+        }),
+      );
+    await Promise.all(sections.map(write));
+    await write("open");
+    await write("recommendation");
     const { changeIds } = await local.movable({ solicitationId });
     await Promise.all(
       changeIds.map((changeId) => {

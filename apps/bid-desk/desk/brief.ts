@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { FileVersion } from "./ledger.ts";
+import type { Change, ClaimRow, FileVersion } from "./ledger.ts";
 import type { Routing } from "./policy.ts";
+import type { Section } from "./types.ts";
 
 // A model leaves a field out or gives null where it has nothing to say; both mean nothing.
 const cited = {
@@ -19,7 +20,7 @@ const flag = z
   .transform((value) => value ?? false);
 
 /** The brief as the model gives it: every item names the numbered claims it rests on. */
-export const briefReply = z.object({
+const briefReply = z.object({
   solicitation: z.object({ district: text, number: text, title: text, ...cited }).default({
     district: "",
     number: "",
@@ -95,12 +96,12 @@ export interface Brief {
  * and an item left with none is dropped: nothing reaches the estimator without a passage
  * behind it. The recommendation may rest on no claim only when it says a question is open.
  */
-export function sourced(
+function sourced(
   reply: Reply,
-  idOf: (number: number) => string | undefined,
+  evidence: Evidence[],
 ): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing"> {
   const ids = (numbers: number[]) => [
-    ...new Set(numbers.map(idOf).filter((id): id is string => id !== undefined)),
+    ...new Set(numbers.flatMap((n) => evidence[n - 1]?.claimIds ?? [])),
   ];
   const keep = <T extends { claims: number[] }>(items: T[]): Sourced<T>[] =>
     items.flatMap(({ claims, ...rest }) => {
@@ -132,6 +133,89 @@ export function sourced(
         }
       : recommendation,
   };
+}
+
+export interface Evidence {
+  text: string;
+  claimIds: string[];
+}
+
+const topics: Record<Section, string[]> = {
+  solicitation: ["identity"],
+  sites: ["identity"],
+  scope: ["scope", "responsibility", "precedence"],
+  events: ["dates", "precedence"],
+  requirements: ["requirements", "precedence"],
+  changes: ["precedence", "dates"],
+  missing: ["completeness"],
+  open: [],
+  recommendation: [],
+};
+
+/** Include both sides of relevant comparisons. Numbers are local to this section. */
+export function evidenceFor(
+  section: Section,
+  claims: ClaimRow[],
+  changes: Change[],
+  files: FileVersion[],
+) {
+  const relevant = changes.filter(
+    (change) =>
+      section === "changes" ||
+      (section === "open" && change.kind === "conflict") ||
+      topics[section].includes(change.topic),
+  );
+  const compared = new Set(relevant.flatMap((change) => [change.older, change.newer]));
+  const titles = new Map(files.map((file) => [file.id, file.title]));
+  const shown = claims.filter(
+    (claim) => topics[section].includes(claim.topic) || compared.has(claim.id),
+  );
+  const evidence: Evidence[] = shown.map((claim) => {
+    const details = [
+      `[${claim.topic}]`,
+      claim.text,
+      claim.site && `[site: ${claim.site}]`,
+      claim.event && `[event: ${claim.event}]`,
+      claim.when && `[when: ${claim.when}]`,
+      `(${titles.get(claim.fileId)})`,
+    ];
+    // A single claim can quote a whole list. Keep its governing heading with the items.
+    if (section === "scope" && claim.topic === "scope") {
+      details.push(`Passage: ${JSON.stringify(claim.quote)}`);
+    }
+    return { text: details.filter(Boolean).join(" "), claimIds: [claim.id] };
+  });
+  const numbers = new Map(shown.map((claim, i) => [claim.id, i + 1]));
+  const notes = relevant
+    .map(
+      (change) =>
+        `- ${change.kind === "conflict" ? "Unresolved conflict" : "Changed"} (claims ${numbers.get(change.older)} and ${numbers.get(change.newer)}): ${change.note}`,
+    )
+    .join("\n");
+  return { evidence, notes };
+}
+
+export type Draft = ReturnType<typeof sourced>;
+
+/** Discard any other sections the model volunteered before parsing or saving. */
+export function partOf(
+  section: Section,
+  reply: Record<string, unknown>,
+  evidence: Evidence[],
+): Partial<Draft> {
+  if (evidence.length && !(section in reply)) throw new Error(`Missing bid section: ${section}`);
+  const parsed = briefReply.parse({ [section]: reply[section] });
+  const part = sourced(parsed, evidence)[section];
+  return { [section]: part };
+}
+
+/** Later jobs cite numbered items. Each resolves to the original checked claims. */
+export function summarized(part: Partial<Draft>): Evidence[] {
+  return Object.entries(part).flatMap(([key, value]) =>
+    (Array.isArray(value) ? value : [value]).flatMap(({ claimIds, ...item }) =>
+      claimIds.length ? [{ text: `${key}: ${JSON.stringify(item)}`, claimIds }] : [],
+    ),
+  );
 }
 
 /** What could not be read, and so how far the brief can be trusted to be whole. */

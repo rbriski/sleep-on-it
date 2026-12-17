@@ -12,7 +12,20 @@ export const READING = 3;
  * Raise when the briefer's prompt or what a brief holds changes. A brief written before
  * then no longer stands for an unchanged packet: it is written again from what was read.
  */
-export const BRIEFING = 2;
+export const BRIEFING = 3;
+
+/** Written independently before open questions and the recommendation. */
+export const sections = [
+  "solicitation",
+  "sites",
+  "scope",
+  "events",
+  "requirements",
+  "changes",
+  "missing",
+] as const;
+export type Section = (typeof sections)[number] | "open" | "recommendation";
+export const sectionId = (runId: string, section: Section) => `${runId}:brief:${section}`;
 
 /** A document of a solicitation, as its listing names it. */
 export interface DocumentRef {
@@ -45,4 +58,4 @@ export interface FileInput {
 }
 
 /** The jobs Bid Desk gives a model, by name. */
-export type Purpose = "screen" | "read" | "support" | "compare" | "brief" | "situate";
+export type Purpose = "screen" | "read" | "support" | "compare" | "section" | "brief" | "situate";

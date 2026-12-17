@@ -35,12 +35,35 @@ next; each clerk is one model call with a fresh context.
 | Read | One page, one topic: claims, each with its exact passage, and the site, event and date where there is one. | small model |
 | Check | The passage is really on the page, and a site is one the page names (code). The passage says what the claim says (model). | code, small model |
 | Compare | On each topic that more than one document speaks to: where a later document changes or contradicts an earlier one. | large model |
-| Brief | From checked claims only. Every item names the claims it rests on; an item with none is dropped. | large model, code |
+| Brief | Write the sections separately, identify open questions, then recommend an action from the cited items. | large model, code |
 | Place | One change that may move who is responsible for work: put into the fixed words a rule is written in (which work, from whom, to whom, which trade, whether a trade is named). | small model |
 | Route | Apply the company's rules to the changes placed. A rule in force routes the job once and cites itself; otherwise the estimator is asked. Run on every check, since rules can change when documents have not. | code |
 
 The checklist (`desk/checklist.ts`) is data: identity, scope, responsibility, dates,
-requirements, precedence. A topic can be added and measured without touching a prompt.
+requirements, precedence and completeness. A topic can be added and measured without touching a prompt.
+
+### Writing the brief
+
+The Reader and Checker share their implementation with Sleep On It in
+`kit/clerks/quotes.ts`. The apps supply different instructions for their
+documents. Bid Desk keeps the site, event and time from each individual
+claim, even if two claims quote the same passage.
+
+The workflow schedules seven independent jobs for solicitation identity,
+sites, scope, events, requirements, changes and missing documents. Each
+receives relevant checked claims and comparisons. Scope also receives the
+quoted scope passages so list items stay with their headings. A section
+without evidence stays empty and costs no model call.
+
+Each job numbers its own evidence. Only the requested section survives,
+and citations resolve to the original claims before the section is stored
+in the step log. Open questions use the saved sections and unresolved
+comparisons. The recommendation sees the cited items and open questions.
+It cannot rewrite earlier sections. A recommendation without sources falls
+back to resolving a question.
+
+Raise `BRIEFING` in `desk/types.ts` when briefing changes. The next check
+then writes a fresh brief while reusing the checked claims.
 
 ### Versions, and never reading twice
 
@@ -101,4 +124,4 @@ still open) is the "third job" test in `test/bid-desk/packet.test.ts`.
 The four screens and a Mac build; finding solicitations on district sites; nightly and
 four-hourly watching; files inside ZIPs; reading scans and drawings; reminders and
 alerts; reopening a decision when the fact it rested on changes; splitting two
-procurements that share a number; listing documents a packet names but does not include.
+procurements that share a number.

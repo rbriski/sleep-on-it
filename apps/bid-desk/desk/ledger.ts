@@ -305,6 +305,14 @@ export class Ledger extends RunLog<StepKind> {
     return this.rows("SELECT * FROM pages WHERE file_id = ? ORDER BY number", fileId).map(toPage);
   }
 
+  /** Briefing needs only page numbers, never the full text of every PDF. */
+  unreadable(fileId: string): number[] {
+    return this.rows(
+      "SELECT number FROM pages WHERE file_id = ? AND readable = 0 ORDER BY number",
+      fileId,
+    ).map((row) => row.number as number);
+  }
+
   setTopics(pageId: string, topics: string[]): void {
     this.change("UPDATE pages SET topics = ? WHERE id = ?", JSON.stringify(topics), pageId);
   }

@@ -487,6 +487,12 @@ test("the reader keeps each claim's own metadata even when two events quote the 
       it.ledger.standing("S-1").map((claim) => claim.event),
       ["opening", "closing"],
     );
+    const prompt =
+      it.model.calls.find(
+        (call) => call.purpose === "section" && call.prompt.includes("Write only events."),
+      )?.prompt ?? "";
+    assert.match(prompt, /\[event: opening\]/);
+    assert.match(prompt, /\[event: closing\]/);
   } finally {
     await it.close();
   }

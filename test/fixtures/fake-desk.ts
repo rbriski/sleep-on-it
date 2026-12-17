@@ -70,20 +70,24 @@ export function fakeDesk(script: DeskScript = {}) {
               unsettled: "Which subcontractor carries the power cost?",
             },
           );
+        case "section":
         case "brief": {
           const numbers = [...request.prompt.matchAll(/^ {2}(\d+)\. /gm)].map((match) =>
             Number(match[1]),
           );
-          return reply(
-            script.brief?.(request.prompt) ?? {
+          const section = /Write only (\w+)\./.exec(request.prompt)?.[1] ?? "";
+          return reply({
+            [section]: section === "solicitation" || section === "recommendation" ? {} : [],
+            ...(script.brief?.(request.prompt) ?? {
+              scope: [{ work: "Work found.", claims: numbers }],
               requirements: [{ text: "Everything verified.", binds: "both", claims: numbers }],
               recommendation: {
                 action: "review for estimate",
                 reason: "Work found.",
                 claims: numbers.slice(0, 1),
               },
-            },
-          );
+            }),
+          });
         }
       }
       throw new Error(`The fake desk has no answer for ${request.purpose}.`);

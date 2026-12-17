@@ -110,6 +110,16 @@ Only IDs and counts pass through Temporal; pages and claims stay in the app
 database. The ChatGPT sign-in is kept by OpenCode in its own folder, and the
 app never holds a password or a key.
 
+## Shared clerks
+
+Both apps call the Reader and Checker in `kit/clerks/quotes.ts`. The Reader
+uses supplied text or a page fetched for that call, parses each claim once,
+and checks whether the quote occurs on the page. A match cannot cut through
+a word or number. The Checker accepts only an explicit boolean true for
+support. Each app supplies its own prompts and model size. Bid Desk also
+keeps each claim's site, event and time beside the passage that produced it.
+Comparing documents and writing conclusions remain specific to each app.
+
 ## Layers
 
 The code is in two parts. `kit/` is the foundation: Temporal, the model, web
