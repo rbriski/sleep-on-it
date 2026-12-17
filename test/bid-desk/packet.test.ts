@@ -267,6 +267,8 @@ test("what could not be read is an open gap in the brief, never a sign that noth
 
 test("a brief with fields left null is taken as saying nothing there", async () => {
   const it = await desk({
+    // Give each section a claim of its own so the test exercises null handling.
+    topics: () => ["dates", "scope", "requirements"],
     brief: () => ({
       events: [{ name: "Bid due", when: null, mandatory: null, claims: [1] }],
       scope: [{ site: null, work: "Stage rigging", basis: null, by: null, claims: [1] }],
@@ -484,6 +486,36 @@ test("the reader keeps each claim's own metadata even when two events quote the 
     assert.deepEqual(
       it.ledger.standing("S-1").map((claim) => claim.event),
       ["opening", "closing"],
+    );
+  } finally {
+    await it.close();
+  }
+});
+
+test("scope receives the quoted list and heading even if the claim names one item", async () => {
+  const it = await desk({
+    topics: () => ["scope"],
+    claims: () => [
+      {
+        text: "The projector is in the base bid.",
+        quote: "Base bid includes the projector and pipe grid.",
+      },
+    ],
+    brief: (prompt) => ({
+      scope: prompt.includes("Base bid includes the projector and pipe grid.")
+        ? [{ work: "Pipe grid", basis: "base bid", claims: [1] }]
+        : [],
+      recommendation: { action: "review for estimate", reason: "Pipe grid", claims: [1] },
+    }),
+  });
+  try {
+    it.web.set(spec.url, pdf(body("Base bid includes the projector and pipe grid.")));
+    const brief = await it.check([spec]);
+    assert.equal(brief.scope[0]?.basis, "base bid");
+    assert.equal(brief.recommendation.claimIds.length, 1);
+    assert.equal(
+      it.ledger.claim(brief.recommendation.claimIds[0])?.quote,
+      "Base bid includes the projector and pipe grid.",
     );
   } finally {
     await it.close();

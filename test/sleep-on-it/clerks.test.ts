@@ -113,3 +113,12 @@ test("a malformed search reply is distinguishable from an empty result", async (
   const empty = await findPages(model('{"pages":[]}').client, "small", job);
   assert.deepEqual(empty.pages, []);
 });
+
+test("a quote cannot start inside a word or cut a number short", () => {
+  assert.equal(quoteOnPage("eligible for this program", "Ineligible for this program."), false);
+  assert.equal(quoteOnPage("The monthly fee is $12", "The monthly fee is $125."), false);
+  assert.equal(
+    quoteOnPage("The monthly fee is $12", "The monthly fee is $125. The monthly fee is $12."),
+    true,
+  );
+});
