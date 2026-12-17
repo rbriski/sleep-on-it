@@ -97,8 +97,11 @@ export const policy: Record<Clerk, Row> = {
     evidence:
       "2026-12-11, the same 140 pairs: 58 called conflicts, 42 agreeing, 40 unrelated. Read " +
       "by their notes only, about one in six of the conflicts compared different products " +
-      "or routes; the prompt now names that case. Not yet scored against labelled pairs " +
-      "(npm run eval:compare writes them to evals/work for labelling).",
+      "or routes; the prompt now names that case. 2026-12-16, 364 pairs from two runs " +
+      "labelled blind by a frontier model (ten disagreements read by hand, two or three " +
+      "of them arguable): it agreed with the label on 245 (67%). Of 88 it called " +
+      "conflicts the labels call 29 conflicts, 34 unrelated and 25 agreeing; it found 29 " +
+      "of 37 labelled conflicts. It calls a conflict too readily; not yet fixed.",
   },
   proofreader: {
     size: "large",
@@ -159,7 +162,7 @@ export const duties: [Clerk, Duty][] = [
       given: "Your question and your answers",
       returns: "4 to 8 parts",
       checkedBy:
-        "Nothing checks the plan itself. The Director reads the draft later and adds what the plan missed.",
+        "Code. Every matter the Briefer listed must be taken up by a part; one the plan leaves out gets a part of its own.",
       steps: ["plan"],
     },
   ],
@@ -229,7 +232,7 @@ export const duties: [Clerk, Duty][] = [
       given: "Two claims, from different pages",
       returns: "Conflict, agree or unrelated, with a note saying why",
       checkedBy:
-        "Not yet scored against labelled pairs. Read by its notes, about one conflict in six compares two different things.",
+        "A scored test on 364 labelled pairs, which it does not pass yet: of 88 it called conflicts, the labels agree on 29. It found 29 of the 37 real ones.",
       steps: ["compare"],
     },
   ],
