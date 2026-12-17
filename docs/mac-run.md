@@ -32,10 +32,11 @@ screen and its footer says "Signed in with ChatGPT".
 
 Ask a real question, leave **A nap** selected. Expect:
 
-- a night-sky screen with steps appearing as it works;
-- within 15 minutes, a report with links, and the receipt;
-- possibly one to three decisions to make. Pick an option that differs from
-  what it assumed: it should do one more step and rewrite the report.
+- a night-sky screen with live progress. Open **Research details** to see
+  the step log and receipt.
+- a report with links after the research period.
+- if the draft asks for decisions, open **Review decisions** and choose a
+  different answer. Confirm that the report is rewritten.
 
 If ChatGPT's usage limit is reached, the step log says so and the run rests
 for 20 minutes before carrying on.
@@ -54,6 +55,15 @@ restarting its server, not suspending the computer under it.
 Choose **Overnight** and go to bed. On a
 laptop, leave it plugged in. With the lid open the app keeps the Mac awake
 while it works; with the lid closed it works whenever the Mac is awake.
+
+To check research depth, repeat a local market question with the same
+location and assumptions. Open **Coverage** and inspect the sources behind
+each central finding. For the San Jose shredding question, check whether the
+report investigates local buyers, competitors and pricing separately and
+distinguishes public records from information only a seller could provide.
+Compare **Search jobs** and **Jobs adding no new pages** in the receipt.
+If most jobs add no pages, inspect the step log for search errors. More
+pages alone do not establish that the report answered the question.
 
 ## Worth knowing
 
