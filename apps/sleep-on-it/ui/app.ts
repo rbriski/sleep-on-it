@@ -94,12 +94,10 @@ const connectScreen = `
 const askScreen = `
   <section class="ask">
     <h1>What should I sleep on?</h1>
-    <p class="lede">Ask something that deserves more than a quick search. I'll research it
-      while you rest and have a report waiting.</p>
     <textarea id="question" rows="4" placeholder="Your question, with whatever detail matters"></textarea>
-    <div class="chips">
+    <details class="examples"><summary>Example questions</summary><div class="chips">
       ${examples.map((text, i) => `<button data-action="example" data-example="${i}">${h(text)}</button>`).join("")}
-    </div>
+    </div></details>
     <div class="options">
       <label><input type="radio" name="mode" value="nap" checked /> A nap <small>15 minutes</small></label>
       <label><input type="radio" name="mode" value="overnight" /> Overnight <small>ready by 6am</small></label>
@@ -110,7 +108,7 @@ const askScreen = `
     <p id="notice" class="notice"></p>
   </section>
   <section id="past" class="past"></section>
-  <details class="who"><summary>How the work gets done: meet the clerks</summary><div id="clerks"></div></details>
+  <details class="who"><summary>Meet the research team</summary><div id="clerks"></div></details>
   <footer id="account"></footer>`;
 
 const runScreen = `
@@ -119,47 +117,64 @@ const runScreen = `
   <header id="heading"></header>
   <section id="status"></section>
   <p id="notice" class="notice"></p>
+  <details class="decisions" id="review" hidden>
+    <summary id="review-title"></summary>
+    <div id="choices"></div>
+  </details>
   <section id="decisions"></section>
-  <article id="report" class="report"></article>
-  <section id="coverage"></section>
-  <section class="graph">
-    <h2 id="graph-title"></h2>
-    <p class="quiet">Each dot is one step. Steps side by side ran at the same time; hover for what each one did.</p>
-    <div id="graph"></div>
-  </section>
-  <section class="who">
-    <h2>Who did the work</h2>
-    <div id="clerks"></div>
-  </section>
-  <details class="log"><summary>What I did, step by step</summary><ol id="log"></ol></details>`;
+  <div class="tools" id="tools">
+    <section id="coverage"></section>
+    <details id="research">
+      <summary>Research details</summary>
+      <div id="receipt"></div>
+      <details class="graph"><summary>Research graph</summary>
+        <p class="quiet">Each dot is a step. Hover over one to see what it did.</p>
+        <div id="graph"></div>
+      </details>
+      <details class="who"><summary>Who did the work</summary><div id="clerks"></div></details>
+      <details class="log"><summary>Step log</summary><ol id="log"></ol></details>
+    </details>
+  </div>
+  <article id="report" class="report"></article>`;
 
 function statusHtml(run: RunView): string {
   const { receipt } = run;
   // Nothing has been researched yet: there is nothing to count.
   if (run.status === "asking") return "";
+  const warning =
+    receipt.searchJobs >= 3 && receipt.withoutNewPages * 2 >= receipt.searchJobs
+      ? `<p class="problem">${receipt.withoutNewPages} of ${receipt.searchJobs} search jobs added no new pages. The evidence may be limited.</p>`
+      : "";
   if (run.status === "running") {
-    return `
+    return `${warning}
       <div class="thinking">
         <div class="moon"></div>
         <div>
-          <p class="big">Thinking it over. Ready by ${h(clock(run.deadlineMs))}.</p>
-          <p>${plural(receipt.steps, "step")} so far
-            · ${receipt.searches} ${receipt.searches === 1 ? "search" : "searches"}
-            · ${plural(receipt.sources, "page")} read
-            · ${plural(receipt.supported, "checked claim")}
-            ${receipt.cycles.length > 0 ? `· report written ${receipt.cycles.length === 1 ? "once" : `${receipt.cycles.length} times`}` : ""}</p>
-          <p class="quiet">You can close the lid. I'll pick up where I left off when it opens.</p>
+          <p class="big">Ready by ${h(clock(run.deadlineMs))}</p>
+          <p>${plural(receipt.sources, "page")} read · ${plural(receipt.supported, "supported claim")}</p>
+          <p class="quiet">Research resumes when you open the lid.</p>
           <button data-action="stop" ${stopping === run.id ? "disabled" : ""}>
             ${stopping === run.id ? "Writing up what I have…" : "Wake up early and write it up"}</button>
         </div>
       </div>`;
   }
+  const problem =
+    run.status === "failed"
+      ? `<p class="problem">${h(failures[run.failure ?? ""] ?? unexplained(run))}</p>`
+      : "";
+  const save = run.report ? '<button data-action="export">Save report…</button>' : "";
+  return `${problem}${warning}<div class="overview"><span>${plural(receipt.sources, "page")} read · ${plural(receipt.supported, "supported claim")}</span>${save}</div>`;
+}
+
+function receiptHtml({ receipt }: RunView): string {
   const took = duration((receipt.finishedMs ?? Date.now()) - receipt.startedMs);
   const rows: [string, string][] = [
     ["Steps", String(receipt.steps)],
     ["Retries", String(receipt.retries)],
     ["Sleeps survived", String(receipt.sleeps)],
-    ["Searches", String(receipt.searches)],
+    ["Search jobs", String(receipt.searchJobs)],
+    ["Jobs adding no new pages", String(receipt.withoutNewPages)],
+    ["Recorded web searches", String(receipt.searches)],
     ["Pages read", String(receipt.sources)],
     ["Claims checked", String(receipt.claims)],
     ["Held up", String(receipt.supported)],
@@ -186,15 +201,9 @@ function statusHtml(run: RunView): string {
   ];
   // A ChatGPT subscription has no price per step, so cost only shows when there is one.
   if (receipt.costUsd > 0) rows.push(["Cost", money(receipt.costUsd)]);
-  const problem =
-    run.status === "failed"
-      ? `<p class="problem">${h(failures[run.failure ?? ""] ?? unexplained(run))}</p>`
-      : "";
-  return `${problem}
-    <div class="receipt">
+  return `    <div class="receipt">
       <h2>The night's receipt</h2>
       <dl>${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${h(value)}</dd></div>`).join("")}</dl>
-      ${run.report ? `<button data-action="export">Save the report…</button>` : ""}
     </div>`;
 }
 
@@ -277,18 +286,17 @@ function coverageHtml(run: RunView): string {
         `<li class="${matter.coverage ?? "unjudged"}"><span>${h(matter.text)}</span><small>${matter.coverage ? words[matter.coverage] : ""}</small></li>`,
     )
     .join("");
-  return `<details class="coverage"><summary>What I set out to cover: ${settled} of ${run.matters.length} covered</summary><ul class="matters">${rows}</ul></details>`;
+  return `<details class="coverage"><summary>Coverage · ${settled} of ${run.matters.length} settled</summary><ul class="matters">${rows}</ul></details>`;
 }
 
-function decisionsHtml(run: RunView): string {
+function decisionsHtml(run: RunView, deciding: boolean): string {
   if (run.status === "asking") return briefHtml(run);
   if (run.parked.length === 0) return "";
   if (run.status === "running") {
-    return `<div class="later"><h2>I'll ask you about this in the morning</h2>
-      <ul>${run.parked.map((p) => `<li>${h(p.question)}</li>`).join("")}</ul></div>`;
+    return `<details class="later"><summary>Questions for the morning</summary>
+      <ul>${run.parked.map((p) => `<li>${h(p.question)}</li>`).join("")}</ul></details>`;
   }
   // Still to decide: the choices can be changed freely until they are sent together.
-  const deciding = run.status === "waiting" && run.parked.some((p) => p.answer === null);
   const choice = (p: RunView["parked"][number]) => p.answer ?? picked(p.id) ?? p.assumption;
   const changed = run.parked.filter((p) => choice(p) !== p.assumption);
   const cards = run.parked
@@ -312,21 +320,17 @@ function decisionsHtml(run: RunView): string {
     })
     .join("");
   if (deciding) {
-    const count = run.parked.length;
     const plan =
       changed.length === 0
         ? "The highlighted choices are what I assumed. Change any that are wrong for you. If they are all right, the report stands as it is."
         : `You changed ${plural(changed.length, "choice")}. I'll look into what that changes and rewrite the report, which takes a few minutes.`;
-    return `<div class="decisions"><h2>${plural(count, "thing")} I need you to decide</h2>${cards}
+    return `${cards}
       <div class="send"><p>${plan}</p>
-      <button class="primary" data-action="decide">${changed.length === 0 ? "These are right" : "Rewrite the report"}</button></div></div>`;
+      <button class="primary" data-action="decide">${changed.length === 0 ? "These are right" : "Rewrite the report"}</button></div>`;
   }
-  const working = run.status === "waiting";
-  const heading = working ? "Rewriting the report with your decisions…" : "Your decisions";
-  const note = working
-    ? `<p class="quiet">This takes a few minutes. You can leave this screen; the report below is still the draft.</p>`
-    : "";
-  return `<div class="decisions"><h2>${heading}</h2>${note}${cards}</div>`;
+  if (run.status !== "waiting")
+    return `<details class="later"><summary>Your decisions</summary>${cards}</details>`;
+  return `<details class="later"><summary>Decisions used in the rewrite</summary>${cards}</details>`;
 }
 
 /**
@@ -363,12 +367,20 @@ function showRun(run: RunView) {
   // The page forbids styles written into the markup, so the bar's length is set here.
   const bar = document.querySelector<HTMLElement>("#working .track div");
   if (bar) bar.style.width = `${Math.round(run.progress * 100)}%`;
+  const short =
+    run.question.length > 120 ? `${run.question.slice(0, 117).trimEnd()}…` : run.question;
   set(
     "heading",
-    `<p class="eyebrow">${h(day(run.createdMs))} · ${statusWords[run.status]}</p><h1>${h(run.question)}</h1>`,
+    `<p class="eyebrow">${h(day(run.createdMs))} · ${statusWords[run.status]}</p><h1>${h(short)}</h1>${short === run.question ? "" : `<details><summary>Full question</summary><p>${h(run.question)}</p></details>`}`,
   );
   set("status", statusHtml(run));
-  set("decisions", decisionsHtml(run));
+  const deciding = run.status === "waiting" && run.parked.some((p) => p.answer === null);
+  const review = document.querySelector<HTMLDetailsElement>("#review");
+  if (review) review.hidden = !deciding;
+  set("review-title", `Review ${plural(run.parked.length, "decision")} to finish the report`);
+  const decisions = decisionsHtml(run, deciding);
+  set("choices", deciding ? decisions : "");
+  set("decisions", deciding ? "" : decisions);
   set("coverage", coverageHtml(run));
   const early =
     run.stoppedEarly === "allowance"
@@ -380,10 +392,9 @@ function showRun(run: RunView) {
     early +
     (run.report && !run.reportIsFinal ? `<p class="draft">Draft, using my assumptions</p>` : "");
   set("report", run.report ? draft + reportHtml(run.report) : "");
-  set(
-    "graph-title",
-    run.status === "running" ? "How I'm working through it" : "How I worked through it",
-  );
+  const tools = document.getElementById("tools");
+  if (tools) tools.hidden = run.status === "asking";
+  set("receipt", receiptHtml(run));
   set("graph", graphSvg(run.stages));
   set("clerks", clerksHtml(run.clerks));
   set("log", logHtml(run.steps, run.earlierSteps));
@@ -459,9 +470,8 @@ function render() {
   const mood = status === "running" ? "night" : status && status !== "asking" ? "morning" : "dusk";
   if (document.body.className !== mood) {
     document.body.className = mood;
-    // The step log is the main thing to watch at night, and a footnote in the morning.
-    const log = document.querySelector<HTMLDetailsElement>("details.log");
-    if (log) log.open = mood === "night";
+    for (const panel of app.querySelectorAll<HTMLDetailsElement>("#tools details"))
+      panel.open = false;
   }
   if (state.notice !== null || shown.has("notice")) set("notice", h(state.notice ?? ""));
   if (!state.connected) {
@@ -490,6 +500,8 @@ app.addEventListener("click", (event) => {
     case "example": {
       const box = document.getElementById("question") as HTMLTextAreaElement;
       box.value = examples[Number(button.dataset.example)];
+      const examplesPanel = button.closest("details");
+      if (examplesPanel) examplesPanel.open = false;
       return box.focus();
     }
     case "start": {

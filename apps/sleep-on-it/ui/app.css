@@ -249,8 +249,7 @@ nav {
 }
 
 .receipt,
-.decisions,
-.later {
+.decisions {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--card);
@@ -277,14 +276,20 @@ nav {
 .receipt dd {
   margin: 0;
 }
-.receipt button {
-  font-family: system-ui, sans-serif;
+.later {
+  margin: 0.5rem 0;
 }
 .later ul {
   margin: 0;
   padding-left: 1.2rem;
 }
 
+.decisions > summary {
+  font-weight: 600;
+}
+.decisions[open] > summary {
+  margin-bottom: 1rem;
+}
 .decision {
   border-top: 1px solid var(--line);
   padding: 0.9rem 0;
@@ -354,9 +359,6 @@ nav {
   margin-top: 2.5rem;
   color: var(--quiet);
 }
-.log summary {
-  cursor: pointer;
-}
 .log li {
   padding: 0.2rem 0 0.2rem 1.5rem;
   position: relative;
@@ -382,9 +384,6 @@ body.night .log {
   font-size: 0.85em;
 }
 
-.graph {
-  margin-top: 2.5rem;
-}
 .graph svg {
   max-width: 100%;
   height: auto;
@@ -562,9 +561,6 @@ body.night .log {
   font: inherit;
   padding: 0.45rem 0.6rem;
 }
-.coverage {
-  margin: 1.5rem 0;
-}
 
 .who {
   margin-top: 2.5rem;
@@ -631,4 +627,62 @@ body.night .log {
 .clerk details p {
   margin: 0.3rem 0 0;
   font-size: 0.85rem;
+}
+
+summary {
+  cursor: pointer;
+}
+.examples,
+header details,
+.later {
+  font-size: 0.94rem;
+  color: var(--quiet);
+}
+.examples {
+  margin: 0.4rem 0 1.5rem;
+}
+header h1 {
+  font-size: 1.65rem;
+  overflow-wrap: anywhere;
+}
+header details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.tools:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.94rem;
+}
+.tools > :has(details[open]),
+.tools > details[open] {
+  width: 100%;
+}
+.tools details {
+  margin: 0;
+  padding: 0.6rem 0;
+}
+.tools summary {
+  color: var(--quiet);
+}
+.tools summary:hover,
+.tools details[open] > summary {
+  color: var(--ink);
+}
+.report {
+  overflow-wrap: anywhere;
+}
+.report h2:first-child {
+  font-size: 1.6rem;
 }

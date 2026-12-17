@@ -70,6 +70,13 @@ separate sites agree; what could not be established is listed once, on its
 own. Each rewrite keeps the earlier findings and adds to them. The research itself is attached
 below as supporting material.
 
+Open **Review decisions** above the draft to confirm or change the assumptions.
+**Coverage** shows where the answer is still thin. **Research details** holds
+the receipt, graph, research team and step log. A search job can run several
+web searches. After at least three jobs, a warning appears if half or more
+added no new pages, including failed jobs and repeats of pages already found
+for the same part.
+
 What is written is checked too. Each section is cut into passages, and each
 passage is held against the checked claims of the pages it cites. A passage
 that says more than they do is rewritten once and, if it still does not hold
