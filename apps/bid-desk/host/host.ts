@@ -2,8 +2,10 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { join } from "node:path";
 import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
+import { recommendationFor } from "../desk/decision.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
+import type { Choice } from "../desk/portfolio.ts";
 import {
   type Board,
   decide,
@@ -228,6 +230,7 @@ export async function start(deps: StackDeps, shell: Shell) {
           budget: c.budget,
           credentials: c.credentials,
           territory: c.territory,
+          priority: c.priority,
           role: c.role,
           trades: c.trades
             .split(",")
@@ -353,8 +356,23 @@ export async function start(deps: StackDeps, shell: Shell) {
       }
       case "answer": {
         const j = jobFor(c.id),
-          q = read(db, j.run)?.open.find((o) => o.question === c.question);
-        if (!q) throw Error("This question is no longer current.");
+          brief = read(db, j.run),
+          q = brief?.open.find((o) => o.question === c.question);
+        if (!brief || !q || j.pending)
+          throw Error("Wait for the current check and confirm the question again.");
+        const previous = db.get<{ answer: string }>("answer", answerKey(j.id, q.question));
+        const choice = db.get<Choice>("choice", j.id);
+        const trigger = recommendationFor(brief, {}).trigger;
+        if (choice && trigger?.question === q.question && previous?.answer !== c.answer) {
+          db.put("choice", j.id, { ...choice, review: true });
+          db.note({
+            about: j.id,
+            who: "desk",
+            what: "Decision reopened after an answer",
+            detail: q.question,
+            atMs: Date.now(),
+          });
+        }
         db.put("answer", answerKey(j.id, q.question), { answer: c.answer, claims: q.claimIds });
         db.note({
           about: j.id,

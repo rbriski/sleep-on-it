@@ -1,4 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
+import { recommendationFor } from "../desk/decision.ts";
 import type { Item } from "../host/protocol.ts";
 
 export const openQuestions = (j: Item) =>
@@ -27,7 +28,7 @@ export function guidance(j: Item) {
         j.brief?.missing[0]?.document ||
         "Check the original posting for missing documents.",
     };
-  const q = openQuestions(j)[0];
+  const q = j.brief && recommendationFor(j.brief, j.answers).blocker;
   if (q) return { action: "questions", title: q.question, note: q.why };
   return {
     action: "decide",

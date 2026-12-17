@@ -89,6 +89,7 @@ export interface HistoryEvent {
 
 /** The company the desk works for. A demo profile is kept apart from a real one. */
 export interface Profile {
+  priority?: typeof import("./decision.ts").priorities[number];
   id: "demo" | "company";
   trades: string[];
   /** How the company would bid: as a prime or as a subcontractor. */

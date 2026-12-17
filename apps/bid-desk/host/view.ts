@@ -1,4 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
+import { recommendationFor } from "../desk/decision.ts";
 import { demoProfile, type Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Board, type Choice, type Job, nextEvent, pacific } from "../desk/portfolio.ts";
@@ -139,13 +140,15 @@ export function summary(j: Item) {
         return `    “${s.quote}” — ${s.title}, p. ${s.page} ${f?.url.startsWith("https:") ? `${f.url.split("#")[0]}#page=${s.page}` : ""}`;
       })
       .join("\n");
+  const advice = recommendationFor(b, j.answers);
   return [
     `# ${j.title}`,
     b.solicitation.district,
     b.solicitation.number,
     b.coverage,
     `Owner: ${j.owner}`,
-    `Recommendation: ${b.recommendation.action} — ${b.recommendation.reason}`,
+    `Recommendation: ${advice.action} — ${advice.reason}`,
+    ...(advice.answer ? [`Team answer: ${advice.answer}`] : []),
     cite(b.recommendation.claimIds),
     `Decision: ${j.choice ? `${j.choice.action} — ${j.choice.why}${j.choice.review ? " (review needed)" : ""}` : "Pending"}`,
     ...(

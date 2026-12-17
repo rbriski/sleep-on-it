@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Brief } from "../desk/brief.ts";
+import { priorities } from "../desk/decision.ts";
 import type { FileVersion, Profile } from "../desk/ledger.ts";
 import type { Policy, Proposal, Rule, Situation, Task } from "../desk/policy.ts";
 import { type Board, basis, type Choice, type Job } from "../desk/portfolio.ts";
@@ -18,6 +19,7 @@ export const command = z.discriminatedUnion("type", [
     trades: text,
     role: text,
     territory: text,
+    priority: z.enum(priorities).optional(),
     credentials: z.string().max(2000),
     lead: z.number().int().min(0).max(120),
     budget: z.number().int().min(5).max(720),

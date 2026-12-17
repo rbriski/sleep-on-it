@@ -1,11 +1,12 @@
+import { priorities, recommendationFor } from "../desk/decision.ts";
 import type { Command, Item, State } from "../host/protocol.ts";
 import { detail, isTab, type Tab } from "./brief.ts";
+import { decisionPanel, decisionReason } from "./decision.ts";
 import { btn, empty, esc, tag, time } from "./html.ts";
 import {
   basisLabels,
   dateLabel,
   displayLabel,
-  guidance,
   inbox,
   incomplete,
   openQuestions,
@@ -24,12 +25,12 @@ declare global {
 const root = document.querySelector("#root") as HTMLElement;
 const notice = document.querySelector("#notice") as HTMLElement;
 const dialog = document.querySelector("dialog") as HTMLDialogElement;
-let tab: Tab = "overview",
+let tab: Tab = "decide",
   index = 0,
   done = false;
 let state: State;
 let setupRequested = false;
-let page = "My work",
+let page = "Decisions",
   selected = "",
   filter = "",
   query = "",
@@ -81,6 +82,7 @@ function setup() {
  <div class="pair">${field("Primary estimator", "owner", s.owner)}${field("Backup owner", "backup", s.backup)}</div>
  ${field("Territory", "territory", s.territory)}${field("Bidding role", "role", s.role)}
  ${field("Trades, separated by commas", "trades", s.trades.join(", "))}
+ ${pick("What should the AI prioritize?", "priority", [...priorities], s.priority)}<small>Applies on the next check. Final decisions always come to you.</small>
  <small>Trades and role are fixed after your first check.</small>
  <details><summary>Qualifications, reminders and time limit</summary>${area("Known qualifications, sources and expiry dates", "credentials", s.credentials)}
  <div class="pair">${field("Remind me this many days ahead (0–120)", "lead", String(s.lead), "number")}${field("Minutes per check (5–720)", "budget", String(s.budget), "number")}</div></details>
@@ -157,36 +159,21 @@ function home() {
     (job) => job.choice?.action === "Watch" && openQuestions(job).length,
   );
   const saved = tracked.filter((job) => !waiting.includes(job));
-  const g = j && guidance(j);
-  const task = j?.choice?.review
-    ? "Decision needs review"
-    : j?.changed
-      ? "Bid updated"
-      : "Review next";
   const boardAlerts = state.boards.filter((b) => b.error || b.next < Date.now());
   return `${boardAlerts.length ? `<div class="alert">${btn("Review district boards", "nav", "District boards", "link")} · A check is overdue or failed.</div>` : ""}
- ${
-   j
-     ? `<section class="spotlight"><div><div class="eyebrow">${task}</div><h2>${esc(j.title)}</h2>
- <p>${esc([displayLabel(j.brief?.solicitation.district), j.brief?.sites[0]?.name].filter(Boolean).join(" · "))}</p>
- <div class="focus">${esc(g.title)}</div>${btn(j.error ? "Check documents →" : "Review this bid →", "job", j.id, "primary")}</div>
- <div class="event"><div class="eyebrow">Next event</div><h3>${esc(j.event?.name || "No upcoming date found")}</h3>
- <p>${j.event ? `${esc(dateLabel(j.event.when))} PT` : "Verify dates in the original bid."}</p>${j.event?.mandatory ? tag("Required", "amber") : ""}</div></section>`
-     : checking.length || waiting.length
-       ? ""
-       : empty("No bids waiting for review. You can revisit saved decisions in All bids.")
- }
- ${rest.length ? `<section class="queue"><header><h2>Up next</h2><small>Earliest event first · Pacific time</small></header>${rest.map(jobRow).join("")}</section>` : ""}
+ ${j ? decisionPanel(j, state) : checking.length || waiting.length ? "" : empty("No decisions waiting. Bid Deck will flag changes when it checks again.")}
+ ${state.proposals.length ? `<div class="proposal">A repeated assignment could become automatic. ${btn("Review rule", "nav", "Workflow", "link")}</div>` : ""}
+ ${rest.length ? `<section class="queue"><header><h2>More decisions</h2><small>Earliest event first · Pacific time</small></header>${rest.map(jobRow).join("")}</section>` : ""}
  ${checking.length ? `<section><h2>Checking documents</h2><p>Leave Bid Deck open. Choose a bid to see progress.</p>${checking.map(jobRow).join("")}</section>` : ""}
  ${waiting.length ? `<section><h2>Waiting for answers</h2><p>Select a bid to record a reply or revisit the decision.</p>${waiting.map(jobRow).join("")}</section>` : ""}
- ${saved.length ? `<section><header><h2>Saved decisions</h2>${btn("All bids →", "nav", "All bids", "link")}</header>${saved.slice(0, 5).map(jobRow).join("")}</section>` : ""}`;
+ ${saved.length ? `<section><header><h2>Saved decisions</h2>${btn("Bid history →", "nav", "Bid history", "link")}</header>${saved.slice(0, 5).map(jobRow).join("")}</section>` : ""}`;
 }
 function welcome() {
   const s = state.configured,
     c = state.connected;
-  return `<section class="welcome"><div class="eyebrow">Get started</div><h1>Is this bid worth estimating?</h1><p>Give Bid Deck the bid documents. See the work, deadlines and questions that could change your price.</p>
+  return `<section class="welcome"><div class="eyebrow">Get started</div><h1>Which bids need your judgment?</h1><p>Set your priorities once. Bid Deck checks the documents, recommends a next step and brings you the decisions it can’t make.</p>
  <ol>${[
-   [s, "Set up your company", "Tell us which trades you estimate."],
+   [s, "Set up the workflow", "Choose your trades, bidding role and decision priority."],
    [c, "Connect ChatGPT", "Use your account to read the documents."],
    [false, "Check your first bid", "Attach PDFs or paste public links."],
  ]
@@ -214,7 +201,12 @@ function boards() {
 }
 
 function operations() {
-  return `<section><header><h2>Suggested assignments</h2>${btn(state.manager ? "Lock manager" : "Unlock manager", state.manager ? "lock" : "unlock")}</header>
+  return `<section class="flow"><header><h2>How Bid Deck works</h2>${state.demo ? tag("Sample workflow") : btn("Edit workflow", "setup")}</header>
+ <ol><li><b>Check the documents</b><p>${esc(state.settings.trades.join(", "))} · ${esc(state.settings.role)}</p></li>
+ <li><b>Recommend a next step</b><p>Priority · ${esc(state.settings.priority || "Overall fit")}. Flag missing evidence and ask only for an answer that could change the recommendation.</p></li>
+ <li><b>Route internal reviews</b><p>${state.rules.filter((r) => r.status === "active").length} active rules. Only a manager can authorize automatic assignments.</p></li>
+ <li><b>Ask for your decision</b><p>You choose whether to pursue, watch or pass. A later check can reopen the decision when the facts you picked change.</p></li></ol></section>
+ <section><header><h2>Suggested assignments</h2>${btn(state.manager ? "Lock manager" : "Unlock manager", state.manager ? "lock" : "unlock")}</header>
  <p>When two projects get the same review assignment for the same reason, a manager can make it automatic for future matches. The estimator still decides what to price.</p>
  ${
    state.proposals
@@ -244,18 +236,23 @@ function operations() {
 function render() {
   const j = current();
   const ready = state.demo || (state.configured && state.connected);
-  const onboarding = !j && page === "My work" && !state.demo && !state.jobs.length;
+  const onboarding = !j && page === "Decisions" && !state.demo && !state.jobs.length;
   const alert =
     !ready && !onboarding
       ? `<p class="alert">${state.configured ? btn("Reconnect ChatGPT", "connect") : btn("Set up company", "setup")} to check bids.</p>`
       : "";
-  const pages = ["My work", "All bids", ...(state.demo ? [] : ["District boards"]), "Operations"];
+  const pages = [
+    "Decisions",
+    "Bid history",
+    ...(state.demo ? [] : ["District boards"]),
+    "Workflow",
+  ];
   const panel = () =>
-    page === "Operations"
+    page === "Workflow"
       ? operations()
       : page === "District boards"
         ? boards()
-        : page === "All bids"
+        : page === "Bid history"
           ? allBids()
           : home();
   root.innerHTML = `<div class="top"><div class="bar"><div class="brand"><i></i>Bid Deck</div><nav>${pages.map((p) => btn(p, "nav", p, page === p ? "active" : "")).join("")}</nav>
@@ -268,15 +265,7 @@ function go(to: string, id = "") {
   selected = id;
   query = "";
   filter = "";
-  const job = current();
-  tab = job?.error
-    ? "files"
-    : job?.choice?.action === "Watch" &&
-        !job.changed &&
-        !job.choice.review &&
-        openQuestions(job).length
-      ? "questions"
-      : "overview";
+  tab = "decide";
   index = 0;
   done = false;
   redraw();
@@ -343,16 +332,17 @@ async function send(c: Command) {
     await window.deck.send(c);
     dialog.close();
     if (["demo", "company", "packet", "profile"].includes(c.type)) {
-      page = "My work";
+      page = "Decisions";
       selected = "";
       query = "";
       filter = "";
     }
+    if (c.type === "answer" || c.type === "choice") selected = c.id;
     await refresh(true);
     if (["company", "demo", "profile"].includes(c.type)) redraw();
     if (c.type === "packet") {
       const job = state.jobs.find((j) => j.id === c.id || !before.includes(j.id));
-      if (job) go("My work", job.id);
+      if (job) go("Decisions", job.id);
     }
     if (c.type === "choice") {
       done = true;
@@ -360,6 +350,8 @@ async function send(c: Command) {
       redraw();
     }
     if (c.type === "answer") {
+      tab = "decide";
+      done = false;
       index = 0;
       redraw();
       message("Answer saved.");
@@ -371,7 +363,7 @@ async function send(c: Command) {
           ? "Rule approved. See the new assignment on Theater lighting retrofit."
           : "Rule approved for matching checks.",
       );
-    if (c.type === "archive") go("All bids");
+    if (c.type === "archive") go("Bid history");
     if (c.type === "unlock" && setupRequested) setup();
   } catch (e) {
     message(e instanceof Error ? e.message : "Action failed.");
@@ -386,17 +378,33 @@ document.addEventListener("click", (e) => {
   root.querySelector("details.account")?.removeAttribute("open");
   const a = button.dataset.action ?? "",
     id = button.dataset.id ?? "",
-    j = current();
+    j = current() ?? (button.closest(".decision") ? inbox(state.jobs)[0] : undefined);
   switch (a) {
+    case "branch": {
+      if (!j?.brief) return;
+      const advice = recommendationFor(j.brief, j.answers);
+      const path = advice.paths[Number(id)];
+      if (path && advice.trigger)
+        return send({
+          type: "answer",
+          id: j.id,
+          question: advice.trigger.question,
+          answer: path.answer,
+        });
+      return;
+    }
     case "nav":
       return go(id);
     case "job":
       return go(page, id);
     case "back":
       selected = "";
+      done = false;
+      tab = "decide";
       return redraw();
     case "tab":
       if (isTab(id)) {
+        if (j) selected = j.id;
         tab = id;
         index = 0;
         done = false;
@@ -422,7 +430,7 @@ document.addEventListener("click", (e) => {
       setupRequested = true;
       return state.configured && !state.manager
         ? modal(
-            "Unlock Operations",
+            "Unlock workflow settings",
             "unlock",
             field("Manager passphrase", "password", "", "password"),
             "Unlock",
@@ -433,7 +441,7 @@ document.addEventListener("click", (e) => {
       return state.demo
         ? send({ type: "unlock", password: "demo" })
         : modal(
-            "Unlock Operations",
+            "Unlock workflow settings",
             "unlock",
             field("Manager passphrase", "password", "", "password"),
             "Unlock",
@@ -457,7 +465,7 @@ document.addEventListener("click", (e) => {
       if (!j) return;
       const basis =
         j.choice?.basis ??
-        (incomplete(j) ? "gaps" : openQuestions(j).length ? "open" : "requirements");
+        (incomplete(j) ? "gaps" : j.brief?.open.length ? "open" : "requirements");
       return modal(
         `${id} · ${j.title}`,
         "choice",
@@ -466,7 +474,7 @@ document.addEventListener("click", (e) => {
           area(
             "Why are you choosing this?",
             "reason",
-            j.choice?.action === id ? j.choice.why : "",
+            j.choice?.action === id && !j.choice.review ? j.choice.why : decisionReason(j, id),
             true,
           ) +
           `<label>Ask me to review again if this changes<select name="basis">${Object.entries(
@@ -487,7 +495,7 @@ document.addEventListener("click", (e) => {
       return modal(
         "Record an answer",
         "answer",
-        `${area(id, "answer", j?.answers[id], true)}<small>Include who confirmed it and when. This note stays with the bid.</small>`,
+        `<input type="hidden" name="id" value="${esc(j?.id)}">${area(id, "answer", j?.answers[id], true)}<small>Include who confirmed it and when. This note stays with the bid.</small>`,
         "Save answer",
         id,
       );
@@ -559,7 +567,7 @@ dialog.addEventListener("submit", (event) => {
         : type === "assign"
           ? { id: selected, index: Number(id) }
           : type === "answer"
-            ? { id: selected, question: id }
+            ? { id: data.id, question: id }
             : { id };
   void send({ ...data, type, ...extra } as Command);
 });

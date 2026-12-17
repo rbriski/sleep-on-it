@@ -97,10 +97,24 @@ export function seed(db: Ledger, now: number) {
         },
       ],
       recommendation: {
-        action: "Confirm electrical costs before pricing",
-        reason:
-          "Ask the prime contractor who will include the wiring and connections in their estimate.",
+        action: "Hold the estimate until wiring is assigned",
+        reason: `Addendum 1 makes the prime contractor responsible for electrical connections to the ${equipment}. It leaves the trade open. Pricing now could omit the wiring or count it twice.`,
         claimIds: ids[4],
+      },
+      tree: {
+        question: 1,
+        paths: [
+          {
+            answer: "The electrical subcontractor covers it",
+            action: "review for estimate",
+            reason: `Prepare the ${trade.toLowerCase()} estimate. Note that the electrical subcontractor covers the connections so the cost is counted once.`,
+          },
+          {
+            answer: "Our team covers it",
+            action: "resolve a question",
+            reason: `Get a wiring quote for the ${equipment} before setting your price. Include the connections in the estimate.`,
+          },
+        ],
       },
       routing: [],
     };

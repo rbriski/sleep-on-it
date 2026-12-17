@@ -152,7 +152,8 @@ Reply with JSON only:
 {"missing":[{"document":"...","where":"...","claims":[1]}]}`,
   recommendation: `one of "review for estimate", "resolve a question", "explore as a sub", "recommend pass", with one short, plain-language reason. Lead with the work this company would price and the most important cost, qualification or deadline to verify. Give the estimator a concrete next step. Aim for 40 words. Recommend a pass only on a stated exclusion or a plain mismatch with the trades; never on a missing file or a title.
 Reply with JSON only:
-{"recommendation":{"action":"...","reason":"...","claims":[1]}}`,
+{"recommendation":{"action":"...","reason":"...","claims":[1]},"tree":null}
+The recommendation goes directly to the decision maker. Only if one unanswered question could change that recommendation, set action to "resolve a question" and replace null with {"question":1,"paths":[{"answer":"...","action":"review for estimate","reason":"..."},{"answer":"...","action":"recommend pass","reason":"..."}]}. Pick one question NUMBER from the separate numbered questions list, not an evidence number. Give two to four short, distinct possible answers in the words of a person confirming a fact. For each give the corresponding recommendation from the same four allowed actions and the concrete next step if that answer is confirmed. Treat alternatives as hypothetical. Never infer a bid decision, qualification, cost or permission. Do not escalate background questions that do not change the recommendation. Cite the decisive evidence in the recommendation.`,
 };
 
 /** A section cites the evidence numbered for this job alone. */
@@ -160,6 +161,8 @@ export function briefPrompt(
   section: Section,
   input: {
     asOf: string;
+    priority?: string;
+    questions?: string;
     trades: string[];
     role: string;
     /** The titles of the documents that were read, one to a line. */
@@ -189,5 +192,12 @@ ${input.gaps || "(none)"}
 
 Write only ${section}. Use just the numbered evidence above. Keep claim numbers in the claims array only. Every item must give the numbers of the claims it rests on, and say nothing they do not say. Where the documents leave something open, say it is open; never fill it in. A file or page that could not be read is a gap to name, never a sign that a requirement is absent. Never say the company is eligible, qualified or a plan holder.
 
+${
+  section === "recommendation"
+    ? `Decision priority: ${input.priority ?? "Overall fit"}.
+Numbered questions (use only for tree.question):
+${input.questions || "(none)"}`
+    : ""
+}
 ${assignments[section]}`;
 }

@@ -117,12 +117,12 @@
     },
     "bid-desk/ui": {
       "files": ["apps/bid-desk/ui/*"],
-      "owns": "Bid Deck review queue, question groups, decisions, evidence and user commands.",
+      "owns": "Bid Deck recommendations, decision prompts, workflow setup, supporting evidence and user commands.",
       "must_not": "Grant authority, read files or call anything outside the preload bridge."
     },
     "bid-desk/desk": {
       "files": ["apps/bid-desk/desk/*"],
-      "owns": "Bid Deck: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
+      "owns": "Bid Deck: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, validated decision paths, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
       "must_not": "Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app."
     }
   }

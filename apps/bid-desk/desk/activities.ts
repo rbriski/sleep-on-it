@@ -22,6 +22,7 @@ import {
   summarized,
 } from "./brief.ts";
 import { checklist, inRound, rounds, topicOf } from "./checklist.ts";
+import { branchFor } from "./decision.ts";
 import type { FileStatus, Ledger } from "./ledger.ts";
 import { Policy, type Situation } from "./policy.ts";
 import * as prompts from "./prompts.ts";
@@ -337,6 +338,11 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
               .map((file) => `- ${file.title}`)
               .join("\n"),
             asOf: args.asOf,
+            priority: profile.priority,
+            questions:
+              section === "recommendation"
+                ? draft.open?.map((q, i) => `${i + 1}. ${q.question}`).join("\n")
+                : undefined,
             trades: profile.trades,
             role: profile.role,
             claims: evidence.map((one, i) => `  ${i + 1}. ${one.text}`).join("\n"),
@@ -364,6 +370,8 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
             ...drafted,
             coverage,
             made: MADE,
+            priority: profile.priority,
+            tree: branchFor(reply.tree, drafted),
             fileIds: files.map((file) => file.id),
             gaps,
             supplied: files.filter((file) => file.supplied).map((file) => file.title),
@@ -381,7 +389,11 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       if (last === undefined) return { stood: false };
       const prior = JSON.parse(last) as Partial<Brief>;
       const current = ledger.current(args.solicitationId).map((file) => file.id);
-      if (prior.made !== MADE || JSON.stringify(prior.fileIds) !== JSON.stringify(current))
+      if (
+        prior.priority !== ledger.profile().priority ||
+        prior.made !== MADE ||
+        JSON.stringify(prior.fileIds) !== JSON.stringify(current)
+      )
         return { stood: false };
       ledger.saveBrief(args.runId, args.solicitationId, last, now());
       return { stood: true };

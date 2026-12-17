@@ -68,6 +68,8 @@ export interface Routed {
 
 /** The brief as kept: every item points at the claims, and so the passages, behind it. */
 export interface Brief {
+  tree?: import("./decision.ts").DecisionTree;
+  priority?: string;
   /** Exact versions in packet order. Older briefs without this list must be regenerated. */
   fileIds?: string[];
   solicitation: Sourced<Reply["solicitation"]>;
@@ -101,7 +103,10 @@ export interface Brief {
 function sourced(
   reply: Reply,
   evidence: Evidence[],
-): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing" | "fileIds"> {
+): Omit<
+  Brief,
+  "coverage" | "made" | "gaps" | "supplied" | "routing" | "fileIds" | "tree" | "priority"
+> {
   const ids = (numbers: number[]) => [
     ...new Set(numbers.flatMap((n) => evidence[n - 1]?.claimIds ?? [])),
   ];
