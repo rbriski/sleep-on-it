@@ -116,7 +116,7 @@ Both apps call the Reader and Checker in `kit/clerks/quotes.ts`. The Reader
 uses supplied text or a page fetched for that call, parses each claim once,
 and checks whether the quote occurs on the page. A match cannot cut through
 a word or number. The Checker accepts only an explicit boolean true for
-support. Each app supplies its own prompts and model size. Bid Desk also
+support. Each app supplies its own prompts and model size. Bid Deck also
 keeps each claim's site, event and time beside the passage that produced it.
 Comparing documents and writing conclusions remain specific to each app.
 
@@ -127,8 +127,8 @@ pages, the record of runs and steps, and the wrapper every job runs in. It
 knows nothing about research and never imports from an app
 (`test/kit/kit.test.ts` holds it to that). `apps/sleep-on-it/` is this app: its
 workflows, clerks, prompts, ledger and screens. `apps/bid-desk/` is a second
-app on the same kit, with its own workflow, clerks, prompts and ledger and no
-screens yet; it is described in
+app on the same kit. Bid Deck has its own Electron shell, host, screens,
+workflow and ledger. See
 [apps/bid-desk/docs/how-it-is-built.md](../apps/bid-desk/docs/how-it-is-built.md).
 The apps never import from each other (the same test holds them to that).
 Tests are sorted the same way: `test/kit/`, `test/sleep-on-it/`,
@@ -152,7 +152,10 @@ Tests are sorted the same way: `test/kit/`, `test/sleep-on-it/`,
 | sleep-on-it/research | `apps/sleep-on-it/research/activities.ts`, `apps/sleep-on-it/research/clerks.ts`, `apps/sleep-on-it/research/policy.ts`, `apps/sleep-on-it/research/prompts.ts`, `apps/sleep-on-it/research/report.ts`, `apps/sleep-on-it/research/types.ts`, `apps/sleep-on-it/research/worker.ts`, `apps/sleep-on-it/research/workflows.ts` | The research workflows, their activities (one small job each), the clerks, prompts, the policy of which model does which job, and the worker that runs them. | Talk to the model except through providers, or put what was found into Temporal history. |
 | sleep-on-it/store | `apps/sleep-on-it/store/store.ts` | The app database: runs, steps, and the ledger of sub-questions, pages, claims and sections; decisions; reports. | Decide behaviour. |
 | sleep-on-it/ui | `apps/sleep-on-it/ui/app.ts`, `apps/sleep-on-it/ui/clerks.ts`, `apps/sleep-on-it/ui/format.ts`, `apps/sleep-on-it/ui/graph.ts`, `apps/sleep-on-it/ui/markdown.ts` | The screens: rendering state and sending commands. | Decide what is allowed or call anything but the preload bridge. |
-| bid-desk/desk | `apps/bid-desk/desk/activities.ts`, `apps/bid-desk/desk/brief.ts`, `apps/bid-desk/desk/checklist.ts`, `apps/bid-desk/desk/desk.ts`, `apps/bid-desk/desk/ledger.ts`, `apps/bid-desk/desk/policy.ts`, `apps/bid-desk/desk/prompts.ts`, `apps/bid-desk/desk/types.ts`, `apps/bid-desk/desk/worker.ts`, `apps/bid-desk/desk/workflows.ts` | Bid Desk: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule. | Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app. |
+| bid-desk/shell | `apps/bid-desk/shell/main.ts`, `apps/bid-desk/shell/preload.ts` | Bid Deck window, local file dialogs, public page reader and IPC. | Make bid decisions or expose desktop APIs directly to the renderer. |
+| bid-desk/host | `apps/bid-desk/host/demo.ts`, `apps/bid-desk/host/host.ts`, `apps/bid-desk/host/protocol.ts`, `apps/bid-desk/host/view.ts` | Bid Deck commands, source checks, scheduling, access and view state. | Import Electron or another app. |
+| bid-desk/ui | `apps/bid-desk/ui/app.ts` | Bid Deck screens and user commands. | Grant authority, read files or call anything outside the preload bridge. |
+| bid-desk/desk | `apps/bid-desk/desk/activities.ts`, `apps/bid-desk/desk/brief.ts`, `apps/bid-desk/desk/checklist.ts`, `apps/bid-desk/desk/desk.ts`, `apps/bid-desk/desk/ledger.ts`, `apps/bid-desk/desk/policy.ts`, `apps/bid-desk/desk/portfolio.ts`, `apps/bid-desk/desk/prompts.ts`, `apps/bid-desk/desk/types.ts`, `apps/bid-desk/desk/worker.ts`, `apps/bid-desk/desk/workflows.ts` | Bid Deck: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule. | Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app. |
 <!-- structure:layers:end -->
 
 Only `apps/sleep-on-it/shell/` and `kit/desktop/` import Electron. Everything else takes what it needs as

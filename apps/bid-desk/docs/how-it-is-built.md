@@ -1,11 +1,49 @@
-# Bid Desk: how it is built
+# Bid Deck: how it is built
 
 The product is described in [Bid-Desk.md](Bid-Desk.md). This page says what exists in
 code today and how it works. It is the second app on the kit that Sleep On It runs on.
 
-## What exists today
+## Use the desktop app
 
-No screens yet. The first milestone is the spec's own test cases
+From the repo root with Node 22.22.1, run `npm ci`, `npm run fetch:temporal` and
+`npm run deck`. The internal directory and evaluation commands retain the original
+`bid-desk` spelling. The desktop product has its own data directory and version.
+`npm run deck:build` builds the shell and the bundled worker for a packaging check.
+
+1. Select **Explore demo** to inspect three fictional projects without signing in.
+   In **Operations**, unlock the sample manager and inspect the two earlier calls.
+   Approve their assignment rule with a reason. The third project gets an assignment
+   and the cost question stays open. Quitting clears the demo.
+2. In **Company workspace**, set the trades and bidding role before the first packet.
+   Those fields determine which claims are read and become fixed once checks begin.
+   Store the manager passphrase safely. It controls edits and rule approval locally.
+   The SQLite ledger and PDFs rely on the protection of your OS account.
+3. Connect ChatGPT. Checking a packet sends its text to the connected model. Only
+   submit documents you can share. Use one procurement per packet. Add public PDF
+   URLs oldest first or attach local PDFs. Reference links stay outside the check.
+4. **Today** lists dates in Pacific time. **Bid briefs** shows passages, changes,
+   unavailable pages and a check receipt. Open a citation to inspect the kept page.
+   Record a decision and choose which section should trigger another review.
+   **Decisions** lists unresolved questions and assignments. Export saves a text checklist.
+5. Keep the app running and computer awake for scheduled work. A board check finds
+   candidate links on a public page. Review each lead before adding it. Nightly checks
+   start at midnight Pacific. A four-hour schedule runs from the last attempt.
+   Archive a job to stop reminders. Notifications are local to this computer.
+
+## Limits of v1
+
+Manually check the district site, latest addenda, dates and qualification documents
+before acting. Board discovery can miss links, including those behind forms. Group
+documents yourself, even when two opportunities share a number. Download and unpack
+archives separately. Text extraction can miss diagrams, scans and tables. The app
+does not perform OCR, contact districts, send messages to owners, pay or submit bids.
+The review budget is time per packet. It cannot guarantee a complete read.
+Qualification notes are available for comparison by the estimator. No rule certifies
+eligibility. A changed section can reopen review even if only its wording changed.
+
+## Live case checks
+
+Run the original packet cases
 ([Bid-Desk-Cases.json](Bid-Desk-Cases.json)) run from the command line:
 
 ```bash
@@ -16,8 +54,9 @@ npm run bid-desk:cases                 # score every saved brief against the spe
 ```
 
 The scorer breaks each expected outcome into conditions written from the spec's wording
-and checks them in code against the brief and its passages. A condition on something the
-desk does not do yet is reported as "not built", never as passed.
+and checks them in code against the brief and its passages. Conditions outside the single-packet CLI are
+reported as "not built" in this scorer. Desktop tests separately exercise reminders,
+decision reopening, reference links and distinct posting identities.
 
 The fetched PDFs are the districts' files and stay in `.data/bid-desk/`, outside git.
 Each brief is printed with the passage behind every item and saved under
@@ -46,7 +85,7 @@ requirements, precedence and completeness. A topic can be added and measured wit
 
 The Reader and Checker share their implementation with Sleep On It in
 `kit/clerks/quotes.ts`. The apps supply different instructions for their
-documents. Bid Desk keeps the site, event and time from each individual
+documents. Bid Deck keeps the site, event and time from each individual
 claim, even if two claims quote the same passage.
 
 The workflow schedules seven independent jobs for solicitation identity,
@@ -70,7 +109,7 @@ then writes a fresh brief while reusing the checked claims.
 
 ### Checking the shared Checker
 
-`npm run eval -- --bid-desk` runs both models with the Bid Desk prompt on
+`npm run eval -- --bid-desk` runs both models with the Bid Deck prompt on
 24 synthetic examples in `evals/bid-checker.jsonl`. Each passage has one
 supported claim and one near miss, such as confusing a public reading time
 with a submission deadline. This small set checks specific errors and cannot
@@ -131,10 +170,3 @@ The spec's manager replay (steps A to F and its four independent checks) is
 `test/bid-desk/policy.test.ts`. The whole loop through the workflow (two estimator calls
 on two packets, one approval, the third packet routed by the rule with its cost question
 still open) is the "third job" test in `test/bid-desk/packet.test.ts`.
-
-## Not built yet
-
-The four screens and a Mac build; finding solicitations on district sites; nightly and
-four-hourly watching; files inside ZIPs; reading scans and drawings; reminders and
-alerts; reopening a decision when the fact it rested on changes; splitting two
-procurements that share a number.

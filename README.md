@@ -12,14 +12,17 @@ laptop going to sleep, and leaves you three things in the morning:
 - a short list of decisions it parked for you, each with the assumption it used
   in the meantime. Answer them and it finishes the report.
 
-Status: early development. It runs from source on a Mac. An installable app can be
-built (see [docs/packaging.md](docs/packaging.md)); there is no public download yet.
+[Download Sleep On It 0.5.0 for Mac or Windows](https://github.com/rbriski/sleep-on-it/releases/tag/v0.5.0).
+See [packaging](docs/packaging.md) for the build process.
 
-This repository also holds **Bid Desk**, a second app built on the same
-foundation (`kit/`). It reads school districts' bid packets for a specialty
-contractor and writes a brief in which every item rests on a quoted passage.
-It has no screens yet; see
-[apps/bid-desk/docs/how-it-is-built.md](apps/bid-desk/docs/how-it-is-built.md).
+## Bid Deck
+
+Bid Deck is a separate desktop app for reviewing school district bids. Run
+`npm run deck` after the setup below. Choose **Explore demo** for three fictional
+projects, or set up the company and connect ChatGPT to check your own PDFs.
+The apps share the Reader and Checker in `kit/`. Each keeps its own local data.
+
+[Bid Deck setup, limits and evaluation](apps/bid-desk/docs/how-it-is-built.md)
 
 ## How it works
 

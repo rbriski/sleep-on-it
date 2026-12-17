@@ -44,9 +44,12 @@ installs, upgrades and uninstalls and that the app's main process stays up for
 says what Bob must check by hand. Do not file a Windows request just to try
 something.
 
-Sleep On It is the only app packaged. If Bid Desk is packaged later it gets
-its own requests, naming the app, its package command, its folder and
-launcher, and its own version. One request never covers two apps.
+Each request covers one app. Sleep On It uses the root package and lockfile.
+Bid Deck uses only the version in `apps/bid-desk/package.json` and has no
+separate lockfile. Use `npm run deck:mac -- --release` and `npm run deck:win`
+for Bid Deck. Its output is under `release/bid-deck/` and its Windows launcher
+is `Bid Deck.exe`. Scope release tags to `bid-deck-v<version>` for this app
+so the Sleep On It release sequence remains independent.
 
 ## Versions
 
