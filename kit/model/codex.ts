@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { systemEnvironment } from "../engine/process.ts";
@@ -69,13 +70,21 @@ interface Event {
   type?: string;
   message?: string;
   error?: { message?: string };
-  item?: { type?: string; text?: string; action?: { type?: string } };
+  item?: { type?: string; text?: string; query?: string; action?: { type?: string } };
 }
 
 export function codexSearch(options: CodexOptions): ModelClient {
   const model = options.model.split("/").slice(1).join("/") || options.model;
   const complete = async (request: ModelRequest): Promise<ModelReply> => {
     shareSignIn(options);
+    const format: string[] = [];
+    if (request.outputSchema) {
+      const json = JSON.stringify(request.outputSchema);
+      const name = createHash("sha256").update(json).digest("hex");
+      const path = join(options.home, `response-${name}.json`);
+      if (!existsSync(path)) writeFileSync(path, json, { mode: 0o600 });
+      format.push("--output-schema", path);
+    }
     const args = [
       ...(options.leadingArgs ?? []),
       "--search",
@@ -90,6 +99,7 @@ export function codexSearch(options: CodexOptions): ModelClient {
       join(options.home, "workspace"),
       "-m",
       model,
+      ...format,
       "--json",
       "-",
     ];
@@ -143,7 +153,9 @@ export function codexSearch(options: CodexOptions): ModelClient {
     const text = items.filter((item) => item.type === "agent_message").at(-1)?.text ?? "";
     if (!text.trim()) throw new ModelError("temporary", "The search sent an empty reply.");
     const searches = items.filter(
-      (item) => item.type === "web_search" && item.action?.type === "search",
+      (item) =>
+        item.type === "web_search" &&
+        (item.action?.type === "search" || (!item.action && !!item.query)),
     ).length;
     return { text, costUsd: 0, searches, pages: [] };
   };

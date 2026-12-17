@@ -417,14 +417,21 @@ export function createActivities({
             question(args.runId),
             sub.text,
             supported(args.runId, sub.id),
-            args.searched,
+            [sub.text, ...args.searched],
           );
           const reply = parseJson(await ask(model, "gap-finder", "gap", prompt), gapReply);
-          const known = new Set(args.searched.map((query) => query.trim().toLowerCase()));
-          const searches = reply.searches
-            .map((query) => query.trim())
-            .filter((query) => query && !known.has(query.toLowerCase()));
-          return { searches: searches.slice(0, MOST_NEW_SEARCHES) };
+          const known = new Set(
+            [sub.text, ...args.searched].map((query) => query.trim().toLowerCase()),
+          );
+          const searches: string[] = [];
+          for (const query of reply.searches) {
+            const key = query.trim().toLowerCase();
+            if (!key || known.has(key)) continue;
+            known.add(key);
+            searches.push(query.trim());
+            if (searches.length === MOST_NEW_SEARCHES) break;
+          }
+          return { searches };
         },
       );
     },
@@ -647,11 +654,12 @@ export function createActivities({
                   ...unsettled.filter((matter) => matter.coverage === "thin"),
                 ].slice(0, prompts.MOST_NEW_PARTS)
               : [];
+          const backed = new Set(supported(args.runId).map((claim) => claim.subId));
           const prompt = prompts.nextPrompt(
             question(args.runId),
             findingsOf(store.report(args.runId, "draft") ?? ""),
             store.parked(args.runId),
-            parts.map((part) => part.text),
+            parts.map((part) => ({ text: part.text, backed: backed.has(part.id) })),
             args.aim,
             open.map((matter) => matter.text),
             askedFor(args.runId),

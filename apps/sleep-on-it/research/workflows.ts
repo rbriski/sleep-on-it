@@ -202,8 +202,10 @@ export async function partRun(input: PartInput): Promise<void> {
             return optional(stepId, () => small.check({ runId, stepId, claimId }));
           }),
         );
-        // A round that established nothing new means more of the same would not either.
-        if (!checked.some((result) => result?.supported)) break;
+        // A broad opening question can miss every source. Give the gap finder one
+        // chance to split it up. Later dry rounds and rejected claims still stop.
+        const emptyStart = round === 1 && pageIds.length === 0;
+        if (!emptyStart && !checked.some((result) => result?.supported)) break;
         if (round === input.rounds || !researching()) break;
         const stepId = `${subId}:gap:r${round}`;
         const gaps = await optional(stepId, () => large.gap({ runId, stepId, subId, searched }));

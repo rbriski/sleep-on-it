@@ -8,6 +8,8 @@ export interface ModelRequest {
   prompt: string;
   /** Let the model search the web for this request. Searches go through Codex. */
   search: boolean;
+  /** JSON Schema for the final answer from Codex search. */
+  outputSchema?: object;
   /** Let the model fetch web pages it is given, and nothing else. */
   read?: boolean;
   /** Large when left out. */

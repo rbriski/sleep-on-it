@@ -143,6 +143,8 @@ export interface Receipt {
   retries: number;
   sleeps: number;
   searches: number;
+  searchJobs: number;
+  withoutNewPages: number;
   /** Pages read. */
   sources: number;
   claims: number;
@@ -641,6 +643,9 @@ export class Store extends RunLog<StepKind> {
     if (!run) return undefined;
     const [totals] = this.rows(
       `SELECT COUNT(*) AS steps, COALESCE(SUM(attempts - 1), 0) AS retries,
+              COUNT(*) FILTER (WHERE kind = 'find' AND status IN ('done','failed')) AS jobs,
+              COUNT(*) FILTER (WHERE kind = 'find' AND (status = 'failed' OR
+                (status = 'done' AND json_array_length(result, '$.pageIds') = 0))) AS dry,
               COALESCE(SUM(searches), 0) AS searches, COALESCE(SUM(cost_usd), 0) AS cost
        FROM steps WHERE run_id = ?`,
       runId,
@@ -667,6 +672,8 @@ export class Store extends RunLog<StepKind> {
       retries: totals.retries as number,
       sleeps: wakes.n as number,
       searches: totals.searches as number,
+      searchJobs: totals.jobs as number,
+      withoutNewPages: totals.dry as number,
       sources: read.n as number,
       claims: claims.n as number,
       supported: claims.supported as number,

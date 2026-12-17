@@ -61,7 +61,12 @@ question. The parent plans the parts, starts the children, then finds the
 decisions that are the owner's, writes the report around the children's
 sections, and waits for the owner's answers. Each child searches, reads every
 new page, checks every claim, asks what is still missing, and repeats for a
-bounded number of rounds. A page that will not load is tried once more. Before
+bounded number of rounds. Codex gets a JSON Schema for the list of pages.
+A malformed reply fails the step and uses the normal retry policy. When the
+first round adds no pages and another round is available, the gap finder
+can propose up to three narrower searches. It sees the opening question
+and all previous searches. A later round without a new supported claim
+ends the part. A page that will not load is tried once more. Before
 writing its section the child has a model name pairs of checked claims that
 look contradictory, and each pair is compared with its two passages; confirmed
 contradictions are recorded and must be stated in the section and the report.
@@ -78,7 +83,8 @@ widening looks below are sent to the unsettled ones first.
 Overnight the parent then loops until the deadline: it adds a part for each
 answer the owner might give to a decision, asks a model to read the findings
 and name further parts, researches them as more children, and rewrites the
-report. Code alternates what the model is asked for: sides of the question not
+report. The Director sees which earlier parts produced supported claims
+so it can revisit unanswered questions from another angle. Code alternates what the model is asked for: sides of the question not
 yet covered, then what would found the findings better (depth on the
 recommendation, rivals, what is missing, a second source). Three loops in a
 row that add nothing end the night early. The report is laid out by code

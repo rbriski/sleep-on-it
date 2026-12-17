@@ -48,7 +48,13 @@ bed it starts on its own and keeps the questions for later. After every draft, e
 item on that list is held against the findings and marked covered, thin or
 not covered; the report's receipt says how many are covered.
 
-Overnight, the first report is only the start. The app reads its own draft and
+Overnight, if the first search for part of the question returns no pages,
+the app can try up to three narrower searches in the next round. For example,
+a local market question might lead to separate searches for purchasing
+records, establishment counts and competitors’ prices. When planning more
+work, the app sees which earlier questions still have no supported claims.
+
+The first overnight report is only the start. The app reads its own draft and
 looks further, turn about in two ways. One look widens it: first whatever on
 the list the findings do not cover yet, then sides of the question nobody
 listed. The next

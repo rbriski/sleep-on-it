@@ -20,7 +20,7 @@ No research has been done yet. Work out what a thorough answer would have to cov
 
 First name 3 to 5 kinds of people (roles, never named individuals) who would each look at this question differently and know something the others do not: for example someone who has done it, a specialist in the subject, someone who has seen it go wrong, someone who watches the cost. Then, thinking as each of them in turn, list what they would want settled before the owner acts, whether or not the owner mentioned it: the conditions and timing that affect the answer, what it is like in practice, what commonly goes wrong, the costs, and the main alternatives.
 
-Merge these into 10 to ${MOST_MATTERS} matters, most important first. Each is a short plain phrase that names its subject, and no two overlap.
+Lead with what the owner explicitly wants investigated. Separate central issues that require different evidence, such as local demand, competition and prices in a market analysis. Merge these into 10 to ${MOST_MATTERS} matters, most important first. Each is a short plain phrase that names its subject, and no two overlap.
 
 Last, say what the owner asked to be handed: the 1 to ${MOST_ASKED_FOR} things they should have in hand at the end, each named in a few words by its form (for example a recommendation with reasons, a side-by-side comparison, a step-by-step plan, a schedule, a shortlist, a cost estimate). Take them from the owner's own words first; add one only if the owner could not act without it.
 
@@ -59,7 +59,7 @@ ${matters.map((matter, index) => `${index + 1}. ${matter}`).join("\n") || "(noth
 What the owner was asked first:
 ${decisionsListed(asked) || "(nothing)"}
 
-Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Do not invent a specific the owner has not given: where the question and their answers leave something unnamed, keep the sub-questions general on that point. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
+Give the main subject of the requested analysis its own questions before covering secondary decisions. Avoid packing independent lines of inquiry into one search. Break this into 4 to 10 sub-questions that, answered well, would let you write a useful, specific answer. Each must be answerable with web research and must stand on its own (name the subject; never write "it" or "the above"). Between them they must take up every matter listed above, and gather what is needed to produce each thing the owner asked to be handed; one sub-question can take several. Honour what the owner decided, and go by what is assumed where they have not answered. Do not invent a specific the owner has not given: where the question and their answers leave something unnamed, keep the sub-questions general on that point. Cover what a thoughtful person would want checked: the options, costs, risks, and what could change the answer.
 
 Reply with JSON only. "covers" has one list for each sub-question, in the same order: the numbers of the matters that sub-question takes up. Name a matter only where the sub-question really asks about it.
 {"topics": ["sub-question", "..."], "covers": [[1, 4], [2]]}`;
@@ -113,6 +113,7 @@ ${supported.map((claim, i) => `${i + 1}. ${claim.text}`).join("\n") || "(nothing
 Searches already made for this part:
 ${searched.map((query) => `- ${query}`).join("\n")}
 
+${supported.length === 0 ? "The first search yielded no evidence. Break the question into narrow searches for different public sources. Keep the location and subject in each. For market questions, try local purchasing awards, establishment counts, and competitors’ published services or rates separately. Separate what public evidence can establish from what only the seller or owner knows." : ""}
 Is anything important still missing to answer this part well: a figure nobody gave, only one side of a disagreement, a seller's claim with no independent source, an obvious option not covered? If so, give up to 3 new web searches, each a full question that stands on its own and differs in substance from the searches already made. If what is established is enough, or the missing piece is something no web page will hold (a price for exact dates, live availability, what a business will promise), give none.
 
 Reply with JSON only:
@@ -294,7 +295,7 @@ export function nextPrompt(
   question: string,
   findings: string,
   parked: Parked[],
-  parts: string[],
+  parts: { text: string; backed: boolean }[],
   aim: Aim,
   /** Matters a thorough answer should cover that the findings do not settle. */
   open: string[] = [],
@@ -319,12 +320,14 @@ ${findings || "(none yet)"}
 Decisions:
 ${decisionsListed(parked) || "(none)"}
 
-Parts of the question already researched:
-${parts.map((part) => `- ${part}`).join("\n")}
+Parts attempted so far:
+${parts.map((part) => `- ${part.backed ? "Some supported claims" : "No supported claims"}: ${part.text}`).join("\n")}
+
+A part with no supported claims is still open. Prioritize the central question if evidence for it is missing. Revisit it through narrower questions about different records, sources or measurable indicators. An unsuccessful search says nothing about whether the underlying opportunity exists.
 
 There is time left tonight. ${ask}
 
-Each part is a full question that stands on its own (name the subject) and differs in substance from every part already researched. Leave out anything only the owner or a phone call can settle. If nothing would improve the findings, give none.
+Each part is a full question that stands on its own (name the subject) and pursues evidence the earlier attempts did not establish. Leave out anything only the owner or a phone call can settle. If nothing would improve the findings, give none.
 
 Reply with JSON only:
 {"parts": [{"kind": "${aim === "wider" ? "aspect" : "depth"}", "text": "..."}]}`;
@@ -387,6 +390,8 @@ export function findPrompt(question: string, subquestion: string): string {
 
 Search the web for pages that would help answer this part of it:
 """${subquestion}"""
+
+Use web search now. For a broad question, run separate queries for its most important components. If an exact match is scarce, search for one component at a time. Include sources that establish part of the answer even if no page addresses the whole question. Keep the original geography clear and distinguish nearby or wider benchmarks in the title.
 
 Give up to 8 pages worth reading in full, the most useful first. Prefer primary sources (the maker, the operator, the regulator, the study itself) and independent reviewers over resellers and listicles. Include pages that might disagree with each other. Give each page's own address, not a search result address. Give only addresses that your search returned, copied exactly; never write an address from memory or work one out from a site's name. Do not answer the question.
 
