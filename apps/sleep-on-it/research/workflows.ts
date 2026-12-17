@@ -219,7 +219,7 @@ export async function partRun(input: PartInput): Promise<void> {
         await Promise.all(
           (sifted?.pairs ?? []).map(({ a, b }) => {
             const stepId = `compare:${a}|${b}`;
-            return optional(stepId, () => small.compare({ runId, stepId, a, b }));
+            return optional(stepId, () => large.compare({ runId, stepId, a, b }));
           }),
         );
       }

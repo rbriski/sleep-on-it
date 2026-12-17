@@ -43,7 +43,7 @@ Each job is one model call. The app calls the roles "clerks".
 | Checker | one claim and its quote | supported: yes or no | small |
 | Gap-finder | one part and its supported claims | up to 3 new searches, or none | large |
 | Sifter | one part's supported claims | up to 12 pairs that might contradict each other | large |
-| Comparer | two claims from different pages | conflict, agree or unrelated, with a note | small |
+| Comparer | two claims from different pages | conflict, agree or unrelated, with a note | large |
 | Writer | one part's supported claims and conflicts | that part's section, every fact cited | large |
 | Decider | all sections | up to 3 choices only the owner can make, each with an assumption | large |
 | Director | the report's findings and the parts so far | up to 6 new parts to research | large |
@@ -306,7 +306,7 @@ of 2026-12-11:
 | Checker | small | 209 labelled pairs: wrong "supported" 1 time in 96; finds 95 of 101 good claims |
 | Reader | small | 47 pages: 92% of its quotes were on the page (large: 100%); the rest are dropped by code |
 | Searcher | small | two live searches returned 8 real pages each; not compared with the large model |
-| Comparer | small | 364 labelled pairs (2026-12-16): agrees with the label on 67%; of 88 it called conflicts, 29 are; found 29 of 37 real ones. Not good enough yet |
+| Comparer | large | 364 labelled pairs (2026-12-16): large agrees with the label on 78%, small on 67%; large finds 35 of 37 real conflicts, small 29 |
 | Planner | large | blind trial: large better in 4 of 5 |
 | Gap-finder | large | blind trial: large better in 5 of 5 |
 | Writer | large | blind trial: large better in 7 of 8; small stated more that nothing backed |
@@ -328,6 +328,7 @@ The scripts that produce these numbers:
 | `npm run eval` | the Checker, against `evals/checker.jsonl` |
 | `npm run eval:collect` | the Reader, on saved pages |
 | `npm run eval:compare -- <run> [small]` | the Sifter and Comparer, on a stored run |
+| `npm run eval:comparer -- [small\|large]` | the Comparer, against `evals/comparer.jsonl` |
 | `npm run eval:clerks` | the large-model jobs, on both models, for blind judging |
 | `npm run eval:proof -- <folder>` | the Proofreader, on sections from `eval:clerks` |
 
@@ -335,9 +336,10 @@ The scripts that produce these numbers:
 
 - The Searcher has never been compared with the large model, and whether the
   Reader's claims are as useful as the large model's is not scored.
-- The Comparer calls a conflict too readily: against 364 labelled pairs, only 29
-  of its 88 conflicts are ones. The labels came from one model, with ten read by
-  hand. The scoring was done by hand from `evals/work`; it has no command yet.
+- The Comparer still calls a conflict too readily: against 364 labelled pairs,
+  35 of the large model's 74 conflicts are ones by the labels. The labels came
+  from one model and are strict; some "false" conflicts are differences a reader
+  would want to see. `npm run eval:comparer` reproduces the score.
 - The Sifter's misses: how many real contradictions it never proposes.
 - The Decider and Director rest on three cases each.
 - The rewriting after a failed check has been tested only against stand-in

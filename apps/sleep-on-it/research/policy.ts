@@ -93,15 +93,14 @@ export const policy: Record<Clerk, Row> = {
       "were the same ones.",
   },
   comparer: {
-    size: "small",
+    size: "large",
     evidence:
-      "2026-12-11, the same 140 pairs: 58 called conflicts, 42 agreeing, 40 unrelated. Read " +
-      "by their notes only, about one in six of the conflicts compared different products " +
-      "or routes; the prompt now names that case. 2026-12-16, 364 pairs from two runs " +
-      "labelled blind by a frontier model (ten disagreements read by hand, two or three " +
-      "of them arguable): it agreed with the label on 245 (67%). Of 88 it called " +
-      "conflicts the labels call 29 conflicts, 34 unrelated and 25 agreeing; it found 29 " +
-      "of 37 labelled conflicts. It calls a conflict too readily; not yet fixed.",
+      "2026-12-16, 364 pairs from two real runs, labelled blind by a frontier model " +
+      "(evals/comparer.jsonl; npm run eval:comparer): large agreed with the label on 285 " +
+      "(78%), small on 245 (67%). Of the conflicts each called, the labels agree on 35 of " +
+      "74 for large and 29 of 88 for small; large found 35 of the 37 labelled conflicts, " +
+      "small 29. The labels are strict: of seven large-model conflicts labelled " +
+      '"agree" and read by hand, about four are differences a reader would want to see.',
   },
   proofreader: {
     size: "large",
@@ -232,7 +231,7 @@ export const duties: [Clerk, Duty][] = [
       given: "Two claims, from different pages",
       returns: "Conflict, agree or unrelated, with a note saying why",
       checkedBy:
-        "A scored test on 364 labelled pairs, which it does not pass yet: of 88 it called conflicts, the labels agree on 29. It found 29 of the 37 real ones.",
+        "A scored test on 364 labelled pairs: it finds 35 of the 37 real conflicts, but about half of what it calls a conflict the labels do not.",
       steps: ["compare"],
     },
   ],
