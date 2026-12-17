@@ -101,7 +101,7 @@ export interface Brief {
 function sourced(
   reply: Reply,
   evidence: Evidence[],
-): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing"> {
+): Omit<Brief, "coverage" | "made" | "gaps" | "supplied" | "routing" | "fileIds"> {
   const ids = (numbers: number[]) => [
     ...new Set(numbers.flatMap((n) => evidence[n - 1]?.claimIds ?? [])),
   ];
