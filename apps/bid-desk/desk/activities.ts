@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { ApplicationFailure } from "@temporalio/activity";
 import { z } from "zod";
-import { claimsIn, jsonIn, plain, quoteOnPage } from "../../../kit/clerks/quotes.ts";
+import {
+  checkSupport,
+  jsonIn,
+  plain,
+  quoteOnPage,
+  readClaims,
+} from "../../../kit/clerks/quotes.ts";
 import type { Fetched } from "../../../kit/files/files.ts";
 import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
@@ -172,29 +178,27 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       const label = `Reading for ${topic.id}: ${file.title}, page ${page.number}`;
       return step({ ...args, kind: "read", label }, async (client) => {
         const { trades } = ledger.profile();
-        const reply = await ask(
+        const { claims: read } = await readClaims(
           client,
-          "read",
-          "small",
-          prompts.readPrompt(page.text, topic, trades),
+          {
+            system: prompts.system,
+            size: "small",
+            prompt: prompts.readPrompt(page.text, topic, trades),
+          },
+          page.text,
+          MOST_CLAIMS,
+          (claim, item) => ({ ...claim, site: item.site, event: item.event, when: item.when }),
         );
-        // A quote that is not on the page is dropped here, whatever the model says of it.
-        const kept = claimsIn(reply, page.text, MOST_CLAIMS).filter((claim) => claim.onPage);
-        const more = (
-          (jsonIn(reply) as { claims?: Record<string, unknown>[] } | undefined)?.claims ?? []
-        ).filter((claim) => typeof claim?.quote === "string");
         const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-        const found = kept.map((claim) => {
-          const whole = more.find((one) => one.quote === claim.quote && one.text === claim.text);
-          return {
+        const found = read
+          .filter((claim) => claim.onPage)
+          .map((claim) => ({
             text: claim.text,
             quote: claim.quote,
-            // A site is taken only as the page writes it; one the page does not name is dropped.
-            site: named(text(whole?.site), page.text),
-            event: text(whole?.event),
-            when: text(whole?.when),
-          };
-        });
+            site: named(text(claim.site), page.text),
+            event: text(claim.event),
+            when: text(claim.when),
+          }));
         const claims = ledger.addClaims(page, file.solicitationId, topic.id, found);
         return { claimIds: claims.map((claim) => claim.id) };
       });
@@ -206,15 +210,13 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       if (!claim) throw missing(`claim ${args.claimId}`);
       return step({ ...args, kind: "check", label: `Checking: ${claim.text}` }, async (client) => {
         const page = pageOf(claim.pageId);
-        const reply = await ask(
-          client,
-          "support",
-          "small",
-          prompts.supportPrompt(claim.text, claim.quote),
-        );
         const supported =
           quoteOnPage(claim.quote, page.text) &&
-          (jsonIn(reply) as { supported?: unknown } | undefined)?.supported === true;
+          (await checkSupport(client, {
+            system: prompts.system,
+            size: "small",
+            prompt: prompts.supportPrompt(claim.text, claim.quote),
+          }));
         ledger.setClaimStatus(claim.id, supported ? "supported" : "unsupported");
         return { supported };
       });

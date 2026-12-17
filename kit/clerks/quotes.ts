@@ -1,3 +1,5 @@
+import type { ModelClient, ModelSize } from "../model/model.ts";
+
 /**
  * What every app's reader and checker share: a claim rests on a passage, and whether the
  * passage is really on the page is settled here by code, never by a model.
@@ -47,17 +49,39 @@ export function quoteOnPage(quote: string, page: string): boolean {
   return plain(page).includes(wanted);
 }
 
-/**
- * The claims in a reader's reply, each marked by whether its quote is on the page. A reply
- * that is not the JSON asked for gives none.
- */
-export function claimsIn(reply: string, page: string, most: number): Claim[] {
-  const found = (jsonIn(reply) as { claims?: unknown } | undefined)?.claims;
-  return (Array.isArray(found) ? found : [])
-    .filter(
-      (claim): claim is { text: string; quote: string } =>
-        typeof claim?.text === "string" && typeof claim?.quote === "string",
-    )
-    .slice(0, most)
-    .map(({ text, quote }) => ({ text, quote, onPage: quoteOnPage(quote, page) }));
+interface Job {
+  system: string;
+  prompt: string;
+  size: ModelSize;
+}
+
+/** One page, supplied by the app or fetched by the model. Keep each claim's
+ * extra fields with its quote so repeated passages need no second lookup. */
+export async function readClaims<T>(
+  model: ModelClient,
+  job: Job,
+  shown: string | undefined,
+  most: number,
+  project: (claim: Claim, raw: Record<string, unknown>) => T,
+) {
+  const reply = await model.complete({ ...job, purpose: "read", search: false, read: !shown });
+  const page = shown ?? reply.pages.map((fetched) => fetched.text).join("\n");
+  const found = (jsonIn(reply.text) as { claims?: unknown } | undefined)?.claims;
+  const fetched = !!page.trim();
+  const claims: T[] = [];
+  if (fetched && Array.isArray(found)) {
+    for (const item of found) {
+      if (claims.length >= most) break;
+      if (typeof item?.text !== "string" || typeof item.quote !== "string") continue;
+      const { text, quote } = item;
+      claims.push(project({ text, quote, onPage: quoteOnPage(quote, page) }, item));
+    }
+  }
+  return { fetched, claims, searches: reply.searches, costUsd: reply.costUsd };
+}
+
+/** Only an explicit boolean verdict counts as support. Checking never fetches a page. */
+export async function checkSupport(model: ModelClient, job: Job): Promise<boolean> {
+  const reply = await model.complete({ ...job, purpose: "support", search: false });
+  return (jsonIn(reply.text) as { supported?: unknown } | undefined)?.supported === true;
 }
