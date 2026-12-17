@@ -106,3 +106,16 @@ test("a public reading or a deadline to submit questions cannot become the bid d
   assert.equal(bidDeadline(events), events[2]);
   assert.equal(bidDeadline(events.slice(0, 2)), undefined);
 });
+
+test("copied questions group page numbers and omit internal claim labels", () => {
+  const [j] = sample();
+  assert.ok(j.brief);
+  j.brief.solicitation.number = "B-123 (claims 2, 60)";
+  const q = j.brief.open[0];
+  const source = j.sources[q.claimIds[0]];
+  j.sources.extra = { ...source, page: 3 };
+  const text = requestText(j, { ...q, claimIds: [...q.claimIds, "extra", "extra"] });
+  assert.match(text, /B-123/);
+  assert.doesNotMatch(text, /claims 2/);
+  assert.match(text, /pages 3, 5/);
+});
