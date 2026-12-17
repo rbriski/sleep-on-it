@@ -42,6 +42,7 @@ Qualification notes are available for comparison by the estimator. No rule certi
 eligibility. A changed section can reopen review even if only its wording changed.
 
 ## Live case checks
+[Read the v1 evaluation and outstanding cases](v1-evaluation.md).
 
 Run the original packet cases
 ([Bid-Desk-Cases.json](Bid-Desk-Cases.json)) run from the command line:
