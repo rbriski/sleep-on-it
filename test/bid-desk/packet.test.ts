@@ -587,3 +587,46 @@ test("a replacement keeps its place before addenda and an interrupted check cann
     await it.close();
   }
 });
+
+test("changing the decision priority rebuilds the recommendation and retains its cited paths", async () => {
+  const question = "Who covers the motor connections?";
+  const paths = [
+    { answer: "Our team", action: "resolve a question", reason: "Get a wiring quote." },
+    {
+      answer: "Electrical contractor",
+      action: "review for estimate",
+      reason: "Exclude the wiring.",
+    },
+  ];
+  const it = await desk({
+    topics: () => ["responsibility"],
+    claims: (page) => [{ text: firstLine(page), quote: firstLine(page) }],
+    brief: () => ({
+      scope: [
+        {
+          work: "Stage rigging motor connections",
+          by: "prime contractor",
+          site: "",
+          basis: "",
+          claims: [1],
+        },
+      ],
+      open: [{ question, why: "Avoid double pricing.", claims: [1] }],
+      recommendation: { action: "resolve a question", reason: "Confirm the trade.", claims: [1] },
+      tree: { question: 1, paths },
+    }),
+  });
+  try {
+    it.web.set(spec.url, pdf(body("The prime must supply stage rigging motor connections.")));
+    await it.check([spec]);
+    it.ledger.setProfile({ ...it.ledger.profile(), priority: "Pricing risk" });
+    const revised = await it.check([spec]);
+    const prompts = it.model.calls.filter((c) => c.purpose === "brief");
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1].prompt, /Decision priority: Pricing risk/);
+    assert.ok(prompts[1].prompt.includes(`1. ${question}`));
+    assert.deepEqual(revised.tree, { question: 1, paths });
+  } finally {
+    await it.close();
+  }
+});
