@@ -601,3 +601,25 @@ test("a preliminary decision presents the question once while the analyst consid
     assert.ok(panel.includes(`data-action="${action}" data-id="${q.question}"`));
   assert.match(panel, /Record answer/);
 });
+
+test("saved incomplete rates need an actual answer before the writer can use them", () => {
+  const s = { ...example(), demo: false, connected: true },
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const q = j.draft.cases[0];
+  q.options = [
+    "Authorize email [], text [], overages []",
+    "Authorize revised fixed fee [amount]",
+    "Include $___ per month",
+    "Offer $X per unit",
+    "Price TBD",
+    "Accept {price} for the build",
+  ].map((answer) => ({ answer, effect: "Set the rate." }));
+  const panel = () =>
+    workflow(s, j, "", q.question).split('id="decisions"')[1].split("</section>")[0];
+  assert.match(panel(), /Record answer/);
+  assert.doesNotMatch(panel(), /data-action="branch"|Authorize email|revised fixed fee/);
+  q.options.push({ answer: "Keep the approved $125 hourly rate", effect: "Use that rate." });
+  assert.equal(panel().match(/data-action="branch"/g)?.length, 1);
+  assert.match(panel(), /Keep the approved \$125 hourly rate/);
+});

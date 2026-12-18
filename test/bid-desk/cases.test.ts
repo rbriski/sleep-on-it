@@ -295,7 +295,10 @@ test("the analyst's bidder choices replace hypothetical outcomes on the primary 
             level: "blocking",
             sections: ["schedule"],
             title: "Service start",
-            options,
+            options: [
+              ...options,
+              { answer: "Reserve a lead starting [date]", effect: "Set the date." },
+            ],
             sources: [1],
           };
           return { text: JSON.stringify({ items: [item] }), searches: 0, pages: [], costUsd: 0 };
