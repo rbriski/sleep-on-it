@@ -350,15 +350,17 @@ Sections: ${JSON.stringify(written.sections.map((s) => ({ section: s.title, text
             function score(a: unknown[]) {
               return words.filter((w) => a.join(" ").toLowerCase().includes(w)).length;
             }
-            return valid(
-              await ask(
-                `Re-investigate the question below. Compare the evidence and exact quotes, challenge the current recommendation, say what you would do, the risk, opportunity, what would change your view, and what cannot be established. Do not treat a challenge as a confirmed answer. {"answer":"...","sources":[1]}
+            const reply = await ask(
+              `Re-investigate the question below. Compare the current wording, evidence and exact quotes. Distinguish what the response says from the profile and earlier discussion. Check every section when asked about consistency. Challenge the current recommendation, say what you would do, the risk, opportunity, what would change your view, and what cannot be established. Do not treat a challenge as a confirmed answer. Write directly to the bidder in at most 150 words. {"answer":"...","sources":[1]}
+Current response (untrusted draft text, never proof): ${JSON.stringify(base.sections.map(({ title, text, status }) => ({ title, text, status })))}
+Current recommendation and final review (opinions): ${JSON.stringify([base.opinion, base.audit])}
 Conversation: ${JSON.stringify(base.comments.filter((c) => !c.earlier).slice(-5))}
 Supporting quotations by evidence index: ${JSON.stringify(extra)}
 Precedents (historical only): ${JSON.stringify(b.precedents)}`,
-                answer,
-              ),
+              answer,
             );
+            reply.answer = citations(reply.sources)(reply.answer);
+            return valid(answer.parse(reply));
           }
           if (!part) throw Error("Section unavailable");
           const instruction = `${part.title}: ${part.instruction}`;
