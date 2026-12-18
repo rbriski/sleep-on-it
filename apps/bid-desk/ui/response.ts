@@ -21,11 +21,9 @@ function snippet(p: Part, j: Item, demo: boolean) {
     return `<span class="note-label">${esc(clerkName(p.clerk))} findings</span><span class="excerpt">${esc(p.findings.text)}</span>`;
   if (!p.text)
     return `<span class="skeleton" aria-hidden="true"><i></i><i></i><i></i></span><span class="placeholder">${esc(p.reason)}</span>`;
-  if (demo && j.id === "sample-2" && !p.manual && p.history.length) {
+  if (demo && !p.manual && p.history.length) {
     const lines = p.text.split("\n");
-    const base =
-      { scope: 1, terms: 1, pricing: 2, qualifications: 1, schedule: 2, submission: 3 }[p.id] ??
-      lines.length;
+    const base = p.history[0].text.split("\n").length;
     const extra = lines.slice(base);
     const before = p.history.at(-1)?.text.split("\n") ?? [];
     const addition = extra.find((line) => !before.includes(line)) ?? extra.at(-1);
@@ -39,11 +37,15 @@ function snippet(p: Part, j: Item, demo: boolean) {
 function preview(p: Part, j: Item, demo: boolean) {
   const text = `<span class="excerpt">${esc(p.text)}</span>`;
   if (p.manual) return text;
-  if (p.id === "pricing" && p.text.includes("  ")) {
+  const tabular = ["pricing", "schedule", "submission", "qualifications"].includes(p.id);
+  if (tabular && (!demo || p.id === "pricing") && /[ \t]{2,}/.test(p.text)) {
     const items = p.text
       .split("\n")
       .filter(Boolean)
-      .map((line) => line.split(/\s{2,}/));
+      .map((line) => {
+        const [label, ...values] = line.trim().split(/[ \t]{2,}/);
+        return [label, values.join(" · ")];
+      });
     if (items.length && items.every(([label, value]) => label && value))
       return items
         .slice(0, 5)
@@ -88,10 +90,7 @@ function preview(p: Part, j: Item, demo: boolean) {
       row("Addendum 1", "Required") +
       row("Signature", "By bidder")
     );
-  if (
-    ["pricing", "schedule", "submission", "qualifications"].includes(p.id) &&
-    p.text.includes("\n")
-  ) {
+  if (tabular && p.text.includes("\n")) {
     const lines = p.text.split("\n").filter(Boolean);
     return lines
       .slice(0, 4)

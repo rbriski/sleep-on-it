@@ -184,25 +184,35 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
     ],
   ] as const;
   const [name, title, body, n] = steps[frame];
-  const active: Stage["id"][][] = [
-    ["find", "match"],
-    ["collect", "screen", "read", "check"],
-    ["brief"],
-    ["scope", "qualifications", "terms", "estimating", "assess", "write"],
-    ["estimating", "assess", "write", "verify"],
-    ["verify", "audit"],
+  const active: Partial<Record<Stage["id"], string>>[] = [
+    { find: "District posting", match: j.brief?.scope[0]?.work || "Matching services" },
+    {
+      collect: "Reading the PDF",
+      screen: "Sorting by topic",
+      read: "Electrical connections",
+      check: "Page 5 · Addendum 1",
+    },
+    { brief: "Who prices the wiring?" },
+    {
+      scope: "Connection limits",
+      qualifications: "Mandatory site walk",
+      terms: "Addendum 1",
+      estimating: "Checking wiring costs",
+      assess: "Cost and risk",
+      write: `${n} sections drafted`,
+    },
+    {
+      estimating: j.id === "sample-0" ? "Quote Q-17 · $8,000" : "Supplier quote needed",
+      assess: "Pricing alternatives",
+      write: `${n} sections drafted`,
+      verify: "Dates and scope",
+    },
+    { verify: "Price and exceptions", audit: "Checking for omissions" },
   ];
   const visible = list.map((c): Stage => {
-    if (active[frame].includes(c.id))
-      return {
-        ...c,
-        status: "running",
-        note: c.id === "write" ? `${n} sections drafted` : `To ${c.handoff}`,
-      };
-    if (
-      active.slice(frame + 1).some((set) => set.includes(c.id)) ||
-      (c.id === "compare" && frame < 2)
-    )
+    const note = active[frame][c.id];
+    if (note) return { ...c, status: "running", note };
+    if (active.slice(frame + 1).some((set) => set[c.id]) || (c.id === "compare" && frame < 2))
       return { ...c, note: "Waiting", status: "waiting" };
     return c;
   });
