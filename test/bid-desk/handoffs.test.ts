@@ -582,3 +582,18 @@ test("proposing a start date cannot silently confirm the buyer's approval", () =
   q.opinion = undefined;
   assert.doesNotMatch(panel(), /data-action="branch"/);
 });
+
+test("a preliminary decision presents the question once while the analyst considers it", () => {
+  const s = { ...example(), demo: false, connected: true };
+  const j = s.jobs[0];
+  assert.ok(j.draft);
+  const q = j.draft.cases[0];
+  q.question = "Which products will you offer and stand behind?";
+  q.title = q.question;
+  q.opinion = undefined;
+  j.writing = "review";
+  const panel = workflow(s, j, "", q.question).split('class="callout')[1].split("</section>")[0];
+  assert.match(panel, /analyst is weighing alternatives/);
+  assert.equal(panel.split(q.question).length - 1, 1);
+  assert.match(panel, /Record answer/);
+});
