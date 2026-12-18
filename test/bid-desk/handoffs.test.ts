@@ -397,3 +397,48 @@ test("answer feedback survives clerk updates and distinguishes a draft from a ve
   };
   assert.match(draftPages(s, { ...actual, draft }), /5 drafted · 0 of 6 sections verified/);
 });
+
+test("automatic checks keep paired PDFs together within the three-file limit", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    const board = "https://public.example/bids";
+    db.setProfile({ ...db.profile(), business: { ...exampleBusiness, sources: [board] } });
+    const stack = {
+      engine: { client: { workflow: { start: async () => ({ result: async () => {} }) } } },
+    } as unknown as Stack;
+    const jobs: Job[] = [];
+    const search = finder(
+      db,
+      stack,
+      async () =>
+        ["High school", "Town hall"].flatMap((site, n) => [
+          { title: `${site} stage rigging 2027 - Legal Notice`, url: `${board}/${n}/notice.pdf` },
+          { title: `${site} stage rigging 2027 - Bid Documents`, url: `${board}/${n}/bid.pdf` },
+        ]),
+      () => false,
+      async (j) => {
+        jobs.push(j);
+      },
+    );
+    await search(false, true);
+    assert.equal(jobs.length, 1);
+    assert.deepEqual(
+      jobs[0].documents.map((d) => d.url),
+      [`${board}/0/bid.pdf`, `${board}/0/notice.pdf`],
+    );
+    const s = {
+      ...example(),
+      jobs: [],
+      demo: false,
+      connected: true,
+      configured: true,
+      search: db.get<Search>("search", "latest"),
+    };
+    const html = discover(s);
+    assert.match(html, /2 likely matches/);
+    assert.match(html, /Check 2 PDFs/);
+    assert.match(html, /Legal Notice/);
+  } finally {
+    db.close();
+  }
+});

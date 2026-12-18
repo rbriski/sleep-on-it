@@ -88,3 +88,51 @@ test("the Matching clerk sees the posting name, domain and date but no link para
     db.close();
   }
 });
+
+test("one named project with a bid packet and a notice is one match with both PDFs", () => {
+  const base = "2027 campus website services renewal";
+  const notice = { title: `${base} – Legal Notice`, url: `${board}/legal.pdf` };
+  const packet = { title: `${base} - Bid Documents`, url: website };
+  const addition = { title: `${base} · Addendum 1`, url: `${board}/update.pdf` };
+  const other = {
+    title: `2028 campus website services renewal - Legal Notice`,
+    url: `${board}/2028.pdf`,
+  };
+  const leads = rankLeads(p, [notice, packet, addition, other], board);
+  assert.equal(leads.length, 2);
+  assert.equal(leads[0].url, website);
+  assert.equal(leads[0].title, base);
+  assert.deepEqual(leads[0].attachments, [notice, addition]);
+  assert.equal(leads[1].url, other.url);
+  // Neither a shared generic title, competing packets, nor a different host is a safe grouping key.
+  for (const rows of [
+    [packet, { ...packet, url: `${board}/second.pdf` }, notice],
+    [packet, { ...notice, url: "https://remote.example/legal.pdf" }],
+    [packet, { ...notice, url: `${board}/legal.html` }],
+    [
+      { ...packet, title: "Solicitation - Bid Documents" },
+      { ...notice, title: "Solicitation - Legal Notice" },
+    ],
+  ])
+    assert.equal(rankLeads(p, rows, board).length, rows.length);
+  assert.equal(rankLeads(p, [packet, notice]).length, 2);
+});
+
+test("a buyer's directory and council agenda do not crowd out unlabeled proposals", () => {
+  const files = [
+    "Directory",
+    "County Directory (downloadable)",
+    "Commissioners Session Current Agenda (downloadable)",
+    "Agenda software RFP",
+    "Roadway repairs",
+    "Bid documents",
+  ];
+  const links = boardLinks(
+    board,
+    files.map((title, i) => ({ title, url: `${board}/${i}.pdf` })),
+  );
+  assert.deepEqual(
+    links.map((l) => l.title),
+    files.slice(3),
+  );
+});
