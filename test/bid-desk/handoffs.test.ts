@@ -482,3 +482,27 @@ test("a busy board keeps matched packets visible and groups the remaining leads 
   assert.doesNotMatch(undecided, /other listings for review/);
   assert.ok(undecided.includes(others[8].title));
 });
+
+test("multi-site draft previews keep long labels readable and blockers visible after four decisions become three", () => {
+  const s = { ...example(), demo: false };
+  const j = s.jobs[0];
+  assert.ok(j.draft && j.brief);
+  const price = j.draft.sections.find((p) => p.id === "pricing");
+  assert.ok(price);
+  price.manual = false;
+  price.text =
+    "Project design and implementation  Preliminary fixed fee, covering the website and the third party hosting integration.\nRate  $145/hr";
+  j.brief.sites = ["North", "East", "South"].map((name) => ({ name, claimIds: [] }));
+  j.draft.cases = j.draft.cases
+    .slice(0, 3)
+    .map((q, i) => ({ ...q, level: i === 0 ? "blocking" : "important" }));
+  let html = workflow(s, j);
+  assert.match(html, /1 blocking/);
+  assert.match(html, /data-action="section" data-id="pricing"[^]*?\/ 3 sites/);
+  assert.match(html, /class="doc-row narrative"><span>Project design/);
+  assert.match(html, /class="doc-row"><span>Rate/);
+  assert.doesNotMatch(html, /\/ North</);
+  j.draft.cases = j.draft.cases.slice(0, 1);
+  html = workflow(s, j);
+  assert.match(html, /1 blocking/);
+});
