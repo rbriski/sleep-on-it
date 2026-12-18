@@ -3,7 +3,7 @@ import type { Item, State } from "../host/protocol.ts";
 import { pending } from "./decision.ts";
 import { btn, esc, tag, time } from "./html.ts";
 import { icon, logo } from "./icons.ts";
-import { dateLabel, displayLabel, guidance, inbox } from "./review.ts";
+import { bidDeadline, dateLabel, deadlinePassed, displayLabel, guidance, inbox } from "./review.ts";
 import { count } from "./stages.ts";
 
 export type Screen = "workflow" | "bids" | "find";
@@ -18,7 +18,7 @@ export function top(s: State, screen: Screen) {
 export function firstJob(s: State) {
   return inbox(s.jobs)[0] ?? s.jobs.find((j) => !j.stopped);
 }
-function listEntry(j: Item) {
+function listEntry(j: Item, now: string) {
   const open = pending(j);
   const status = j.pending
     ? "Checking"
@@ -32,7 +32,13 @@ function listEntry(j: Item) {
             ? "Drafting"
             : j.choice?.action || (open.length ? "" : "Reviewed");
   const summary = open.length ? count(open.length, "open decision") : "";
-  const detail = j.event ? `${j.event.name} · ${dateLabel(j.event.when, j.event.zone)}` : "";
+  const expired =
+    j.brief && deadlinePassed(j.brief.events, now) ? bidDeadline(j.brief.events) : undefined;
+  const detail = expired
+    ? `Deadline passed · ${dateLabel(expired.when, expired.zone)}`
+    : j.event
+      ? `${j.event.name} · ${dateLabel(j.event.when, j.event.zone)}`
+      : "";
   const note =
     j.error ||
     j.draftError ||
@@ -51,8 +57,8 @@ export function bids(s: State) {
  ${s.demo ? "" : btn("Add bid", "packet", "", "primary")}</header>
  ${
    s.jobs.length
-     ? `<label class="search">${icon("search")}<input type="search" id="bid-search" placeholder="Find a bid or buyer" aria-label="Find a bid or buyer"></label><div class="records">${live.map(listEntry).join("")}</div>
- ${archived.length ? `<details><summary>Archived · ${archived.length}</summary>${archived.map(listEntry).join("")}</details>` : ""}<p class="no-results" hidden>No matching bids.</p>`
+     ? `<label class="search">${icon("search")}<input type="search" id="bid-search" placeholder="Find a bid or buyer" aria-label="Find a bid or buyer"></label><div class="records">${live.map((j) => listEntry(j, s.now)).join("")}</div>
+ ${archived.length ? `<details><summary>Archived · ${archived.length}</summary>${archived.map((j) => listEntry(j, s.now)).join("")}</details>` : ""}<p class="no-results" hidden>No matching bids.</p>`
      : `<p>No bids yet. The clerks can find opportunities and check the documents for you.</p>${btn("Find bids", "nav", "find")}`
  }</section>`;
 }
