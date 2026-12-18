@@ -4,7 +4,7 @@ Bid Deck starts with a business profile, finds opportunities and drafts a respon
 from the bid documents. The clerks surface decisions that require your judgment.
 Each bid has its own workflow and answer history on this computer.
 
-These instructions cover the current source build. The published
+These instructions cover Bid Deck 1.2. The
 [1.1.0 walkthrough](walkthrough/README.md) shows the earlier release.
 
 ## Try the workflow
@@ -80,8 +80,13 @@ in for draft text on the cards or in the export.
    compares up to 60 titles against your work, role, region and preferences.
    **Title only** marks a preliminary match based on listing text and URL.
    Uncertain leads remain visible. Choose **Check PDF** or **Add documents**.
-   With automatic checks enabled, up to three likely PDF matches hosted on
-   the same HTTPS origin as a listed page can start a document check.
+   The finder groups bid documents with a clearly labeled notice or numbered
+   addendum when the titles identify a single packet on the same HTTPS site.
+   Check the files before relying on the group. Add anything else manually.
+   Automatic checks can start up to three PDF downloads per search. Every file
+   in the packet must fit within the remaining allowance and share the HTTPS
+   origin of the listing page in your profile. Web results stay available for
+   manual review.
    Open the Bid finder or Matching clerk on a resulting bid to see the
    original listing or the reason for its match, even after another search.
 4. Alternatively, use **Add a bid** to attach PDFs or enter public PDF links,
@@ -92,12 +97,14 @@ in for draft text on the cards or in the export.
 5. Read the recommendation and tradeoffs. Check the wording under **Evidence and
    alternatives**. Use **Next decision** to move on without answering. Choose an
    answer only when confirmed. **Other answer** records your own wording.
-   **Ask a follow-up** rechecks evidence without recording a decision.
+   **Ask a follow-up** compares your question with the draft, evidence and
+   saved answers. It leaves the decisions and wording alone. To change the
+   draft, select the answered count and change the answer.
 6. Open a response page to edit it, inspect its sources and review earlier versions.
    The Writer keeps edits and proposes revisions separately. **Read full draft**
    includes review findings. **Export draft** saves a working document containing
-   internal notes and answers. Remove them and verify all promises, prices and
-   attachments before sharing it.
+   a separate **Internal review** section with notes and answers. Remove it
+   and verify all promises, prices and attachments before sharing the draft.
 7. Record **Pursue**, **Watch** or **Pass** with your reason. These are local
    decisions. Only you can sign or submit a bid outside the app.
 
@@ -117,13 +124,30 @@ The profile accepts plain strings except for the two lists. Leave unknown fields
 out. The current build takes a prepared profile. Guided interviewing and
 importing historical proposals are deferred.
 
+### Keep private costs out of an offer
+
+Label supplier costs and internal estimates explicitly. Give the customer
+price in a separate sentence. For example, use “Our supplier cost is $8.
+The approved delivered rate is $12.” The Writer screens generated wording for
+copied amounts marked private or illustrative. It can replace them with
+`[pending]`. This check uses dollar amounts written with `$` or `USD`. It can
+miss paraphrases, derived prices or other currencies. It preserves manual
+edits. Check every section, including wording you entered, before sharing.
+The exported working file still includes your answers under **Internal review**.
+
 ## Limits
 
 Check the buyer's site, latest addenda, deadlines, time zone and qualification
-documents before acting. Dates use Pacific time for scheduling. Discovery can
-miss unlinked opportunities or include stale listings. Group related documents
-yourself and unpack archives separately. Text extraction can miss drawings,
-scans and tables. There is no OCR or automatic sign-in to buyer portals.
+documents before acting. The app shows the buyer's clock time and checks the
+cited passage for a time zone. Supported North American zones and UTC or GMT
+are converted to Pacific time for reminders. **Verify time zone** means that
+the app could not establish the zone. It uses Pacific time for scheduling in
+that case. Check the buyer's local deadline yourself.
+
+Discovery can miss unlinked opportunities or include closed listings. Open the
+buyer's page for additional files, questions and amendments. Unpack archives
+separately. Text extraction can miss drawings, scans and tables. There is no OCR
+or automatic sign-in to buyer portals.
 Time budgets apply separately to document checks and response runs.
 A verified page has passed a model check against the supplied information.
 A person must still check completeness and accuracy.
@@ -132,6 +156,9 @@ A person must still check completeness and accuracy.
 
 The Searcher, Reader and Checker share implementations with Sleep On It.
 Each product supplies the questions and instructions for its clerks.
+When a short quote leaves the subject of a requirement unclear, the Reader
+can include neighboring wording from the same page. The Checker still has
+to verify the claim. Each cited passage stays on one page.
 Bid Deck keeps separate settings, bids, responses and a work log in
 `bid-deck.sqlite`. New records use the existing ledger.
 
@@ -145,7 +172,8 @@ Bid Deck keeps separate settings, bids, responses and a work log in
   and checks the profile for further decisions. Specialists work in parallel on
   scope, qualifications, costs and terms. Each relevant section goes to a writer
   and an independent checker. A final review compares the assembled response.
-  The renderer reads completed work from the ledger during a run.
+  You can read completed sections as work continues. The analyst can surface
+  a further decision if an answer exposes a new tradeoff.
 - A decision has one identity across all the sections it affects. A confirmed
   answer refreshes those sections. If the impact is unknown the entire response
   is checked again. Answers arriving during a check queue a follow-up pass.

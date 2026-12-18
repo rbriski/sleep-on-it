@@ -74,3 +74,26 @@ The larger 30-item case is a generated stress test in
 `test/bid-desk/handoffs.test.ts` covers discovery progress, separation of
 evidence from copy, and the handoff to editable wording. The packaged worker
 tests use local model fixtures and a real Temporal server.
+
+## Release review with real packets
+
+We repeated the review with saved states from live desktop checks. Actual
+posting names, qualifications and price lines were longer than the examples.
+The review found clipped text, clerk names split in the middle of a word,
+and a disappearing blocker count as the list shrank. The layout now wraps
+long values, keeps the clerk names together and shows how many decisions
+block a commitment on both sides of the four-to-three transition.
+
+The selected recommendation stays in view after an answer. Its status
+names the sections being rechecked. Unrelated decisions keep their names
+and choices. The clerk report explains what the specialist found. The
+draft page shows the wording, evidence and any edits. An internal cost
+reported by the Estimator needs a separate selling price before it can
+appear as an offer.
+
+In a browser at 1220, 860 and 390 pixels wide, we opened 48 clerk reports
+and 18 draft pages per width. We checked source links, keyboard focus on
+closing a report, reduced motion, and every count from 30 open decisions
+through zero. The narrowest width tests wrapping below the desktop minimum.
+The 30-decision sequence uses generated decisions. The live runs use
+prepared fictional businesses and real public documents.
