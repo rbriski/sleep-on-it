@@ -3,7 +3,7 @@ import { quoteOnPage } from "../../../kit/clerks/quotes.ts";
 import { searchPages } from "../../../kit/clerks/search.ts";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
-import { batchSize, type DecisionCase } from "./cases.ts";
+import { batchSize, type DecisionCase, reviewedChoices } from "./cases.ts";
 import { pacific } from "./deadlines.ts";
 import { discoveryPrompt, documentsFor, rankLeads, type Search } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
@@ -93,7 +93,7 @@ function assessed(base: ResponseDraft, q: DecisionCase, r: z.infer<typeof issue>
         Object.hasOwn(base.basis.answers, item.question) &&
         (!item.sections.length || item.sections.some((id) => r.sections.includes(id))),
     );
-  return {
+  return reviewedChoices({
     ...q,
     title: q.opinion ? q.title : r.title,
     sections: [...new Set(r.sections)],
@@ -102,7 +102,7 @@ function assessed(base: ResponseDraft, q: DecisionCase, r: z.infer<typeof issue>
     // proposes choices for the person making the decision.
     options: stable ? q.options : r.options,
     opinion,
-  };
+  });
 }
 
 const draft = z.object({
@@ -312,7 +312,7 @@ Bid decisions (check confirmed answers before treating as open): ${JSON.stringif
           if (phase === "assess") {
             const guide = `Act as Decision Analyst. Take a short, concrete position on what to do. Explain the opportunity, downside, mitigation, what remains unknown and what would reverse your advice. Give alternatives and consequences. Consider capacity, geography, timing, costs, qualifications and exceptions where supported. A slow period, spare labor or higher margin is a hypothesis until established. Compare relevant past decisions but label them historical. Cite the relevant numbered packet evidence in sources. State your recommended action in at most 18 words and one concise sentence per other field. Write plain English for the person signing the bid. No invented requirements, unexplained acronyms or filler.
 Past decisions, never proof: ${JSON.stringify(b.precedents)}
-Valid section IDs: ${base.sections.map((p) => p.id).join(", ")}. Link only the sections an answer could change. Classify a decision as blocking if a specific obligation stops a safe commitment, important for other material discretion and background for facts the clerks can resolve, missing details with no practical choice or ordinary checklist items. Silence about a contract clause is not a blocker. Treat decisions already settled for this bid by explicit business terms as background unless a buyer requirement conflicts. Do not seek fresh approval of an existing exclusion or approved price. Use sentence case for the short title. Each answer must directly answer this exact question in eight words or fewer. Offer only actions the bidder controls or facts about their own business. A proposal is never buyer approval. Write "Propose March subject to buyer confirmation", never "The buyer accepts March". Do not turn hypothetical outcomes, third-party commitments or bare yes/no into choices. For specific names, prices or details the user must supply, use []. Never offer "unknown", deferral or generic compliance certification as an answer. Explain the effect separately. Never assert the user confirmed an option. Use [] if only free text is appropriate.
+Valid section IDs: ${base.sections.map((p) => p.id).join(", ")}. Link only the sections an answer could change. Classify a decision as blocking if a specific obligation stops a safe commitment, important for other material discretion and background for facts the clerks can resolve, missing details with no practical choice or ordinary checklist items. Silence about a contract clause is not a blocker. Treat decisions already settled for this bid by explicit business terms as background unless a buyer requirement conflicts. Do not seek fresh approval of an existing exclusion or approved price. Use sentence case for the short title. Each answer must directly answer this exact question in eight words or fewer. Offer only actions the bidder controls or facts about their own business. A proposal is never buyer approval. Write "Propose March subject to buyer confirmation", never "The buyer accepts March". Do not turn hypothetical outcomes, third-party commitments or bare yes/no into choices. When the user needs to type a name, price, limit, date or other value, return an empty options array. Never offer a template, blank field, brackets or placeholder as a choice. Never offer "unknown", deferral or generic compliance certification as an answer. Explain the effect separately. Never assert the user confirmed an option. Use [] if only free text is appropriate.
 Use this decision format: {"title":"two to four words","level":"blocking","sections":["scope","pricing"],"options":[{"answer":"...","effect":"..."}],"stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1]}`;
             if (section) {
               const start = Number(section.slice(6)) * batchSize;
@@ -322,7 +322,7 @@ Use this decision format: {"title":"two to four words","level":"blocking","secti
                 `${guide}
 Assess every listed decision independently, even if previously answered. State how an existing answer changes advice. Reuse previous titles and valid options unless new information changes the choices. Include its integer index in each object. Return {"items":[...]} with one decision object per ID.
 Decision IDs: ${JSON.stringify(ids)}
-${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, why: q.why, previousTitle: q.opinion ? q.title : undefined, previousChoices: q.opinion ? q.options : undefined })).join("\n")}`,
+${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, why: q.why, previousTitle: q.opinion ? q.title : undefined, previousChoices: q.opinion ? reviewedChoices(q).options : undefined })).join("\n")}`,
                 batch,
               );
               if (result.items.length !== selected.length)

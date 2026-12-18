@@ -1,4 +1,10 @@
-import { type DecisionCase, enumerate, pendingCases, unapplied } from "../desk/cases.ts";
+import {
+  type DecisionCase,
+  enumerate,
+  pendingCases,
+  reviewedChoices,
+  unapplied,
+} from "../desk/cases.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Opinion } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
@@ -55,34 +61,12 @@ export function decisionReason(j: Item, action: string, now: string) {
   ).slice(0, 500);
 }
 
-// A deferral must leave the question open. The same list supplies both
-// the button labels and the lookup when the user chooses one.
-function choices(c: DecisionCase) {
-  // The initial brief has conditional outcomes, not reviewed answers. Also
-  // guard existing drafts where a path could certify somebody else's decision.
-  if (!c.opinion) return { ...c, options: [] };
-  const options = c.options.filter(
-    (o) =>
-      !/^(?:yes|no)[.!]?$/i.test(o.answer.trim()) &&
-      !/\b(?:accepts|approves|requires|agrees|authorizes|permits|confirms|(?:accepted|approved|authorized|confirmed) by)\b/i.test(
-        o.answer,
-      ) &&
-      !/\b(?:buyer|district|agency|issuer|owner|authority|they|has|have|will) (?:accept|approve|agree|authorize|confirm|grant)(?:d|ed)?\b/i.test(
-        o.answer,
-      ) &&
-      !/\b[A-Z]{2,} (?:accepted|approved|agreed|authorized|confirmed|granted)\b/.test(o.answer) &&
-      !/^(?:(?:i(?: am|'m)? )?(?:unsure|not sure|don['’]t know)|unknown|tbd|pending|decide later|skip|(?:.* (?:remains?|is|are) )?(?:unconfirmed|unverified|not yet verified|undecided|unresolved))(?: yet)?[.!]?$/i.test(
-        o.answer.trim(),
-      ),
-  );
-  return options.length === c.options.length ? c : { ...c, options };
-}
 export function decisions(j: Item) {
-  return (j.draft?.cases ?? (j.brief ? enumerate(j.brief) : [])).map(choices);
+  return (j.draft?.cases ?? (j.brief ? enumerate(j.brief) : [])).map(reviewedChoices);
 }
 export function pending(j: Item) {
   return j.draft
-    ? pendingCases(j.draft, j.answers).map(choices)
+    ? pendingCases(j.draft, j.answers).map(reviewedChoices)
     : decisions(j).filter((c) => !Object.hasOwn(j.answers, c.question));
 }
 export function selectedDecision(j: Item, focus: string) {
