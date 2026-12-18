@@ -320,3 +320,38 @@ test("the analyst can distinguish current draft wording from a replaced estimate
     db.close();
   }
 });
+
+test("the analyst judges eligibility against the date of the current review", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    const at = Date.parse("2026-12-19T02:32:00Z");
+    seed(db, at);
+    const j = snapshot(db, true, false, true, false, at).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "fresh", j.draft.basis);
+    db.put("response", j.id, d);
+    db.createRun({
+      id: d.run,
+      question: "Advice",
+      createdMs: at,
+      deadlineMs: at + 1000,
+      version: 1,
+    });
+    let prompt = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompt = r.prompt;
+          return { text: JSON.stringify(j.draft?.opinion), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => at,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "assess" });
+    assert.match(prompt, /Review time: 2026-12-18 18:32 PT/);
+    assert.match(prompt, /extension/);
+  } finally {
+    db.close();
+  }
+});

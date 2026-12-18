@@ -4,8 +4,10 @@ import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
 import { detail } from "../../apps/bid-desk/ui/brief.ts";
+import { bidChoices, decisionPanel, decisionReason } from "../../apps/bid-desk/ui/decision.ts";
 import {
   bidDeadline,
+  deadlinePassed,
   guidance,
   inbox,
   openQuestions,
@@ -118,4 +120,54 @@ test("copied questions group page numbers and omit internal claim labels", () =>
   assert.match(text, /B-123/);
   assert.doesNotMatch(text, /claims 2/);
   assert.match(text, /pages 3, 5/);
+});
+
+test("the workflow distinguishes expired response deadlines from other dates on the same bid", () => {
+  const db = new Ledger(":memory:");
+  try {
+    const at = Date.parse("2026-12-18T20:00:00Z");
+    seed(db, at);
+    const state = { ...snapshot(db, true, false, true, false, at), demo: false };
+    const j = state.jobs[0];
+    assert.ok(j.draft?.opinion && j.brief);
+    const due = {
+      ...j.brief.events[1],
+      name: "Responses due",
+      when: "2026-12-18 14:00",
+      zone: "ET",
+    };
+    const other = { ...due, name: "Responses to bidder questions due" };
+    assert.equal(bidDeadline([other, due]), due);
+    assert.equal(
+      bidDeadline([{ ...due, name: "Sealed bids accepted until 2 p.m." }])?.when,
+      due.when,
+    );
+    assert.equal(bidDeadline([{ ...due, name: "Bid receipt and opening" }])?.when, due.when);
+    assert.equal(
+      bidDeadline([{ ...due, name: "Deadline to respond to clarification requests" }]),
+      undefined,
+    );
+    assert.equal(deadlinePassed([due], state.now), true);
+    assert.equal(deadlinePassed([due], "2026-12-18 10:59"), false);
+    assert.equal(deadlinePassed([{ ...due, when: "2026-12-18" }], state.now), false);
+    assert.equal(deadlinePassed([{ ...due, when: "2026-12-17" }], state.now), true);
+    const also = { ...due, when: "2026-12-21 14:00" };
+    assert.equal(deadlinePassed([due, also], state.now), false);
+    assert.equal(deadlinePassed([other], state.now), false);
+    j.brief.events = [due];
+    j.draft.cases = [];
+    j.draft.opinion.recommend = "Pursue";
+    j.draft.opinion.stance = "Start preparing a bid today.";
+    const html = decisionPanel(j, state);
+    assert.match(html, /deadline has passed/i);
+    assert.match(html, /extension/i);
+    assert.doesNotMatch(html, /Start preparing a bid today/);
+    assert.match(bidChoices(j, state.now), /data-id="Watch".*data-id="Pursue"/);
+    assert.equal(decisionReason(j, "Pursue", state.now), "");
+    assert.match(decisionReason(j, "Watch", state.now), /extension/i);
+    j.brief.events = [also];
+    assert.match(decisionPanel(j, state), /Start preparing a bid today/);
+  } finally {
+    db.close();
+  }
 });
