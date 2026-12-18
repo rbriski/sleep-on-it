@@ -8,7 +8,7 @@ import { exportResponse } from "../../apps/bid-desk/desk/response.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
 import { finder } from "../../apps/bid-desk/host/discovery.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
-import { draftPages, fullDraft, section } from "../../apps/bid-desk/ui/response.ts";
+import { answerUpdate, draftPages, fullDraft, section } from "../../apps/bid-desk/ui/response.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
 import { bids, discover, top } from "../../apps/bid-desk/ui/workspace.ts";
 import type { Stack } from "../../kit/stack/stack.ts";
@@ -362,4 +362,38 @@ test("while the Reader works the progress message names the next clerk", () => {
   const contents = workflow(s, j);
   assert.match(contents, /Opening page 2/);
   assert.match(contents, /Next[^<]*Checker/);
+});
+
+test("answer feedback survives clerk updates and distinguishes a draft from a verified response", () => {
+  const s = { ...example(), demo: false },
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const titles = ["Pricing", "Schedule"];
+  const actual = { ...j, profileVersion: s.settings.revision };
+  assert.equal(
+    answerUpdate(s, { ...actual, writing: "run", refreshDraft: true }, titles),
+    "Answer saved · Queued for recheck · Pricing · Schedule",
+  );
+  assert.equal(
+    answerUpdate(s, { ...actual, writing: "run" }, titles),
+    "Answer saved · Rechecking · Pricing · Schedule",
+  );
+  assert.equal(
+    answerUpdate(s, { ...actual, draftError: "Paused" }, titles),
+    "Answer saved · Awaiting a recheck · Pricing · Schedule",
+  );
+  assert.equal(answerUpdate(s, actual, titles), "Answer saved · Rechecked · Pricing · Schedule");
+  assert.equal(
+    answerUpdate({ ...s, demo: true }, actual, titles),
+    "Answer saved · Revised · Pricing · Schedule",
+  );
+  const draft = {
+    ...j.draft,
+    sections: j.draft.sections.map((p, i) => ({
+      ...p,
+      status: "blocked" as const,
+      text: i === 1 ? " " : p.text,
+    })),
+  };
+  assert.match(draftPages(s, { ...actual, draft }), /5 drafted · 0 of 6 sections verified/);
 });
