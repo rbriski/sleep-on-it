@@ -594,6 +594,10 @@ test("a preliminary decision presents the question once while the analyst consid
   j.writing = "review";
   const panel = workflow(s, j, "", q.question).split('class="callout')[1].split("</section>")[0];
   assert.match(panel, /analyst is weighing alternatives/);
-  assert.equal(panel.split(q.question).length - 1, 1);
+  // Button data IDs carry the full question for lookup, independently of its label.
+  const text = panel.replace(/<[^>]*>/g, "");
+  assert.equal(text.split(q.question).length - 1, 1);
+  for (const action of ["copyCase", "answer", "nextCase"])
+    assert.ok(panel.includes(`data-action="${action}" data-id="${q.question}"`));
   assert.match(panel, /Record answer/);
 });
