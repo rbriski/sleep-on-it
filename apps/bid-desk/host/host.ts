@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { join } from "node:path";
 import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
-import { recommendationFor } from "../desk/decision.ts";
+import { questionSet } from "../desk/cases.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
 import type { Choice } from "../desk/portfolio.ts";
@@ -22,7 +22,16 @@ import { demoDraft, seed } from "./demo.ts";
 import { finder } from "./discovery.ts";
 import { writer } from "./drafts.ts";
 import { command, type Settings } from "./protocol.ts";
-import { answerKey, initial, item, read, situations, snapshot, summary } from "./view.ts";
+import {
+  answerKey,
+  currentDraft,
+  initial,
+  item,
+  read,
+  situations,
+  snapshot,
+  summary,
+} from "./view.ts";
 
 interface Shell {
   links(url: string): Promise<Board["links"]>;
@@ -452,13 +461,21 @@ export async function start(deps: StackDeps, shell: Shell) {
       case "answer": {
         const j = jobFor(c.id),
           brief = read(db, j.run),
-          q = brief?.open.find((o) => o.question === c.question);
+          d = currentDraft(db, j.id),
+          q = brief && questionSet(brief, d).find((o) => o.question === c.question);
         if (!brief || !q || j.pending)
           throw Error("Wait for the current check and confirm the question again.");
         const previous = db.get<{ answer: string }>("answer", answerKey(j.id, q.question));
         const choice = db.get<Choice>("choice", j.id);
-        const trigger = recommendationFor(brief, {}).trigger;
-        if (choice && trigger?.question === q.question && previous?.answer !== c.answer) {
+        if (!demo && (j.error || (j.profileVersion ?? 0) !== (db.profile().revision ?? 0)))
+          throw Error("Recheck this bid before answering.");
+        if (c.evidence && JSON.stringify(c.evidence) !== JSON.stringify(q.claimIds))
+          throw Error("The evidence changed. Review the latest recommendation.");
+        if (
+          choice &&
+          d?.cases.find((c) => c.question === q.question)?.level !== "background" &&
+          previous?.answer !== c.answer
+        ) {
           db.put("choice", j.id, { ...choice, review: true });
           db.note({
             about: j.id,

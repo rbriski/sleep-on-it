@@ -1,4 +1,5 @@
 import type { Brief } from "./brief.ts";
+import { type DecisionCase, enumerate, forSection, pendingCases } from "./cases.ts";
 import { recommendationFor } from "./decision.ts";
 import type { Ledger } from "./ledger.ts";
 import type { Choice, Job } from "./portfolio.ts";
@@ -9,6 +10,7 @@ export type Plan = { id: string; title: string; clerk: Specialist; instruction: 
 export type Finding = { text: string; claimIds: string[] };
 export type Basis = {
   business: Business;
+  questions: DecisionCase[];
   evidence: Finding[];
   answers: Record<string, string>;
   precedents: string[];
@@ -42,6 +44,7 @@ export interface ResponseDraft {
   title: string;
   run: string;
   basis: Basis;
+  cases: DecisionCase[];
   sections: Part[];
   opinion?: Opinion;
   audit?: string[];
@@ -130,6 +133,7 @@ export function contextFor(
     .map((p) => p.text);
   return {
     business: p,
+    questions: enumerate(b),
     evidence,
     answers,
     precedents,
@@ -235,6 +239,13 @@ export function edit(
     ),
   };
 }
+export function samePacket(d: ResponseDraft, b: Basis) {
+  return (
+    !!d.cases &&
+    JSON.stringify([d.basis.evidence, d.basis.gaps, d.basis.business]) ===
+      JSON.stringify([b.evidence, b.gaps, b.business])
+  );
+}
 export function beginDraft(
   title: string,
   run: string,
@@ -242,12 +253,14 @@ export function beginDraft(
   prior?: ResponseDraft,
 ): ResponseDraft {
   const plans = sectionsFor(basis);
+  const same = prior && samePacket(prior, basis);
   for (const previous of prior?.sections ?? [])
     if (!plans.some((p) => p.id === previous.id) && previous.manual) plans.push(previous);
   return {
     title,
     run,
     basis,
+    cases: same ? prior.cases : basis.questions,
     comments: prior?.comments ?? [],
     sections: plans.map((plan) => {
       const old = prior?.sections.find((s) => s.id === plan.id);
@@ -281,6 +294,7 @@ export function exportResponse(d: ResponseDraft) {
       [
         `${i + 1}. ${s.title}`,
         s.text || "[Awaiting information]",
+        ...forSection(d, d.basis.answers, s.id).map((c) => `[Pending — ${c.title}]`),
         s.status !== "checked" ? `[Review needed — ${s.reason}]` : "",
         ...s.references.map((r) => `Source — ${r}`),
       ]
@@ -288,6 +302,7 @@ export function exportResponse(d: ResponseDraft) {
         .join("\n"),
     ),
     "INTERNAL REVIEW · Remove before sharing",
+    ...pendingCases(d, d.basis.answers).map((c) => `Open — ${c.question}`),
     ...d.basis.gaps,
     ...(d.audit ?? ["Final review pending."]),
     ...Object.entries(d.basis.answers).map(([q, a]) => `${q} — ${a}`),

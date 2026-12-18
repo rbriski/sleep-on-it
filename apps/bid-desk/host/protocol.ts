@@ -68,7 +68,13 @@ export const command = z.discriminatedUnion("type", [
     owner: text,
     basis: z.enum(basis),
   }),
-  z.object({ type: z.literal("answer"), id: text, question: text, answer: text }),
+  z.object({
+    type: z.literal("answer"),
+    id: text,
+    question: z.string().trim().min(1).max(5000),
+    answer: text,
+    evidence: z.array(z.string()).optional(),
+  }),
   z.object({
     type: z.literal("assign"),
     id: text,

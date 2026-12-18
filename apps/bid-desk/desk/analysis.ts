@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
+import { batchSize, type DecisionCase } from "./cases.ts";
 import { discoveryPrompt, findings, rankLeads, type Search } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import { businessOf } from "./profile.ts";
@@ -28,6 +29,38 @@ export function assess(input: unknown, count: number): Opinion | undefined {
   const parsed = assessment.safeParse(input);
   if (parsed.success && parsed.data.sources.every((n) => n <= count)) return parsed.data;
 }
+const line = z.string().trim().min(1).max(500);
+const issue = assessment.extend({
+  title: line,
+  sections: z.array(z.string()).min(1),
+  level: z.enum(["blocking", "important", "background"]),
+  options: z.array(z.object({ answer: line, effect: line })).max(4),
+});
+const batch = z.object({ items: z.array(issue.extend({ index: z.number().int().positive() })) });
+const overview = assessment.extend({
+  extra: z
+    .array(issue.extend({ question: line, why: line }))
+    .max(8)
+    .default([]),
+});
+type Overall = { opinion: Opinion; extra: DecisionCase[] };
+function assessed(base: ResponseDraft, q: DecisionCase, r: z.infer<typeof issue>): DecisionCase {
+  const opinion = assess(r, base.basis.evidence.length);
+  if (!opinion) throw Error("The recommendation needs evidence.");
+  if (r.sections.some((id) => !base.sections.some((s) => s.id === id)))
+    throw Error("Unknown response section.");
+  if (new Set(r.options.map((a) => a.answer.toLowerCase())).size !== r.options.length)
+    throw Error("Duplicate answers.");
+  return {
+    ...q,
+    title: r.title,
+    sections: [...new Set(r.sections)],
+    level: q.primary && r.level === "background" ? "blocking" : r.level,
+    options: q.primary && q.options.length ? q.options : r.options,
+    opinion,
+  };
+}
+
 const draft = z.object({
   text: z.string().max(9000),
   sources: indexes,
@@ -73,8 +106,20 @@ function refs(db: Ledger, b: Basis, sources: number[]) {
 export function projected(db: Ledger, jobId: string, base: ResponseDraft): ResponseDraft {
   const job = { runId: base.run, jobId };
   let out = { ...base };
-  const opinion = read<Opinion>(db, { ...job, phase: "assess" });
-  if (opinion) out.opinion = opinion;
+  const overall = read<Overall>(db, { ...job, phase: "assess" });
+  out.cases = [...base.cases];
+  if (overall) {
+    out.opinion = overall.opinion;
+    out.cases.push(...overall.extra);
+  }
+  for (let start = 0; start < base.cases.length; start += batchSize) {
+    const result = read<{ items: DecisionCase[] }>(db, {
+      ...job,
+      phase: "assess",
+      section: `batch-${start / batchSize}`,
+    });
+    if (result) out.cases.splice(start, result.items.length, ...result.items);
+  }
   const result = read<z.infer<typeof audit>>(db, { ...job, phase: "audit" });
   if (result) out.audit = result.issues;
   const reply = read<z.infer<typeof answer>>(db, { ...job, phase: "discuss" });
@@ -86,7 +131,16 @@ export function projected(db: Ledger, jobId: string, base: ResponseDraft): Respo
     const key = { ...job, section: part.id };
     const copy = read<z.infer<typeof draft>>(db, { ...key, phase: "write" });
     const check = read<z.infer<typeof proof>>(db, { ...key, phase: "verify" });
-    if (!copy) continue;
+    if (!copy) {
+      const writing = db.step(stepKey({ ...key, phase: "write" }));
+      if (writing?.status === "running" && !part.manual)
+        out.sections = out.sections.map((s) =>
+          s.id === part.id
+            ? { ...s, status: "writing", reason: "The writer is drafting this section." }
+            : s,
+        );
+      continue;
+    }
     const updated: Part = {
       ...part,
       text: copy.text,
@@ -137,7 +191,8 @@ export function analysisActivities(ledger: Ledger, model: ModelClient, now: () =
         },
         async (client) => {
           const b = base.basis;
-          const prompt = context(b);
+          const prompt = `${context(b)}
+Bid decisions (check confirmed answers before treating as open): ${JSON.stringify(base.cases.map((c) => c.question))}`;
           async function ask<T>(task: string, shape: z.ZodType<T>) {
             const result = await client.complete({
               purpose: kind as string,
@@ -154,14 +209,64 @@ export function analysisActivities(ledger: Ledger, model: ModelClient, now: () =
             return r;
           }
           if (phase === "assess") {
+            const guide = `Act as Decision Analyst. Take a short, concrete position on what to do. Explain the opportunity, downside, mitigation, what remains unknown and what would reverse your advice. Give alternatives and consequences. Consider capacity, geography, timing, costs, qualifications and exceptions where supported. A slow period, spare labor or higher margin is a hypothesis until established. Compare relevant past decisions but label them historical. Cite the relevant numbered packet evidence. Use at most two sentences per field. No filler.
+Past decisions, never proof: ${JSON.stringify(b.precedents)}
+Valid section IDs: ${base.sections.map((p) => p.id).join(", ")}. Link every section an answer could affect. Classify a decision as blocking if it stops a safe commitment, important for other material discretion, background only for a fact available to the clerks or a non-decision. Offer distinct short answers the user can confirm and describe each effect. Never assert the user confirmed an option. Use [] if only free text is appropriate.
+Use this decision format: {"title":"two to four words","level":"blocking","sections":["scope","pricing"],"options":[{"answer":"...","effect":"..."}],"stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1]}`;
+            if (section) {
+              const start = Number(section.slice(6)) * batchSize;
+              const selected = base.cases.slice(start, start + batchSize);
+              const ids = selected.map((_, i) => start + i + 1);
+              const result = await ask(
+                `${guide}
+Assess every listed decision independently, even if previously answered. State how an existing answer changes advice. Include its integer index in each object. Return {"items":[...]} with one decision object per ID.
+Decision IDs: ${JSON.stringify(ids)}
+${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, why: q.why })).join("\n")}`,
+                batch,
+              );
+              if (result.items.length !== selected.length)
+                throw Error("Incomplete decision analysis.");
+              return {
+                items: selected.map((q, i) => {
+                  const r = result.items.find((x) => x.index === ids[i]);
+                  if (!r) throw Error("Decision missing from analysis.");
+                  return assessed(base, q, r);
+                }),
+              };
+            }
             const a = await ask(
-              `Act as Decision Analyst. Take a concrete position on the current decision. Explain opportunity, downside, mitigation, information we still need and what would reverse the advice. Give alternatives and consequences. Compare capabilities, capacity, geography, timing, fit, costs, and risks where supported. A slow period, spare labor and margins are hypotheses until established. Identify an explicit comparable precedent only if relevant and label it historical. Never treat history as authority. Avoid generic filler. Cite relevant sources. {"stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1]}
-Past decisions, not evidence: ${JSON.stringify(b.precedents)}`,
-              assessment,
+              `${guide}
+Advise on the bid overall. Identify only genuinely new decisions that the evidence and private business profile together raise and a human must settle, including capacity, pricing or risk. Do not repeat existing decisions, invent blockers or ask questions the clerks can resolve. For each extra include a specific question and why, plus the decision fields. Return {"stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1],"extra":[]}`,
+              overview,
             );
-            const checked = assess(a, b.evidence.length);
-            if (!checked) throw Error("The recommendation needs evidence.");
-            return checked;
+            const opinion = assess(a, b.evidence.length);
+            if (!opinion) throw Error("The recommendation needs evidence.");
+            const seen = new Set(base.cases.map((c) => c.question.toLowerCase()));
+            const extra = a.extra.flatMap((r) => {
+              const key = r.question.toLowerCase();
+              if (seen.has(key) || r.level === "background") return [];
+              seen.add(key);
+              const claimIds = [
+                ...new Set(r.sources.flatMap((n) => b.evidence[n - 1]?.claimIds ?? [])),
+              ];
+              return [
+                assessed(
+                  base,
+                  {
+                    question: r.question,
+                    why: r.why,
+                    claimIds,
+                    internal: true,
+                    title: r.title,
+                    sections: [],
+                    options: [],
+                    level: r.level,
+                  },
+                  r,
+                ),
+              ];
+            });
+            return { opinion, extra };
           }
           if (phase === "audit") {
             const written = projected(ledger, jobId, base);

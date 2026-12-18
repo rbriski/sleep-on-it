@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { Stack } from "../../../kit/stack/stack.ts";
 import { projected } from "../desk/analysis.ts";
+import { affected, batchSize } from "../desk/cases.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import type { Job } from "../desk/portfolio.ts";
 import { businessOf } from "../desk/profile.ts";
-import { beginDraft, contextFor, type ResponseDraft, responseFor } from "../desk/response.ts";
+import {
+  beginDraft,
+  contextFor,
+  type ResponseDraft,
+  responseFor,
+  samePacket,
+} from "../desk/response.ts";
 import { TASK_QUEUE } from "../desk/types.ts";
 import { answersFor, read } from "./view.ts";
 
@@ -36,6 +43,7 @@ export function writer(
     if (!runId) return;
     const prior = responseFor(db, id);
     let draft: ResponseDraft;
+    let changed: string[] | undefined;
     if (mode === "resume") {
       if (!prior) return;
       draft = prior;
@@ -57,6 +65,14 @@ export function writer(
           return;
         }
         draft = beginDraft(j.title, runId, basis, prior);
+        if (prior && samePacket(prior, basis) && !j.draftError) {
+          changed = affected(prior, basis.answers);
+          draft.sections = draft.sections.map(
+            (p) =>
+              (changed?.includes(p.id) ? undefined : prior.sections.find((s) => s.id === p.id)) ??
+              p,
+          );
+        }
       }
     }
     const at = Date.now();
@@ -86,7 +102,8 @@ export function writer(
                 {
                   runId,
                   jobId: id,
-                  sections: draft.sections.map((s) => s.id),
+                  sections: changed ?? draft.sections.map((s) => s.id),
+                  batches: Math.ceil(draft.cases.length / batchSize),
                   discussion: mode === "discuss",
                 },
               ],

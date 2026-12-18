@@ -1,4 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
+import { type DecisionCase, forSection, pendingCases } from "../desk/cases.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Job, pacific } from "../desk/portfolio.ts";
@@ -154,6 +155,20 @@ export function demoDraft(db: Ledger, id: string, now: number) {
   const inside = answer === b.tree?.paths[1].answer;
   const known = !!answer && (inside || out);
   const first = id === "sample-0";
+  const crew = crewDecision(b),
+    walk = walkDecision(b);
+  const capacity = first ? answers[crew.question] : undefined;
+  const visit = first ? answers[walk.question] : undefined;
+  const available = capacity === crew.options[0].answer;
+  const conflict = capacity === crew.options[1].answer;
+  const attended = visit === walk.options[0].answer;
+  const missed = visit === walk.options[1].answer;
+  if (first) draft.cases = [draft.cases[0], crew, walk];
+  draft.cases[0] = {
+    ...draft.cases[0],
+    title: "Electrical scope",
+    sections: ["scope", "pricing", "terms"],
+  };
   const allocation = out
     ? "The electrical subcontractor covers final connections. Our price excludes that work."
     : inside
@@ -167,7 +182,8 @@ export function demoDraft(db: Ledger, id: string, now: number) {
         `Rigging  $64,000`,
         `Controls  $12,000`,
         `Electrical  ${out ? "Excluded" : inside ? "$8,000" : "Pending"}`,
-        `Total  ${out ? "$76,000" : inside ? "$84,000" : "Pending"}`,
+        `Subtotal  ${out ? "$76,000" : inside ? "$84,000" : "Pending"}`,
+        `Crew costs  ${available ? "Regular time" : conflict ? "Requote" : "Pending"}`,
       ].join("\n")
     : `Request a supplier quote.\n${allocation}`;
   const words: Record<string, string> = {
@@ -177,10 +193,42 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     schedule: b.events.map((e) => `${e.when}  ${e.name}`).join("\n"),
     pricing: price,
     terms: `We acknowledge Addendum 1. ${out ? "We will coordinate the connection points with the electrical subcontractor." : inside ? "We will include connection testing in our installation plan." : "Confirm the electrical split in writing before fixing the price."}`,
-    submission:
-      "Acknowledge Addendum 1\nConfirm the prime’s site walk\nReview pricing and sign the submission",
+    submission: `Acknowledge Addendum 1\n${attended ? "Prime’s attendance confirmed" : missed ? "Find an eligible prime" : "Confirm the prime’s site walk"}\nReview pricing and sign the submission`,
   };
+  if (first) {
+    words.schedule += available
+      ? "\nCrew available during the proposed window"
+      : conflict
+        ? "\nAlternate dates required"
+        : "\nCrew dates pending";
+    words.qualifications += attended
+      ? " The prime confirmed site walk attendance."
+      : missed
+        ? " An eligible prime must be identified."
+        : " Site walk eligibility is pending.";
+    if (crew.opinion)
+      crew.opinion.sources = ctx.evidence.flatMap((e, i) =>
+        e.text.startsWith("Scope") ? [i + 1] : [],
+      );
+    if (walk.opinion)
+      walk.opinion.sources = ctx.evidence.flatMap((e, i) =>
+        e.text.includes("Site walk for prime") ? [i + 1] : [],
+      );
+  }
   for (const p of draft.sections) {
+    if (
+      prior &&
+      JSON.stringify(prior.basis.answers) !== JSON.stringify(answers) &&
+      !draft.cases.some(
+        (c) => c.sections.includes(p.id) && prior.basis.answers[c.question] !== answers[c.question],
+      )
+    ) {
+      const saved = prior.sections.find((s) => s.id === p.id);
+      if (saved) {
+        Object.assign(p, saved);
+        continue;
+      }
+    }
     const types: Record<string, string[]> = {
       qualifications: ["Project"],
       scope: ["Scope", "Change"],
@@ -192,7 +240,13 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     const sources = ctx.evidence.flatMap((e, i) =>
       types[p.id].includes(e.text.split(" · ")[0]) ? [i + 1] : [],
     );
-    const pending = !known && ["scope", "terms", "pricing"].includes(p.id);
+    const unresolved = forSection(draft, answers, p.id);
+    const pending =
+      unresolved.length ||
+      (!known && ["scope", "terms", "pricing"].includes(p.id)) ||
+      (first &&
+        ((!available && crew.sections.includes(p.id)) ||
+          (!attended && walk.sections.includes(p.id))));
     const status = pending
       ? "blocked"
       : p.id === "submission" || (p.id === "pricing" && (!first || inside))
@@ -208,8 +262,9 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       ),
     ];
     if (["qualifications", "pricing"].includes(p.id)) references.push("Example business profile");
-    if (known && ["scope", "pricing", "terms"].includes(p.id))
-      references.push(`Your answer · ${answer}`);
+    for (const c of draft.cases)
+      if (c.sections.includes(p.id) && answers[c.question])
+        references.push(`Your answer · ${answers[c.question]}`);
     draft = revise(
       draft,
       {
@@ -219,7 +274,9 @@ export function demoDraft(db: Ledger, id: string, now: number) {
         sources,
         references,
         reason: pending
-          ? "Confirm who prices wiring."
+          ? unresolved.length
+            ? `Waiting on ${unresolved.map((c) => c.title.toLowerCase()).join(" and ")}.`
+            : "Review the exception before committing."
           : status === "review"
             ? "Confirm before submitting."
             : "Checked against the sample information.",
@@ -250,10 +307,78 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       : ["Get the quote before pricing", "Exclude only with written confirmation"],
     sources: ctx.evidence.flatMap((e, i) => (e.text.startsWith("Change") ? [i + 1] : [])),
   };
+  draft.cases[0].opinion = draft.opinion;
   draft.audit = [
-    ...(!known ? ["Resolve electrical pricing."] : []),
-    "Confirm the prime attended the walk and acknowledged Addendum 1.",
+    ...pendingCases(draft, answers).map((c) => c.question),
+    ...(!known && answer ? ["Review the wiring exception."] : []),
+    ...(first && capacity && !available ? ["Recheck dates and labor costs."] : []),
+    ...(first && visit && !attended ? ["Verify the prime is eligible before quoting."] : []),
+    "Verify the acknowledgement of Addendum 1.",
     "Sign the bid form before submission.",
   ];
   db.put("response", id, draft);
+}
+
+function crewDecision(b: Brief): DecisionCase {
+  return {
+    title: "Crew availability",
+    internal: true,
+    question: "Can our installation crew take this project at regular rates?",
+    why: "Northline has one crew. The packet gives a bid deadline, but the crew calendar is missing.",
+    level: "important",
+    claimIds: b.scope[0].claimIds,
+    sections: ["schedule", "pricing"],
+    options: [
+      {
+        answer: "Crew available at regular rates",
+        effect: "Keep the labor allowance and record availability.",
+      },
+      {
+        answer: "The crew is already booked",
+        effect: "Requote labor and ask for alternate dates.",
+      },
+    ],
+    opinion: {
+      stance: "Keep drafting, but verify the crew calendar",
+      opportunity: "A gap between jobs could let us take the work at regular rates.",
+      risk: "A clash may require overtime or a second crew. Either would change the estimate.",
+      unknown: "The business profile lists one installation crew. We have no confirmed opening.",
+      reverse:
+        "If dates overlap, ask for a different window or price additional labor before committing.",
+      alternatives: ["Reserve the crew provisionally", "Quote a different window"],
+      sources: [],
+    },
+  };
+}
+function walkDecision(b: Brief): DecisionCase {
+  return {
+    title: "Site walk",
+    internal: true,
+    question: "Has the prime confirmed attendance at the mandatory site walk?",
+    why: "The walk is required for the prime bidder. We need confirmation before quoting to that team.",
+    level: "important",
+    claimIds: b.events[0].claimIds,
+    sections: ["qualifications", "submission"],
+    options: [
+      {
+        answer: "Attendance confirmed",
+        effect: "Record the prime’s confirmation on the checklist.",
+      },
+      {
+        answer: "The prime missed the walk",
+        effect: "Flag eligibility and look for another prime.",
+      },
+    ],
+    opinion: {
+      stance: "Get the prime’s confirmation before committing",
+      opportunity:
+        "An eligible prime lets us keep the bid moving without sending our own crew to a prime-only walk.",
+      risk: "We could spend time preparing a quote for a bidder that cannot qualify.",
+      unknown: `The packet specifies ${b.events[0].when}. It gives no attendance record.`,
+      reverse:
+        "If the prime missed the walk, ask the district about a make-up date or find another eligible bidder.",
+      alternatives: ["Ask for the attendance record", "Find an eligible prime"],
+      sources: [],
+    },
+  };
 }

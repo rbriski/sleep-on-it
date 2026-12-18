@@ -1,5 +1,6 @@
 import { projected } from "../desk/analysis.ts";
 import type { Brief } from "../desk/brief.ts";
+import { questionSet } from "../desk/cases.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Search } from "../desk/discovery.ts";
 import { demoProfile, type Ledger } from "../desk/ledger.ts";
@@ -29,9 +30,13 @@ export function situations(db: Ledger, id: string) {
 export function answerKey(id: string, question: string) {
   return JSON.stringify([id, question]);
 }
-export function answersFor(db: Ledger, id: string, brief?: Brief) {
-  const answers: Record<string, string> = {};
-  for (const q of brief?.open ?? []) {
+export function currentDraft(db: Ledger, id: string) {
+  const draft = responseFor(db, id);
+  return draft && db.get<Job>("job", id)?.writing ? projected(db, id, draft) : draft;
+}
+export function answersFor(db: Ledger, id: string, brief?: Brief, draft = currentDraft(db, id)) {
+  const answers: Record<string, string> = Object.create(null);
+  for (const q of brief ? questionSet(brief, draft) : []) {
     const saved = db.get<{ answer: string; claims: string[] }>("answer", answerKey(id, q.question));
     if (saved && JSON.stringify(saved.claims) === JSON.stringify(q.claimIds))
       answers[q.question] = saved.answer;
@@ -70,8 +75,8 @@ export function item(db: Ledger, j: Job, now: string): Item {
       }
     }
   }
-  const answers = answersFor(db, j.id, brief);
-  const draft = responseFor(db, j.id);
+  const draft = currentDraft(db, j.id);
+  const answers = answersFor(db, j.id, brief, draft);
   const progress = db.progress(j.pending ?? j.attempt ?? j.run ?? "");
   const writing = draft ? db.progress(draft.run) : undefined;
   return {
@@ -84,7 +89,7 @@ export function item(db: Ledger, j: Job, now: string): Item {
     answers,
     situations: situations(db, j.id),
     ...progress,
-    draft: j.writing && draft ? projected(db, j.id, draft) : draft,
+    draft,
     activity: { ...progress.activity, ...writing?.activity },
     totals: db.totals(j.id),
     event: nextEvent(brief, now),

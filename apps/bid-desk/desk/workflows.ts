@@ -156,6 +156,7 @@ export async function prepareResponse(input: {
   runId: string;
   sections: string[];
   discussion?: boolean;
+  batches?: number;
 }) {
   const { large, local } = steps();
   const { jobId, runId } = input;
@@ -169,6 +170,7 @@ export async function prepareResponse(input: {
     else {
       const results = await Promise.allSettled([
         run("assess"),
+        ...Array.from({ length: input.batches ?? 0 }, (_, i) => run("assess", `batch-${i}`)),
         ...input.sections.map(async (id) => {
           await run("inspect", id);
           await run("write", id);
