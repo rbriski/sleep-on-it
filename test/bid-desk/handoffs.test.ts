@@ -339,6 +339,23 @@ test("live decisions stay preliminary while the analyst works and draft actions 
   assert.doesNotMatch(workflow(s, j), /Preliminary recommendation/);
   assert.match(workflow(s, j), /Ask a follow-up/);
 });
+test("only an interrupted follow-up on the current draft offers a direct retry", () => {
+  const s = { ...example(), demo: false, connected: true };
+  const j = s.jobs[0];
+  assert.ok(j.draft);
+  j.draft.comments = [
+    { question: "Earlier packet?", answer: "", earlier: true, sources: [] },
+    { question: "Current price?", answer: "The approved rate.", sources: [] },
+    { question: "Does this cover freight?", answer: "", sources: [], run: "r" },
+  ];
+  const html = workflow(s, j);
+  assert.equal(html.match(/data-action="retryDiscussion"/g)?.length, 1);
+  assert.match(html, /data-action="retryDiscussion" data-id="2"[^>]*>Retry question/);
+  assert.doesNotMatch(workflow({ ...s, connected: false }, j), /retryDiscussion/);
+  j.writing = "r";
+  assert.match(workflow(s, j), /Revisiting the evidence/);
+  assert.doesNotMatch(workflow(s, j), /retryDiscussion/);
+});
 test("a non-answer is never offered as a one-click confirmation", () => {
   const s = example(),
     j = s.jobs[0];

@@ -426,6 +426,20 @@ test("a failed analyst follow-up leaves a completed response usable, including a
     db.put("job", j.id, { ...current, writing: finished.draft.run });
     await w.start(j.id, "resume");
     assert.equal(read().draftError, undefined);
+    await w.start(j.id, "discuss", "Why?");
+    const retried = read().draft;
+    assert.ok(retried);
+    assert.equal(retried.comments.length, 1);
+    assert.equal(retried.comments[0].question, "Why?");
+    assert.notEqual(retried.comments[0].run, finished.draft.run);
+    assert.deepEqual(retried.sections, j.draft?.sections);
+    retried.comments.unshift(
+      { question: "Why?", answer: "Because the buyer asked.", sources: [1] },
+      { question: "Why?", answer: "", earlier: true, sources: [] },
+    );
+    db.put("response", j.id, retried);
+    await w.start(j.id, "discuss", "Why?");
+    assert.deepEqual(read().draft?.comments.slice(0, -1), retried.comments.slice(0, -1));
     await w.start(j.id);
     assert.match(read().draftError ?? "", /did not finish/);
   } finally {
