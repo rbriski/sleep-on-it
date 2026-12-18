@@ -205,3 +205,60 @@ test("citations reused by sample decisions remain visible on the original sectio
     db.close();
   }
 });
+
+test("new advice preserves recognizable decision labels and unaffected choices on unchanged evidence", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 50);
+    const j = snapshot(db, true, false, true, false, 50).jobs[0];
+    assert.ok(j.draft);
+    const c = j.draft.cases[0];
+    const cases = ["Staffing", "Usage allowances", "Project schedule"].map((title, i) => ({
+      ...c,
+      primary: false,
+      title,
+      question: `Confirm ${title}?`,
+      sections: i === 1 ? ["pricing"] : ["schedule"],
+      options: [{ answer: `Choose ${title}`, effect: "In scope" }],
+    }));
+    const prior = { ...j.draft, cases };
+    const d = beginDraft(
+      j.title,
+      "again",
+      { ...prior.basis, answers: { [cases[0].question]: "New staff" } },
+      prior,
+    );
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Change", createdMs: 50, deadlineMs: 1000, version: 1 });
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete() {
+          const items = cases.map((q, i) => ({
+            ...q.opinion,
+            index: i + 1,
+            level: "important",
+            sections: q.sections,
+            options: [],
+            title: "Renamed",
+            stance: "Updated advice",
+            sources: [1],
+          }));
+          return { text: JSON.stringify({ items }), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => 111,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "assess", section: "batch-0" });
+    const next = projected(db, j.id, d).cases;
+    assert.deepEqual(
+      next.map((q) => q.title),
+      cases.map((q) => q.title),
+    );
+    assert.equal(next[1].opinion?.stance, "Updated advice");
+    assert.deepEqual(next[1].options, cases[1].options);
+    assert.deepEqual(next[2].options, []);
+  } finally {
+    db.close();
+  }
+});
