@@ -26,8 +26,13 @@ export async function searchPages(
   if (!Array.isArray(found)) throw new Error("The search reply had no list of pages.");
   for (const page of found) {
     if (typeof page?.url !== "string" || !/^https?:\/\/\S+$/.test(page.url)) continue;
-    if (pages.has(page.url)) continue;
-    pages.set(page.url, { url: page.url, title: typeof page.title === "string" ? page.title : "" });
+    const url = URL.parse(page.url);
+    if (!url || url.username || url.password) continue;
+    // Different PDF page numbers still fetch the same file. Keep the first
+    // deep link for readers and leave hash-based site routes distinct.
+    if (/\.pdf$/i.test(url.pathname) && /^#page=\d+(?:&|$)/i.test(url.hash)) url.hash = "";
+    if (pages.has(url.href)) continue;
+    pages.set(url.href, { url: page.url, title: typeof page.title === "string" ? page.title : "" });
   }
   if (found.length && !pages.size) throw new Error("The search reply had no usable web addresses.");
   return {
