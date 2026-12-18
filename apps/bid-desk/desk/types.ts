@@ -12,7 +12,7 @@ export const READING = 5;
  * Raise when the briefer's prompt or what a brief holds changes. A brief written before
  * then no longer stands for an unchanged packet: it is written again from what was read.
  */
-export const BRIEFING = 8;
+export const BRIEFING = 9;
 
 /** Written independently before open questions and the recommendation. */
 export const sections = [

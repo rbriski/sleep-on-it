@@ -119,6 +119,12 @@ function sourced(
   const one = <T extends { claims: number[] }>({ claims, ...rest }: T): Sourced<T> =>
     ({ ...rest, claimIds: ids(claims) }) as Sourced<T>;
   const solicitation = one(reply.solicitation);
+  if (
+    /^(?:not (?:stated|provided|specified|given|shown|listed|identified)|none|unknown|n\/?a|no (?:solicitation |bid |rfp )?number)\b/i.test(
+      solicitation.number.trim(),
+    )
+  )
+    solicitation.number = "";
   const recommendation = one(reply.recommendation);
   const unsourced = recommendation.claimIds.length === 0;
   return {
@@ -221,8 +227,15 @@ export function evidenceFor(
       claim.when && `[when: ${claim.when}]`,
       `(${titles.get(claim.fileId)})`,
     ];
-    // A single claim can quote a whole list. Keep its governing heading with the items.
-    if (section === "scope" && claim.topic === "scope") {
+    // A summary may omit a heading, a time zone or the exact wording of
+    // submission instructions. Keep the original with the items it governs.
+    const routing =
+      /@|https?:|\b(subject line|submit|sealed|mail|portal|deliver to|receipt|due by|addend(?:um|a)|acknowledge|bid security|licen[cs]e|mandatory)\b/i;
+    if (
+      (section === "scope" && claim.topic === "scope") ||
+      (section === "requirements" && (shown.length <= 100 || routing.test(claim.quote))) ||
+      (section === "events" && (claim.when || claim.event))
+    ) {
       details.push(`Passage: ${JSON.stringify(claim.quote)}`);
     }
     return {
