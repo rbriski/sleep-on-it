@@ -92,7 +92,7 @@ export function selectedDecision(j: Item, focus: string) {
 function caseList(open: DecisionCase[], current: DecisionCase) {
   if (open.length <= 1) return "";
   const button = (c: DecisionCase) =>
-    `<button type="button" data-action="case" data-id="${esc(c.question)}" title="${esc(c.question)}" aria-pressed="${current === c}" class="pick">${esc(c.title)}</button>`;
+    `<button type="button" data-action="case" data-id="${esc(c.question)}" title="${esc(c.question)}" aria-pressed="${current === c}" class="pick"><span>${esc(c.title)}</span></button>`;
   if (open.length <= 3)
     return `<div class="decisions-short" aria-label="Open decisions">${open.map(button).join("")}</div>`;
   return `<div class="index"><label class="search">${icon("search")}<input type="search" id="decision-search" aria-label="Find a decision" placeholder="Find a decision"></label>
@@ -216,7 +216,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
  ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
  ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
  ${late && !q && !overall ? evidence(j, bidDeadline(b.events)?.claimIds ?? [], s.demo) : deepDive(j, s, q, opinion)}
- ${q ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
+ ${q && opinion ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
  ${actions}
  </div></div></section>`;
 }

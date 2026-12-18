@@ -519,9 +519,15 @@ summary {
   text-align: left;
   background: transparent;
   white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+}
+@media (min-width: 981px) {
+  /* Keep padding on the button. Clamping a padded box exposes the next line. */
+  .issues .pick span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
 }
 .pick:hover {
   background: #ecf1ff;
