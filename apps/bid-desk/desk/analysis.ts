@@ -9,6 +9,7 @@ import type { Ledger } from "./ledger.ts";
 import { businessOf } from "./profile.ts";
 import {
   type Basis,
+  customerCopy,
   type Opinion,
   type Part,
   type ResponseDraft,
@@ -376,7 +377,7 @@ Precedents (historical only): ${JSON.stringify(b.precedents)}`,
             const word = read<z.infer<typeof draft>>(ledger, { ...job, phase: "write" });
             if (!word) throw Error("No draft to verify.");
             return ask(
-              `Check every factual statement and number in this section against the listed sources, profile and confirmed answers. Reject unsupported assumptions, implied compliance and unconfirmed prices presented as final. Clearly marked provisional rates supported by the profile are estimates. Evaluate this section alone. Treat transparent placeholders as incomplete, not assertions. Explain the main issue or verification in one short sentence without internal IDs. Separately assess completeness. Missing evidence must never imply compliance. {"supported":true,"complete":false,"reason":"..."}
+              `Check every factual statement and number in this section against the listed sources, profile and confirmed answers. Reject supplier costs or internal thresholds in buyer copy, unsupported assumptions, implied compliance and unconfirmed prices presented as final. An illustrative quote is never a confirmed rate. Clearly marked provisional rates supported by the profile are estimates. Evaluate this section alone. Treat transparent placeholders as incomplete, not assertions. Explain the main issue or verification in one short sentence without internal IDs. Separately assess completeness. Missing evidence must never imply compliance. {"supported":true,"complete":false,"reason":"..."}
 ${instruction}\n${JSON.stringify(word)}
 Cited passages: ${JSON.stringify(word.sources.flatMap((n) => b.evidence[n - 1].claimIds.map((id) => ledger.claim(id)?.quote)))}`,
               proof,
@@ -385,7 +386,7 @@ Cited passages: ${JSON.stringify(word.sources.flatMap((n) => b.evidence[n - 1].c
           const findings = read<z.infer<typeof draft>>(ledger, { ...job, phase: "inspect" });
           const result = await ask(
             `${phase === "inspect" ? `As the ${kind} clerk, analyze` : "Draft customer-facing response copy in our voice for"} ${instruction}
-${phase === "write" ? `Specialist findings: ${JSON.stringify(findings)}. Write only supported statements. Write a usable response to the buyer, not notes about the RFP. Keep internal gaps and private risk limits out of response text. Put gaps in missing. Follow buyer formatting. When the buyer allows, use one short label and value per line separated by two spaces for itemized pricing, schedules, qualifications and checklists. Keep units and dates. For submission produce an internal checklist with the exact destination, subject, deadlines, conditions, and required enclosures. Preserve the stated time zone. Do not claim submission. For pricing use only relevant costs from this profile or confirmed answers and clearly mark estimates as preliminary. Show units and duration. Do not add a rate to a fixed fee for the same work.` : "Give the writer a brief, specific handoff about this section. Prioritize the actual obligations, exceptions and important omissions. Include exact wording and contact details for submission. No generic list of possible terms. Include a label field of at most five words naming your main concrete finding or missing input for the clerk list. Use sentence case and no internal codes."}
+${phase === "write" ? `Specialist findings: ${JSON.stringify(findings)}. Write only supported statements. Write a usable response to the buyer, not notes about the RFP. Keep internal gaps and private risk limits out of response text. Put gaps in missing. Follow buyer formatting. When the buyer allows, use one short label and value per line separated by two spaces for itemized pricing, schedules, qualifications and checklists. Keep units and dates. For submission produce an internal checklist with the exact destination, subject, deadlines, conditions, and required enclosures. Preserve the stated time zone. Do not claim submission. For pricing quote only customer-facing rates from this profile or confirmed answers. Mark every provisional rate as preliminary and state its condition next to the rate. Never disclose internal estimates of input costs, supplier or freight quotes, margins or thresholds. Use [pending] for fictional, illustrative or unverified prices and missing selling prices. Show units and duration. Do not add a rate to a fixed fee for the same work.` : "Give the writer a brief, specific handoff about this section. Prioritize the actual obligations, exceptions and important omissions. Include exact wording and contact details for submission. No generic list of possible terms. Include a label field of at most five words naming your main concrete finding or missing input for the clerk list. Use sentence case and no internal codes."}
 Use plain text. Aim for fewer than 180 words. Put evidence numbers only in sources. Keep the missing input to one short paragraph under 80 words, or an empty string when complete. Never transfer another project's prices. Use [pending] only where a required input is missing. Never convert an unanswered question into a promise.
 {"text":"...","sources":[1],"missing":"... or empty string"}`,
             draft,
@@ -393,6 +394,14 @@ Use plain text. Aim for fewer than 180 words. Put evidence numbers only in sourc
           const clean = citations(result.sources);
           result.text = clean(result.text);
           result.missing = clean(result.missing);
+          if (phase === "write") {
+            const copy = customerCopy(b, result.text);
+            if (copy !== result.text) {
+              result.text = copy;
+              result.missing =
+                `Private or unverified amounts withheld. Confirm the customer price. ${result.missing}`.trim();
+            }
+          }
           return valid(result);
         },
       );

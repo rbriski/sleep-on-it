@@ -309,6 +309,35 @@ export function beginDraft(
     }),
   };
 }
+/** An input cost or a mock quote is not a selling price. Catch copied dollar
+ * amounts even when the Writer changes punctuation or currency notation.
+ * Applies only to generated wording. A person's edits always stay intact. */
+export function customerCopy(b: Basis, text: string) {
+  const money = /(?:\$|\bUSD\s*)\s*((?:\d[\d,]*)?(?:\.\d+)|\d[\d,]*)/gi;
+  const value = (n: string) => Number(n.replaceAll(",", ""));
+  const withheld = new Set<number>();
+  const collect = (s: string) => {
+    for (const [, amount] of s.matchAll(money)) withheld.add(value(amount));
+  };
+  collect(b.business.preferences);
+  collect(b.business.risk);
+  for (const line of [b.business.pricing, ...Object.values(b.answers)]) {
+    if (/\b(?:fictional|hypothetical|illustrative|mock quote|example only)\b/i.test(line))
+      collect(line);
+    for (const clause of line.split(/(?<=[.!?;])\s+|\n+/)) {
+      if (
+        /\b(?:private|internal|wholesale|supplier|material[s]?[- ]only|cost basis|our cost|profit margin|do not disclose|unverified|not for disclosure)\b/i.test(
+          clause,
+        )
+      )
+        collect(clause);
+    }
+  }
+  return text.replace(money, (original, n: string) =>
+    withheld.has(value(n)) ? "[pending]" : original,
+  );
+}
+
 export function exportResponse(d: ResponseDraft) {
   return [
     `DRAFT — ${d.title}`,
@@ -317,15 +346,18 @@ export function exportResponse(d: ResponseDraft) {
     ...d.sections.map((s, i) =>
       [
         `${i + 1}. ${s.title}`,
-        s.text || "[Awaiting information]",
+        (s.manual ? s.text : customerCopy(d.basis, s.text)) || "[Awaiting information]",
         ...forSection(d, d.basis.answers, s.id).map((c) => `[Pending — ${c.title}]`),
-        s.status !== "checked" ? `[Review needed — ${s.reason}]` : "",
+        s.status !== "checked" ? "[Review needed]" : "",
         ...s.references.map((r) => `Source — ${r}`),
       ]
         .filter(Boolean)
         .join("\n"),
     ),
     "INTERNAL REVIEW · Remove before sharing",
+    ...d.sections
+      .filter((s) => s.status !== "checked" && s.reason)
+      .map((s) => `${s.title} — ${s.reason}`),
     ...pendingCases(d, d.basis.answers).map((c) => `Open — ${c.question}`),
     ...d.basis.gaps,
     ...(reviewNotes(d, d.basis.answers) ?? ["Final review pending."]),
