@@ -33,6 +33,7 @@ let sending = false,
   serialized = "",
   version = 0,
   request = 0,
+  paused = false,
   timer = 0;
 const current = () => state?.jobs.find((j) => j.id === selected);
 function message(value: unknown) {
@@ -81,7 +82,7 @@ function redraw(keep = false) {
           ? discover(state)
           : j && tab !== "decide"
             ? `<div class="support">${detail(j, state, "Workflow", tab, index, false)}</div>`
-            : workflow(state, j, clerk, decision, frame);
+            : workflow(state, j, clerk, decision, frame, paused);
   root.innerHTML = `${top(state, screen)}<main>${content}</main>`;
   if (keep) {
     root.querySelectorAll("details").forEach((d, i) => {
@@ -120,6 +121,7 @@ function redraw(keep = false) {
 }
 function stopPlayback() {
   clearTimeout(timer);
+  paused = false;
   frame = -1;
 }
 function go(to: Screen = "workflow", id = selected) {
@@ -139,7 +141,7 @@ function advance() {
   frame++;
   if (frame >= 6) frame = -1;
   redraw();
-  if (frame >= 0) timer = window.setTimeout(advance, 3400);
+  if (frame >= 0 && !paused) timer = window.setTimeout(advance, 4200);
 }
 function showDecision(question: string) {
   if (dialog.open) dialog.close();
@@ -262,7 +264,14 @@ async function click(el: HTMLButtonElement) {
     case "play":
       stopPlayback();
       clerk = "";
+      paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       advance();
+      return;
+    case "pause":
+      paused = !paused;
+      clearTimeout(timer);
+      redraw();
+      if (!paused) timer = window.setTimeout(advance, 4200);
       return;
     case "advance":
       return advance();
@@ -273,6 +282,10 @@ async function click(el: HTMLButtonElement) {
       index = Number(id);
       return redraw();
     case "clerk":
+      if (frame >= 0) {
+        clearTimeout(timer);
+        paused = true;
+      }
       clerk = clerk === id ? "" : id;
       redraw(true);
       root.querySelector(".node.expanded")?.scrollIntoView({ block: "nearest" });

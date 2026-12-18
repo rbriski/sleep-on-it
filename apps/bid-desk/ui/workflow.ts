@@ -17,7 +17,7 @@ const labels = {
   skipped: "Skipped",
 };
 function insight(j: Item | undefined, c: Stage) {
-  if (!j || j.pending) return "";
+  if (!j || j.pending || c.status === "waiting" || c.status === "running") return "";
   const b = j.brief,
     d = j.draft;
   if (!b) return "";
@@ -128,55 +128,68 @@ function alerts(s: State, j: Item) {
 }
 
 // The sample replay reveals saved fictional content. Live progress comes only from the ledger.
-function playback(s: State, j: Item, list: Stage[], frame: number, focus: string) {
+function playback(s: State, j: Item, list: Stage[], frame: number, focus: string, paused: boolean) {
   const steps = [
     [
-      "Reader",
+      "Matching clerk",
       "Find the work",
-      "The scope includes stage rigging. The Reader is looking through the base bid and the addendum.",
+      `The Bid finder found the district posting. Matching identified ${j.brief?.scope[0]?.work.toLowerCase() ?? "a service"} in the company's profile.`,
       0,
     ],
     [
-      "Checker",
+      "Reader and Checker",
       "Check the wording",
-      "The Checker is comparing the extracted claim with page 5. The addendum names the prime, leaving the trade open.",
+      "The Reader found a change to electrical work. The Checker is comparing it with page 5.",
       0,
     ],
     [
-      "Scope",
-      "Divide the work",
-      "The specialists can start on qualifications and dates while Scope checks who pays for wiring.",
-      1,
+      "Briefer",
+      "Identify the pricing risk",
+      "The prime must provide the connections. The addendum leaves the subcontractor unnamed.",
+      0,
     ],
     [
       "Response writer",
       "Draft supported sections",
-      "The writer can describe our work without promising the electrical connections.",
+      "The writer can describe the work while the Estimator checks the cost of the connections.",
       3,
     ],
     [
       "Estimator",
       "Check the estimate",
-      "The wiring allowance affects scope, pricing and terms. The rest of the response continues.",
+      "The wiring allowance affects scope, pricing and terms. The other sections can proceed.",
       4,
     ],
     [
-      "Decision analyst",
+      "Final reviewer",
       "Hand decisions to you",
-      "The clerks have drafted six sections. Confirm the open items or challenge the recommendation.",
+      "Six sections are drafted. The reviewer checks for conflicts and missing information before you decide.",
       6,
     ],
   ] as const;
   const [name, title, body, n] = steps[frame];
-  const position = list.findIndex((c) => c.name === name);
-  const visible = list.map(
-    (c, i): Stage =>
-      i < position
-        ? c
-        : i === position
-          ? { ...c, status: "running", note: title }
-          : { ...c, note: "Waiting", status: "waiting" },
-  );
+  const active: Stage["id"][][] = [
+    ["find", "match"],
+    ["collect", "screen", "read", "check"],
+    ["brief"],
+    ["scope", "qualifications", "terms", "estimating", "assess", "write"],
+    ["estimating", "assess", "write", "verify"],
+    ["verify", "audit"],
+  ];
+  const visible = list.map((c): Stage => {
+    if (active[frame].includes(c.id))
+      return {
+        ...c,
+        status: "running",
+        note: c.id === "write" ? `${n} sections drafted` : `To ${c.handoff}`,
+      };
+    if (
+      active.slice(frame + 1).some((set) => set.includes(c.id)) ||
+      (c.id === "compare" && frame < 2)
+    )
+      return { ...c, note: "Waiting", status: "waiting" };
+    return c;
+  });
   const draft = j.draft;
   const preview = {
     ...j,
@@ -191,15 +204,23 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
         }
       : undefined,
   };
-  return `<div class="layout replay">${rail(visible, focus)}<div class="board">
- <div class="callout clear"><div class="kicker">Fictional replay · ${frame + 1} of 6 · ${name}</div><h2>${title}</h2><p>${body}</p>
- <div class="buttons">${btn("Next", "advance", "", "primary") + btn("Skip to decisions", "finish", "", "link")}</div></div>
+  return `<div class="layout replay">${rail(visible, focus, preview)}<div class="board">
+ <div class="callout clear"><div class="kicker">Fictional replay · ${frame + 1} of 6 · ${name}</div><h2>${title}</h2><p>${esc(body)}</p>
+ <div class="buttons">${btn("Next", "advance", "", "primary") + btn(paused ? "Resume" : "Pause", "pause") + btn("Skip to decisions", "finish", "", "link")}</div></div>
  <div inert>${draftPages(s, preview)}</div></div></div>`;
 }
-export function workflow(s: State, j?: Item, focus = "", decision = "", frame = -1) {
+export function workflow(
+  s: State,
+  j?: Item,
+  focus = "",
+  decision = "",
+  frame = -1,
+  paused = false,
+) {
   const list = stages(s, j);
   if (!j) return `<div class="layout intro">${rail(list, focus)}${welcome(s)}</div>`;
-  if (s.demo && frame >= 0 && frame < 6) return header(j, s) + playback(s, j, list, frame, focus);
+  if (s.demo && frame >= 0 && frame < 6)
+    return header(j, s) + playback(s, j, list, frame, focus, paused);
   const contents =
     !j.brief || j.pending
       ? underway(j, list)
