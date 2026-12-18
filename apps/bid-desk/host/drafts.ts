@@ -54,7 +54,10 @@ export function writer(
         draft = {
           ...prior,
           run: runId,
-          comments: [...prior.comments, { question, answer: "", sources: [], run: runId }],
+          comments: [
+            ...prior.comments.filter((c) => c.earlier || c.answer || c.question !== question),
+            { question, answer: "", sources: [], run: runId },
+          ],
         };
       } else {
         const basis = contextFor(db, id, b, businessOf(profile), answersFor(db, id, b));

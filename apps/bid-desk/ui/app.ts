@@ -473,6 +473,12 @@ async function click(el: HTMLButtonElement) {
     case "answers":
       if (j) return modal(dialog, "Confirmed answers", answerHistory(j));
       return;
+    case "retryDiscussion": {
+      const c = j?.draft?.comments[Number(id)];
+      if (j && c && !c.earlier && !c.answer)
+        return send({ type: "discuss", id: j.id, question: c.question });
+      return;
+    }
     case "discuss":
       if (j) return ask(dialog, j);
       return;

@@ -98,8 +98,9 @@ in for draft text on the cards or in the export.
    alternatives**. Use **Next decision** to move on without answering. Choose an
    answer only when confirmed. **Other answer** records your own wording.
    **Ask a follow-up** compares your question with the draft, evidence and
-   saved answers. It leaves the decisions and wording alone. To change the
-   draft, select the answered count and change the answer.
+   saved answers. It leaves the decisions and wording alone. If the check
+   stops, **Retry question** resends that question once the draft is available.
+   To change the draft, select the answered count and change the answer.
 6. Open a response page to edit it, inspect its sources and review earlier versions.
    The Writer keeps edits and proposes revisions separately. **Read full draft**
    includes review findings. **Export draft** saves a working document containing

@@ -204,11 +204,26 @@ export function review(s: State, j: Item) {
  ${!s.demo && d ? discussion(j, s) : ""}`;
 }
 function discussion(j: Item, s: State) {
-  const enabled = s.connected && !j.writing && !j.draftError && !pageChecks(s, j).stale.size;
+  const enabled =
+    s.connected &&
+    !j.pending &&
+    !j.error &&
+    !j.writing &&
+    !j.draftError &&
+    !pageChecks(s, j).stale.size;
   const comments = j.draft?.comments ?? [];
   if (!enabled && !comments.length) return "";
+  const lines = comments.map((c, i) => {
+    const running =
+      j.writing && (j.writing === c.run || j.activity.discuss?.running) && comments.at(-1) === c;
+    const retry = !c.earlier && !c.answer && enabled;
+    return `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b>
+      <p>${esc(c.answer || (running ? "Revisiting the evidence…" : "The follow-up did not finish."))}</p>
+      ${retry ? btn("Retry question", "retryDiscussion", String(i), "link") : ""}
+      ${evidence(j, sourceIds(j, c.sources), false)}</div>`;
+  });
   return `<section class="discussion"><div class="toolbar"><h2>Ask the analyst</h2>${enabled ? btn("Ask a follow-up", "discuss") : ""}</div>
- ${comments.length ? comments.map((c) => `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b><p>${esc(c.answer || (j.writing && (j.writing === c.run || j.activity.discuss?.running) && comments.at(-1) === c ? "Revisiting the evidence…" : "The follow-up did not finish. Ask again to retry."))}</p>${evidence(j, sourceIds(j, c.sources), false)}</div>`).join("") : "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
+ ${lines.join("") || "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
 }
 
 export function related(j: Item, id: string) {
