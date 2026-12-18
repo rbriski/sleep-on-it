@@ -200,7 +200,7 @@ function discussion(j: Item, s: State) {
   const comments = j.draft?.comments ?? [];
   if (!enabled && !comments.length) return "";
   return `<section class="discussion"><div class="toolbar"><h2>Ask the analyst</h2>${enabled ? btn("Ask a follow-up", "discuss") : ""}</div>
- ${comments.length ? comments.map((c) => `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b><p>${esc(c.answer || (j.writing ? "Revisiting the evidence…" : "No response received."))}</p>${evidence(j, sourceIds(j, c.sources), false)}</div>`).join("") : "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
+ ${comments.length ? comments.map((c) => `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b><p>${esc(c.answer || (j.writing && (j.writing === c.run || j.activity.discuss?.running) && comments.at(-1) === c ? "Revisiting the evidence…" : "The follow-up did not finish. Ask again to retry."))}</p>${evidence(j, sourceIds(j, c.sources), false)}</div>`).join("") : "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
 }
 
 export function related(j: Item, id: string) {

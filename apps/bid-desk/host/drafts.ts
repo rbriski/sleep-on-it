@@ -54,7 +54,7 @@ export function writer(
         draft = {
           ...prior,
           run: runId,
-          comments: [...prior.comments, { question, answer: "", sources: [] }],
+          comments: [...prior.comments, { question, answer: "", sources: [], run: runId }],
         };
       } else {
         const basis = contextFor(db, id, b, businessOf(profile), answersFor(db, id, b));
@@ -89,6 +89,10 @@ export function writer(
       db.put("response", id, draft);
       save({ ...j, writing: runId, refreshDraft: false, draftError: undefined });
     }
+    const discussion =
+      mode === "discuss" ||
+      (mode === "resume" &&
+        (draft.comments.at(-1)?.run === runId || !!db.progress(runId).activity.discuss));
     let error = "";
     try {
       const handle =
@@ -111,7 +115,9 @@ export function writer(
       active.set(id, handle);
       await (await handle).result();
     } catch {
-      error = "Some checks did not finish. Review the partial response or retry.";
+      error = discussion
+        ? "The follow-up did not finish. Your draft is unchanged."
+        : "Some checks did not finish. Review the partial response or retry.";
     } finally {
       active.delete(id);
     }
@@ -121,9 +127,20 @@ export function writer(
     const final = projected(db, id, draft);
     db.put("response", id, final);
     if (error) db.setRunStatus(runId, "failed", Date.now(), error);
-    save({ ...latest, writing: undefined, draftError: error || undefined });
+    save({
+      ...latest,
+      writing: undefined,
+      draftError: discussion ? undefined : error || undefined,
+    });
     if (latest.refreshDraft) await start(id);
-    else notify(j.title, error || "Your response is ready to review.");
+    else
+      notify(
+        j.title,
+        error ||
+          (discussion
+            ? "The analyst answered your follow-up."
+            : "Your response is ready to review."),
+      );
   }
   async function stop(j: Job) {
     if (!j.writing) return;

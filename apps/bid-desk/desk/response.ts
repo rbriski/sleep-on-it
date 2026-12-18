@@ -51,7 +51,13 @@ export interface ResponseDraft {
   sections: Part[];
   opinion?: Opinion;
   audit?: string[];
-  comments: { question: string; answer: string; sources: number[]; earlier?: boolean }[];
+  comments: {
+    question: string;
+    answer: string;
+    sources: number[];
+    earlier?: boolean;
+    run?: string;
+  }[];
 }
 export function responseFor(db: Ledger, id: string) {
   return db.get<ResponseDraft>("response", id);
