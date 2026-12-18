@@ -15,7 +15,9 @@ import {
   sectionsFor,
 } from "../../apps/bid-desk/desk/response.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
+import { writer } from "../../apps/bid-desk/host/drafts.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
+import type { Stack } from "../../kit/stack/stack.ts";
 
 test("profiles keep private context out of public search terms", () => {
   const p = business.parse({
@@ -351,6 +353,81 @@ test("the analyst judges eligibility against the date of the current review", as
     await tasks.analyze({ runId: d.run, jobId: j.id, phase: "assess" });
     assert.match(prompt, /Review time: 2026-12-18 18:32 PT/);
     assert.match(prompt, /extension/);
+  } finally {
+    db.close();
+  }
+});
+
+test("a longer cited reply can finish without rerunning the whole analysis", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = {
+      ...j.draft,
+      run: "reply",
+      comments: [{ question: "Why?", answer: "", sources: [] }],
+    };
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Why?", createdMs: 100, deadlineMs: 1000, version: 1 });
+    const detail = `${"Check the signed quote before relying on it. ".repeat(45)}Ask the vendor.`;
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete() {
+          return {
+            text: JSON.stringify({ answer: detail, sources: [1] }),
+            pages: [],
+            searches: 0,
+            costUsd: 0,
+          };
+        },
+      },
+      () => 120,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "discuss" });
+    assert.equal(projected(db, j.id, d).comments[0].answer, detail);
+  } finally {
+    db.close();
+  }
+});
+
+test("a failed analyst follow-up leaves a completed response usable, including across restarts", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const read = () => snapshot(db, true, false, true, false, 100).jobs[0];
+    const j = read();
+    const messages: string[] = [];
+    const handle = {
+      async result() {
+        throw Error("Stopped");
+      },
+    };
+    const stack = {
+      engine: { client: { workflow: { start: async () => handle, getHandle: () => handle } } },
+    } as unknown as Stack;
+    const w = writer(
+      db,
+      stack,
+      () => false,
+      (_, msg) => messages.push(msg),
+    );
+    await w.start(j.id, "discuss", "Why?");
+    const finished = read();
+    assert.equal(finished.draftError, undefined);
+    assert.equal(finished.writing, undefined);
+    assert.deepEqual(finished.draft?.sections, j.draft?.sections);
+    assert.equal(finished.draft?.comments.at(-1)?.question, "Why?");
+    assert.match(messages[0], /follow-up/i);
+    assert.ok(finished.draft);
+    const current = db.get<Record<string, unknown>>("job", j.id);
+    db.put("job", j.id, { ...current, writing: finished.draft.run });
+    await w.start(j.id, "resume");
+    assert.equal(read().draftError, undefined);
+    await w.start(j.id);
+    assert.match(read().draftError ?? "", /did not finish/);
   } finally {
     db.close();
   }
