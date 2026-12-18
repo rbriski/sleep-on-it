@@ -205,7 +205,7 @@ function advance() {
   redraw();
   if (frame >= 0 && !paused) timer = window.setTimeout(advance, 4200);
 }
-function showDecision(question: string) {
+function showDecision(question: string, answered = false) {
   clerk = "";
   if (dialog.open) dialog.close();
   stopPlayback();
@@ -220,7 +220,18 @@ function showDecision(question: string) {
   }
   pick?.scrollIntoView({ block: "nearest" });
   const target = root.querySelector("#decisions");
-  if (target && target.getBoundingClientRect().top < 0) target.scrollIntoView();
+  if (answered) {
+    const heading = target?.querySelector("h2");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }
+  if (target) {
+    const y =
+      target.getBoundingClientRect().top - (root.querySelector(".top")?.clientHeight ?? 0) - 12;
+    if (y < 0 || (answered && y > window.innerHeight / 3)) window.scrollBy(0, y);
+  }
 }
 // Only the read-only handoff follows changes. A form or manual edit always stays put.
 function updating() {
@@ -308,7 +319,7 @@ async function send(c: Command) {
             .filter((p) => !last?.sections.length || last.sections.includes(p.id))
             .map((p) => p.title) ?? [];
         impact = { id: c.id, titles: [...new Set([...earlier, ...changes])] };
-        showDecision(first?.question || "");
+        showDecision(first?.question || "", true);
         if (!root.querySelector("#response-update")) message("Answer saved.");
         break;
       }

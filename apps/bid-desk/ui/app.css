@@ -653,6 +653,29 @@ summary {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.preview .doc-row > span:first-child {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+.preview .narrative {
+  display: block;
+}
+.preview .narrative > span:first-child,
+.preview .narrative b {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.preview .narrative > span:first-child {
+  font-weight: 650;
+}
+.preview .narrative b {
+  font-weight: 400;
+  color: var(--muted);
+}
 .doc-line {
   display: block;
   overflow: hidden;
@@ -731,6 +754,9 @@ summary {
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
   font-size: 14px;
+}
+.running-task b {
+  flex-shrink: 0;
 }
 .running-task .icon {
   color: var(--blue);

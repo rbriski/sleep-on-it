@@ -178,7 +178,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
     : "Bid recommendation";
   const checking = j.writing && !s.demo;
   const preliminary = checking
-    ? "Preliminary recommendation · Clerks are still checking this bid."
+    ? "Preliminary recommendation · Clerks are still checking this bid"
     : "";
   const context =
     late && (q || overall)
@@ -191,8 +191,9 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   const actions = q ? paths(j, q, open) : "";
   const attached =
     q?.sections.flatMap((id) => j.draft?.sections.find((p) => p.id === id)?.title ?? []) ?? [];
-  const score = `<div class="toolbar decision-total"><h2>${open.length ? count(open.length, "open decision") : answered ? "Decisions reviewed" : "Recommendation"}</h2>
- <div class="buttons">${open.length > 3 ? tag(`${open.filter((c) => c.level === "blocking").length} blocking`, "amber") : ""}${answered ? btn(`${answered} answered`, "answers", "", "link") : ""}${btn("View draft ↓", "jump", "", "link")}</div></div>`;
+  const blocking = open.filter((c) => c.level === "blocking").length;
+  const score = `<div class="toolbar decision-total"><h2>${open.length ? count(open.length, "open decision") : answered ? "Answers recorded" : "Recommendation"}</h2>
+ <div class="buttons">${blocking ? tag(`${blocking} blocking`, "amber") : ""}${answered ? btn(`${answered} answered`, "answers", "", "link") : ""}${btn("View draft ↓", "jump", "", "link")}</div></div>`;
   return `<section id="decisions">${score}${context}
  <div class="selection ${open.length > 3 ? "many" : ""}">
  ${q ? caseList(open, q) : ""}

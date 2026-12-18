@@ -498,7 +498,7 @@ test("multi-site draft previews keep long labels readable and blockers visible a
     .map((q, i) => ({ ...q, level: i === 0 ? "blocking" : "important" }));
   let html = workflow(s, j);
   assert.match(html, /1 blocking/);
-  assert.match(html, /data-action="section" data-id="pricing"[^]*?\/ 3 sites/);
+  assert.match(html, /data-action="section" data-id="pricing"[\s\S]*?\/ 3 sites/);
   assert.match(html, /class="doc-row narrative"><span>Project design/);
   assert.match(html, /class="doc-row"><span>Rate/);
   assert.doesNotMatch(html, /\/ North</);

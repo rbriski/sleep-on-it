@@ -15,8 +15,8 @@ const labels = {
   review: "Review",
   blocked: "Needs input",
 };
-const row = (label: string, value: string) =>
-  `<span class="doc-row"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
+const row = (label: string, value: string, narrative = false) =>
+  `<span class="doc-row${narrative ? " narrative" : ""}"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
 function snippet(p: Part, j: Item, demo: boolean) {
   if (!p.text)
     return `<span class="skeleton" aria-hidden="true"><i></i><i></i><i></i></span><span class="placeholder">${esc(p.reason)}</span>`;
@@ -43,9 +43,13 @@ function columns(text: string, limit?: number) {
       return [label, values.join(" · ")];
     });
   if (!items.every(([label, value]) => label && value)) return "";
+  const narrative = (label: string, value: string) =>
+    !!limit && (label.length > 22 || value.length > 28 || label.length + value.length > 40);
+  const shown =
+    limit && items.slice(0, limit).some(([l, v]) => narrative(l, v)) ? Math.min(3, limit) : limit;
   return items
-    .slice(0, limit)
-    .map(([label, value]) => row(label, value))
+    .slice(0, shown)
+    .map(([label, value]) => row(label, value, narrative(label, value)))
     .join("");
 }
 function wording(p: Part) {
@@ -140,7 +144,11 @@ function page(j: Item, p: Part, n: number, s: State, stale: boolean, selected?: 
     ? `<button type="button" class="link" data-action="related" data-id="${esc(p.id)}" aria-label="${count(open.length, "open decision")} affecting ${esc(p.title)}">${open.length} open</button>`
     : "";
   const site =
-    displayLabel(j.brief?.sites[0]?.name) || displayLabel(j.brief?.solicitation.number) || j.title;
+    j.brief && j.brief.sites.length > 1
+      ? count(j.brief.sites.length, "site")
+      : displayLabel(j.brief?.sites[0]?.name) ||
+        displayLabel(j.brief?.solicitation.number) ||
+        j.title;
   return `<div class="page ${color}"><button class="sheet" type="button" data-action="section" data-id="${esc(p.id)}" aria-label="Open ${esc(p.title)} · ${label}${open.length ? ` · ${open.length} open` : ""}">
  <span class="page-index">0${n + 1} / ${esc(site)}</span><strong>${esc(p.title)}</strong>
  <span class="preview">${snippet(p, j, s.demo)}</span></button>
