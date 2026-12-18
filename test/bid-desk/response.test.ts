@@ -5,6 +5,7 @@ import { discoveryPrompt, rankLeads } from "../../apps/bid-desk/desk/discovery.t
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import { business, exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
 import {
+  beginDraft,
   contextFor,
   edit,
   exportResponse,
@@ -95,5 +96,83 @@ test("the response uses the current document evidence and same-business decision
     assert.ok(sectionsFor(ctx).some((s) => s.id === "pricing"));
   } finally {
     db.close();
+  }
+});
+
+test("prior answers and discussions cannot become evidence about a replaced packet or a different company", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 20);
+    const [j, old] = snapshot(db, true, false, false, false, 20).jobs;
+    assert.ok(j.brief && j.draft && old.draft);
+    db.put("choice", old.id, { action: "Pass", why: "Prior company budget" });
+    const context = contextFor(
+      db,
+      j.id,
+      j.brief,
+      { ...exampleBusiness, name: "Other business" },
+      {},
+    );
+    assert.doesNotMatch(JSON.stringify(context.precedents), /Prior company budget/);
+    const q = j.draft.cases.find((c) => c.internal);
+    assert.ok(q);
+    const previous = {
+      ...j.draft,
+      comments: [{ question: "What changed?", answer: "The base bid", sources: [1] }],
+    };
+    const next = {
+      ...j.brief,
+      changes: [{ ...j.brief.changes[0], text: "The contract scope changed" }],
+    };
+    const revised = contextFor(db, j.id, next, exampleBusiness, {
+      [q.question]: "Confirmed for the last version",
+    });
+    assert.equal(revised.answers[q.question], undefined);
+    const d = beginDraft(j.title, "new", revised, previous);
+    assert.equal(
+      d.cases.some((c) => c.internal),
+      false,
+    );
+    assert.equal(d.comments[0]?.earlier, true);
+    assert.deepEqual(d.comments[0]?.sources, []);
+  } finally {
+    db.close();
+  }
+});
+test("service and product bids have a response plan without a construction site, schedule or assumptions about qualifications", () => {
+  for (const offer of ["Records digitization", "Printer supplies"]) {
+    const db = new Ledger(":memory:");
+    try {
+      seed(db, 20);
+      const j = snapshot(db, true, false, false, false, 20).jobs[0];
+      assert.ok(j.brief);
+      const scope = { ...j.brief.scope[0], site: "", work: offer, by: "Supplier" };
+      const b = {
+        ...j.brief,
+        scope: [scope],
+        events: [],
+        sites: [],
+        requirements: [],
+        changes: [],
+        open: [],
+        tree: undefined,
+      };
+      const basis = contextFor(
+        db,
+        j.id,
+        b,
+        business.parse({ name: "Paper Corp", offers: [offer] }),
+        {},
+      );
+      const plan = sectionsFor(basis);
+      assert.deepEqual(
+        plan.map((p) => p.id),
+        ["scope", "pricing", "submission"],
+      );
+      assert.ok(basis.evidence.some((e) => e.text.includes(offer)));
+      assert.equal(basis.questions.length, 0);
+    } finally {
+      db.close();
+    }
   }
 });
