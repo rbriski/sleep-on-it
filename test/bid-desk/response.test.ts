@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analysisActivities, assess, projected } from "../../apps/bid-desk/desk/analysis.ts";
 import { partOf } from "../../apps/bid-desk/desk/brief.ts";
+import { affected } from "../../apps/bid-desk/desk/cases.ts";
 import { discoveryPrompt, rankLeads } from "../../apps/bid-desk/desk/discovery.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import { business, exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
@@ -607,6 +608,81 @@ test("submission instructions and pricing tables belong to their own specialist 
         );
         if (part.id !== "submission") assert.match(task, /leave .*submission/i);
       }
+  } finally {
+    db.close();
+  }
+});
+
+test("the final reviewer links a decision to conditions introduced in the actual wording", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "links", j.draft.basis);
+    const question = "Can services start in March?";
+    d.cases = [{ ...j.draft.cases[0], question, sections: ["schedule", "submission"] }];
+    const setText = (id: string, text: string) => {
+      const p = d.sections.find((p) => p.id === id);
+      assert.ok(p);
+      p.text = text;
+    };
+    setText("pricing", "Price  $6,000 monthly, subject to acceptance of a March start.");
+    setText("terms", "Exception  Services start in March pending approval.");
+    setText("qualifications", "Four team members with production experience.");
+    db.put("response", j.id, d);
+    db.createRun({
+      id: d.run,
+      question: "Link decisions",
+      createdMs: 100,
+      deadlineMs: 2000,
+      version: 1,
+    });
+    let prompt = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompt = r.prompt;
+          const links = [
+            { decision: 1, section: "terms", quote: "Services start in March pending approval." },
+            { decision: 1, section: "pricing", quote: "subject to acceptance of a March start" },
+            { decision: 1, section: "pricing", quote: "subject to acceptance of a March start" },
+            {
+              decision: 1,
+              section: "qualifications",
+              quote: "Services start in March pending approval.",
+            },
+            {
+              decision: 7,
+              section: "qualifications",
+              quote: "Four team members with production experience.",
+            },
+            { decision: 1, section: "missing", quote: "Services start in March pending approval." },
+          ];
+          return {
+            text: JSON.stringify({ issues: ["Check the proposed start date."], links }),
+            searches: 0,
+            pages: [],
+            costUsd: 0,
+          };
+        },
+      },
+      () => 120,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "audit" });
+    const out = projected(db, j.id, d);
+    assert.deepEqual(affected(out, { [question]: "Only with approval" }).sort(), [
+      "pricing",
+      "schedule",
+      "submission",
+      "terms",
+    ]);
+    assert.equal(out.cases[0].sections.length, 4);
+    assert.deepEqual(out.audit, ["Check the proposed start date."]);
+    assert.ok(prompt.includes(question));
+    assert.ok(prompt.includes('"id":"terms"'));
+    assert.deepEqual(d.cases[0].sections, ["schedule", "submission"]);
   } finally {
     db.close();
   }
