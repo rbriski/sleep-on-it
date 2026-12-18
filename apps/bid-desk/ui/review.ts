@@ -106,7 +106,9 @@ export function bidDeadline(events: Brief["events"]) {
   const deadlines = events.filter((e) => {
     const name = e.name.split(";")[0].replace(/\s+(?:and|&) (?:public )?opening\b/i, "");
     return (
-      /\b(bids?|proposals?|submissions?|responses?|offers?|quotations?)\b/i.test(name) &&
+      /\b(bids?|proposals?|submissions?|responses?|applications?|offers?|quotations?)\b/i.test(
+        name,
+      ) &&
       /\b(due|submit|submission|deadline|receipt|cutoff|received|closing|accepted until)\b/i.test(
         name,
       ) &&
@@ -115,7 +117,10 @@ export function bidDeadline(events: Brief["events"]) {
       )
     );
   });
-  return deadlines.length === 1 ? deadlines[0] : undefined;
+  const first = deadlines[0];
+  return first && deadlines.every((e) => e.when === first.when && e.zone === first.zone)
+    ? first
+    : undefined;
 }
 export function deadlinePassed(events: Brief["events"], now: string) {
   const due = bidDeadline(events);

@@ -11,17 +11,20 @@ const bid =
   /\b(?:bids?|bidding|rf[qp]s?|ifbs?|proposals?|quotations?|addend(?:um|a)|solicitations?|procurement|tenders?)\b/i;
 const generic =
   /^(?:(?:click here(?: to)?|view|open|download|read|see|the|full|for|documents?|bid|package|packet|pdf|file|notice|rf[qp]|ifb|specifications?|details|link|here|more|request for proposals?|invitation to bid)[\s:().-]*)*$/i;
-function fileLabel(url: URL) {
+export function documentTitle(url: URL) {
   const last = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
   try {
-    return decodeURIComponent(last)
-      .replace(/\.pdf$/i, "")
-      .replace(/[_+-]+/g, " ")
-      .trim()
-      .slice(0, 200);
+    return decodeURIComponent(last).replace(/\s+/g, " ").trim() || url.hostname;
   } catch {
     return last.slice(0, 200);
   }
+}
+function fileLabel(url: URL) {
+  return documentTitle(url)
+    .replace(/\.pdf$/i, "")
+    .replace(/[_+-]+/g, " ")
+    .trim()
+    .slice(0, 200);
 }
 function titleFor(url: URL, label: string, heading = "") {
   const title = label.trim();
@@ -33,6 +36,17 @@ function titleFor(url: URL, label: string, heading = "") {
     !/^(?:bids?|open bids|procurement|opportunities|documents|current solicitations|downloads)$/i.test(
       name,
     );
+  const numbered = title.match(
+    /^(?:(?:view|open|download)\s+)?(?:solicitation|rf[qp]|ifb|bid)\s+(?:no\.?\s*|#\s*)?([\w.-]*\d[\w.-]*)$/i,
+  );
+  if (numbered && /\.pdf$/i.test(url.pathname)) {
+    const name = documentTitle(url)
+      .replace(/\.pdf$/i, "")
+      .replace(/[_+]+/g, " ");
+    const at = name.toLowerCase().indexOf(numbered[1].toLowerCase());
+    if (at >= 0 && /[a-z]{4,}/i.test(name.slice(at + numbered[1].length)))
+      return name.slice(0, 300);
+  }
   if (generic.test(title)) {
     if (context && (bid.test(name) || !/[a-z]{4}/i.test(file))) return name;
     if (/[a-z]{3}/i.test(file) && !generic.test(file)) return file;

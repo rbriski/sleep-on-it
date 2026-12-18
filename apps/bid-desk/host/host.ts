@@ -4,7 +4,7 @@ import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
 import { questionSet, unapplied } from "../desk/cases.ts";
 import { timeSuffix } from "../desk/deadlines.ts";
-import type { Search } from "../desk/discovery.ts";
+import { documentTitle, type Search } from "../desk/discovery.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
 import type { Choice } from "../desk/portfolio.ts";
@@ -421,7 +421,7 @@ export async function start(deps: StackDeps, shell: Shell) {
         if (c.attach && !attached.length) return;
         const links = c.urls.map((url) => ({
           key: keyFor(url),
-          title: new URL(url).pathname.split("/").pop() || url,
+          title: documentTitle(new URL(url)),
           url,
         }));
         const id = old?.id ?? links[0]?.key ?? attached[0]?.key;
