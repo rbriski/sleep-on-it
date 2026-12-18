@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Search } from "../../apps/bid-desk/desk/discovery.ts";
+import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
+import type { Job } from "../../apps/bid-desk/desk/portfolio.ts";
+import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
+import { seed } from "../../apps/bid-desk/host/demo.ts";
+import { finder } from "../../apps/bid-desk/host/discovery.ts";
+import { snapshot } from "../../apps/bid-desk/host/view.ts";
+import { draftPages, section } from "../../apps/bid-desk/ui/response.ts";
+import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
+import { discover, top } from "../../apps/bid-desk/ui/workspace.ts";
+import type { Stack } from "../../kit/stack/stack.ts";
+
+const now = Date.parse("2026-12-18T18:00:00Z");
+function example() {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, now);
+    return snapshot(db, true, false, false, false, now);
+  } finally {
+    db.close();
+  }
+}
+
+test("v1 keeps the prepared profile out of navigation and begins the sample at the listing pages", () => {
+  const s = example();
+  for (const demo of [true, false]) {
+    const nav = top({ ...s, demo }, "workflow");
+    assert.doesNotMatch(nav, /data-id="profile"|Business profile/);
+    assert.match(nav, /data-id="find"/);
+  }
+  assert.ok(s.search && !s.search.running);
+  const page = discover(s);
+  assert.match(page, /Fictional/);
+  assert.match(page, /Bid finder/);
+  assert.match(page, /Matching clerk/);
+  assert.match(page, /Collector/);
+  assert.match(page, /Watch the walkthrough/);
+  assert.doesNotMatch(page, /data-action="(posting|discover|lead|connect|setup|packet)"/);
+  for (const j of s.jobs) {
+    assert.ok(j.listing);
+    assert.ok(s.search.sources?.some((r) => r.url === j.listing?.origin));
+    assert.ok(s.search.leads.some((l) => l.url === j.listing?.url));
+    assert.ok(page.includes(`data-action="job" data-id="${j.id}"`));
+    assert.ok(page.includes(j.listing.why));
+    const bid = workflow(s, j);
+    assert.doesNotMatch(bid, /Replay clerks|data-action="play"/);
+    assert.ok(workflow(s, j, "match").includes(j.listing.why));
+  }
+});
+
+test("clerk findings have a full report, and never become draft wording or a second list of decisions", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const price = j.draft.sections.find((p) => p.id === "pricing");
+  assert.ok(price?.findings);
+  price.findings.text = "Private check of quote <Q>";
+  price.findings.missing = "Ask purchasing.";
+  const html = workflow(s, j, "estimating");
+  const report = html.match(/<dialog id="clerk-report"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(report);
+  assert.match(report, /Private check of quote &lt;Q&gt;/);
+  assert.match(report, /Ask purchasing\./);
+  assert.match(report, /page 5/);
+  assert.match(report, /Passes to/);
+  assert.match(report, /Response writer/);
+  assert.doesNotMatch(html.replace(report, ""), /Private check of quote|Ask purchasing/);
+  assert.doesNotMatch(report, /class="prose"|class="sheet"/);
+  const copy = section(s, j, price);
+  assert.match(copy, /\$64,000/);
+  assert.match(copy, /data-action="clerk" data-id="estimating"/);
+  assert.match(copy, /data-action="related" data-id="pricing"/);
+  assert.doesNotMatch(
+    copy,
+    /Private check of quote|Ask purchasing|data-action="case"|See the sample wording/,
+  );
+  price.text = "";
+  price.status = "writing";
+  assert.doesNotMatch(
+    draftPages(s, { ...j, writing: "r" }),
+    /Private check of quote|Ask purchasing/,
+  );
+});
+
+test("the workflow keeps the decision in one place even during the final review", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const question = j.draft.cases[0].question;
+  assert.ok(j.draft.audit?.includes(question));
+  const html = workflow(s, j);
+  const final = html.split('<section class="final">')[1];
+  assert.ok(final && !final.includes(question));
+  assert.match(final, /data-action="clerk" data-id="audit"/);
+  assert.ok(workflow(s, j, "audit").includes(question));
+});
+
+test("saved searches show real collection progress and retain the original listing on automatic checks", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    const sources = [
+      "https://district.example/bids",
+      "https://other.example/rfps",
+      "https://closed.example/bids",
+    ];
+    db.setProfile({ ...db.profile(), business: { ...exampleBusiness, sources } });
+    const read = () => db.get<Search>("search", "latest");
+    const jobs: Job[] = [];
+    const observed: Search[] = [];
+    const capture = () => {
+      const s = read();
+      assert.ok(s);
+      observed.push(s);
+    };
+    const stack = {
+      engine: { client: { workflow: { start: async () => ({ result: async () => capture() }) } } },
+    } as unknown as Stack;
+    const url = "https://district.example/rigging.pdf";
+    const search = finder(
+      db,
+      stack,
+      async (page) => {
+        capture();
+        if (page === sources[2]) throw Error("private error");
+        return [
+          { url: `${url}#p2`, title: "Stage rigging" },
+          { url: "https://elsewhere.example/rigging.pdf", title: "Stage rigging" },
+        ];
+      },
+      () => false,
+      async (j) => {
+        jobs.push(j);
+      },
+    );
+    await search(false, true);
+    const result = read();
+    assert.ok(result?.sources);
+    assert.equal(result.running, false);
+    assert.deepEqual(
+      observed[0].sources?.map((p) => p.status),
+      ["reading", "queued", "queued"],
+    );
+    assert.deepEqual(
+      observed[1].sources?.map((p) => p.status),
+      ["read", "reading", "queued"],
+    );
+    assert.deepEqual(
+      result.sources.map((p) => [p.status, p.added]),
+      [
+        ["read", 2],
+        ["read", 0],
+        ["failed", 0],
+      ],
+    );
+    assert.equal(result.leads.length, 2);
+    assert.equal(result.errors.length, 1);
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].listing?.url, url);
+    assert.equal(jobs[0].listing?.origin, sources[0]);
+    const s = { ...example(), demo: false, connected: true, jobs: [] };
+    const inProgress = discover({ ...s, search: observed[1] });
+    assert.match(inProgress, /district.example/);
+    assert.match(inProgress, /other.example/);
+    assert.doesNotMatch(inProgress, /likely matches|data-action="lead"|data-action="discover"/i);
+    const page = discover({ ...s, search: result });
+    assert.match(page, /closed.example/);
+    assert.doesNotMatch(page, /private error/);
+    assert.match(page, /data-action="lead"/);
+    // Old searches have no source counts. Do not fabricate any from today's profile.
+    const legacy = discover({
+      ...s,
+      search: { id: "old", at: now, running: false, errors: [], leads: result.leads },
+    });
+    assert.ok(legacy.includes(result.leads[0].title));
+    assert.doesNotMatch(legacy, /3 pages read|3 pages checked/);
+  } finally {
+    db.close();
+  }
+});
