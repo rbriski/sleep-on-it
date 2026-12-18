@@ -58,8 +58,19 @@ export function decisionReason(j: Item, action: string, now: string) {
 // A deferral must leave the question open. The same list supplies both
 // the button labels and the lookup when the user chooses one.
 function choices(c: DecisionCase) {
+  // The initial brief has conditional outcomes, not reviewed answers. Also
+  // guard existing drafts where a path could certify somebody else's decision.
+  if (!c.opinion) return { ...c, options: [] };
   const options = c.options.filter(
     (o) =>
+      !/^(?:yes|no)[.!]?$/i.test(o.answer.trim()) &&
+      !/\b(?:accepts|approves|requires|agrees|authorizes|permits|confirms|(?:accepted|approved|authorized|confirmed) by)\b/i.test(
+        o.answer,
+      ) &&
+      !/\b(?:buyer|district|agency|issuer|owner|authority|they|has|have|will) (?:accept|approve|agree|authorize|confirm|grant)(?:d|ed)?\b/i.test(
+        o.answer,
+      ) &&
+      !/\b[A-Z]{2,} (?:accepted|approved|agreed|authorized|confirmed|granted)\b/.test(o.answer) &&
       !/^(?:(?:i(?: am|'m)? )?(?:unsure|not sure|don['’]t know)|unknown|tbd|pending|decide later|skip|(?:.* (?:remains?|is|are) )?(?:unconfirmed|unverified|not yet verified|undecided|unresolved))(?: yet)?[.!]?$/i.test(
         o.answer.trim(),
       ),
@@ -92,7 +103,8 @@ function caseList(open: DecisionCase[], current: DecisionCase) {
        ? `<div class="impact"><strong>${level === "blocking" ? "Blocking" : "Other decisions"} · ${group.length}</strong>${group.map(button).join("")}</div>`
        : "";
    })
-   .join("")}<p class="no-results" hidden>No matching decisions.</p></div></div>`;
+   .join("")}<p class="no-results" hidden>No matching decisions.</p></div>
+ <button type="button" id="more-decisions" data-action="moreDecisions" class="link" hidden>More decisions ↓</button></div>`;
 }
 function reasoning(o: Opinion) {
   return `<div class="tradeoffs">
@@ -127,7 +139,7 @@ function deepDive(j: Item, s: State, q: DecisionCase | undefined, o: Opinion | u
 }
 function paths(j: Item, q: DecisionCase, open: DecisionCase[]) {
   if (j.error || j.pending) return "";
-  return `<div class="buttons choices">${q.options.map((p, i) => `<button type="button" data-action="branch" title="${esc(p.effect)}" data-question="${esc(q.question)}" data-id="${i}" class="fact">${esc(p.answer)}</button>`).join("")}
+  return `<div class="buttons choices">${q.options.map((p, i) => `<button type="button" data-action="branch" data-answer="${esc(p.answer)}" title="${esc(p.effect)}" data-question="${esc(q.question)}" data-id="${i}" class="fact">${esc(p.answer)}</button>`).join("")}
  ${btn(q.options.length ? "Other answer" : "Record answer", "answer", q.question, q.options.length ? "" : "primary")}
  ${open.length > 1 ? btn("Next decision →", "nextCase", q.question, "link") : ""}</div>`;
 }
@@ -204,7 +216,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
  ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
  ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
  ${late && !q && !overall ? evidence(j, bidDeadline(b.events)?.claimIds ?? [], s.demo) : deepDive(j, s, q, opinion)}
- ${q && opinion ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
+ ${q ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
  ${actions}
  </div></div></section>`;
 }

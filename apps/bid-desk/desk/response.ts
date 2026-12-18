@@ -309,6 +309,10 @@ export function beginDraft(
     }),
   };
 }
+export function illustrative(value: string) {
+  return /\b(?:fictional|hypothetical|illustrative|mock quote|example only)\b/i.test(value);
+}
+
 /** An input cost or a mock quote is not a selling price. Catch copied dollar
  * amounts even when the Writer changes punctuation or currency notation.
  * Applies only to generated wording. A person's edits always stay intact. */
@@ -322,8 +326,7 @@ export function customerCopy(b: Basis, text: string) {
   collect(b.business.preferences);
   collect(b.business.risk);
   for (const line of [b.business.pricing, ...Object.values(b.answers)]) {
-    if (/\b(?:fictional|hypothetical|illustrative|mock quote|example only)\b/i.test(line))
-      collect(line);
+    if (illustrative(line)) collect(line);
     for (const clause of line.split(/(?<=[.!?;])\s+|\n+/)) {
       if (
         /\b(?:private|internal|wholesale|supplier|material[s]?[- ]only|cost basis|our cost|profit margin|do not disclose|unverified|not for disclosure)\b/i.test(

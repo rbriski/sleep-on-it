@@ -129,7 +129,7 @@ export function answer(dialog: HTMLDialogElement, j: Item, question: string) {
     dialog,
     "Your answer",
     `<h3>${esc(q.question)}</h3><p>${esc(q.why)}</p>
- ${options.map((p, i) => `<div class="line"><button class="link" type="button" data-action="branch" data-question="${esc(q.question)}" data-id="${i}">${esc(p.answer)}</button><small>${esc(p.effect)}</small></div>`).join("")}` +
+ ${options.map((p, i) => `<div class="line"><button class="link" type="button" data-action="branch" data-answer="${esc(p.answer)}" data-question="${esc(q.question)}" data-id="${i}">${esc(p.answer)}</button><small>${esc(p.effect)}</small></div>`).join("")}` +
       area("Confirmed information", "answer", j.answers[q.question] || "") +
       hidden("evidence", JSON.stringify(q.claimIds)) +
       "<small>Save only confirmed information. The writer will revisit affected sections.</small>",

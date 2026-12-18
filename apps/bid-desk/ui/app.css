@@ -498,6 +498,12 @@ summary {
   scrollbar-width: thin;
   padding: 2px;
 }
+#more-decisions {
+  grid-column: 2;
+  justify-self: start;
+  font-size: 12px;
+  padding: 4px 8px;
+}
 .issues strong {
   display: block;
   color: #60718a;

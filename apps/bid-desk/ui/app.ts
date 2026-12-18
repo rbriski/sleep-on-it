@@ -61,6 +61,17 @@ function message(value: unknown) {
     if (version === n) notice.hidden = true;
   }, 5000);
 }
+function showMoreDecisions() {
+  const list = root.querySelector(".issues");
+  const more = root.querySelector<HTMLButtonElement>("#more-decisions");
+  if (!list || !more) return;
+  more.hidden = list.scrollHeight <= list.clientHeight + 1;
+  more.textContent =
+    list.scrollTop + list.clientHeight < list.scrollHeight - 1
+      ? "More decisions ↓"
+      : "Scroll to top ↑";
+}
+window.addEventListener("resize", showMoreDecisions);
 function filter(box: HTMLInputElement) {
   const query = box.value.trim().toLowerCase();
   const cases = box.id === "decision-search";
@@ -70,6 +81,7 @@ function filter(box: HTMLInputElement) {
     div.hidden = !div.querySelector(".pick:not([hidden])");
   const none = root.querySelector<HTMLElement>(".no-results");
   if (none) none.hidden = !buttons.every((b) => b.hidden);
+  if (cases) showMoreDecisions();
 }
 function currentClerk() {
   return (
@@ -157,6 +169,8 @@ function redraw(keep = false) {
       el.scrollLeft = left;
     }
   }
+  root.querySelector(".issues")?.addEventListener("scroll", showMoreDecisions);
+  showMoreDecisions();
   // Never scroll the entire window when a clerk changes on a narrow screen.
   const activeClerk = currentClerk();
   const rail = root.querySelector(".rail");
@@ -406,6 +420,15 @@ async function click(el: HTMLButtonElement) {
       page?.scrollIntoView({ block: "center" });
       return;
     }
+    case "moreDecisions": {
+      const list = root.querySelector(".issues");
+      if (list)
+        list.scrollTop =
+          list.scrollTop + list.clientHeight < list.scrollHeight - 1
+            ? list.scrollTop + list.clientHeight - 24
+            : 0;
+      return;
+    }
     case "allCases":
       showDecision("");
       root.querySelector("#decisions")?.scrollIntoView();
@@ -424,15 +447,15 @@ async function click(el: HTMLButtonElement) {
       if (!j) return;
       const item = decisions(j).find((c) => c.question === el.dataset.question);
       const path = item?.options[Number(id)];
-      if (item && path)
-        return send({
-          type: "answer",
-          id: j.id,
-          question: item.question,
-          answer: path.answer,
-          evidence: item.claimIds,
-        });
-      return;
+      if (!item || !path || path.answer !== el.dataset.answer)
+        return message("The choices changed. Reopen this decision to review the latest options.");
+      return send({
+        type: "answer",
+        id: j.id,
+        question: item.question,
+        answer: path.answer,
+        evidence: item.claimIds,
+      });
     }
     case "jump":
       return root.querySelector("#draft")?.scrollIntoView();
