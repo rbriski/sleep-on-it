@@ -193,7 +193,7 @@ test("citations reused by sample decisions remain visible on the original sectio
       const p = j.draft.sections.find((p) => p.id === id);
       assert.ok(p);
       for (const page of pages)
-        assert.ok(p.references.includes(`Cedar High · page ${page}`), id + " missing page " + page);
+        assert.ok(p.references.includes(`Cedar High · page ${page}`), `${id} missing page ${page}`);
     }
     const lighting = state.jobs[2].draft;
     assert.ok(lighting);

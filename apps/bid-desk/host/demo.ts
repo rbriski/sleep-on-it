@@ -253,15 +253,14 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       schedule: ["Deadline"],
       submission: ["Requirement", "Deadline"],
     };
-    const sources = ctx.evidence.flatMap((e, i) =>
-      draft.cases.some((c) => c.internal && c.opinion?.sources.includes(i + 1))
-        ? draft.cases.some((c) => c.sections.includes(p.id) && c.opinion?.sources.includes(i + 1))
-          ? [i + 1]
-          : []
-        : types[p.id].includes(e.text.split(" · ")[0])
-          ? [i + 1]
-          : [],
-    );
+    const sources = ctx.evidence.flatMap((e, i) => {
+      const kind = e.text.split(" · ")[0];
+      const linked = draft.cases.filter((c) => c.internal && c.opinion?.sources.includes(i + 1));
+      // A scope or deadline can also support a staffing decision. Only the extra lighting
+      // requirements are exclusive to the sections named by their own decision.
+      const section = types[p.id].includes(kind) && !(kind === "Requirement" && linked.length);
+      return section || linked.some((c) => c.sections.includes(p.id)) ? [i + 1] : [];
+    });
     const unresolved = forSection(draft, answers, p.id);
     const pending =
       unresolved.length ||
