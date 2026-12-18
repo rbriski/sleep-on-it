@@ -118,3 +118,50 @@ test("the pricing escalation leads back to the estimator and preserves the recom
   assert.match(next, /Pursue bid/);
   assert.doesNotMatch(next, /data-action="reply"/);
 });
+
+test("the hybrid keeps clerk findings, handoffs and six detailed response pages as the decision count changes", () => {
+  const state = example(),
+    job = state.jobs[0];
+  assert.ok(job.draft);
+  const d = job.draft;
+  for (const size of [1, 2, 3, 12, 30]) {
+    const cases = Array.from({ length: size }, (_, i) =>
+      i < 3
+        ? d.cases[i]
+        : {
+            ...d.cases[0],
+            question: `Question <${i}>`,
+            title: `Lot ${i + 1}`,
+            level: "important" as const,
+          },
+    );
+    const j = { ...job, draft: { ...d, cases } };
+    const html = workflow(state, j, "scope", cases.at(-1)?.question);
+    assert.equal(html.match(/data-action="section"/g)?.length, 6);
+    assert.ok((html.match(/data-action="clerk"/g)?.length ?? 0) >= 10);
+    assert.ok(html.includes("Response writer"));
+    assert.match(html, /Passes to/);
+    assert.match(html, /\$64,000/);
+    assert.match(html, /School projects/);
+    assert.match(html, /Site walk/);
+    assert.match(html, /Opportunity/);
+    assert.match(html, /Risk/);
+    assert.match(html, /Change course/);
+    assert.doesNotMatch(html, /Question <\d+>|backup owner|passphrase|assign review/i);
+    assert.equal(html.includes('id="decision-search"'), size > 3);
+    assert.equal(html.includes('data-action="case"'), size > 1);
+    if (size > 3) assert.match(html, new RegExp(`Lot ${size}`));
+  }
+});
+test("the decision panel never marks overlapping pricing commitments as complete after the first answer", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const q = j.draft.cases[0];
+  const html = workflow(s, { ...j, answers: { [q.question]: q.options[0].answer } });
+  assert.match(html, /2 open decisions/);
+  assert.match(html, /1 answered/);
+  assert.match(html, /Crew availability/);
+  assert.match(html, /1 open/);
+  assert.match(html, /data-action="answers"/);
+});
