@@ -1,14 +1,18 @@
+import { projected } from "../desk/analysis.ts";
 import type { Brief } from "../desk/brief.ts";
 import { recommendationFor } from "../desk/decision.ts";
+import type { Search } from "../desk/discovery.ts";
 import { demoProfile, type Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Board, type Choice, type Job, nextEvent, pacific } from "../desk/portfolio.ts";
+import { exampleBusiness } from "../desk/profile.ts";
+import { responseFor } from "../desk/response.ts";
 import type { Item, Settings, State } from "./protocol.ts";
 
 export const initial: Settings = {
   ...demoProfile,
   owner: "",
-  backup: "",
+
   credentials: "",
   lead: 2,
   budget: 90,
@@ -24,6 +28,15 @@ export function situations(db: Ledger, id: string) {
 }
 export function answerKey(id: string, question: string) {
   return JSON.stringify([id, question]);
+}
+export function answersFor(db: Ledger, id: string, brief?: Brief) {
+  const answers: Record<string, string> = {};
+  for (const q of brief?.open ?? []) {
+    const saved = db.get<{ answer: string; claims: string[] }>("answer", answerKey(id, q.question));
+    if (saved && JSON.stringify(saved.claims) === JSON.stringify(q.claimIds))
+      answers[q.question] = saved.answer;
+  }
+  return answers;
 }
 export function item(db: Ledger, j: Job, now: string): Item {
   const brief = read(db, j.run),
@@ -57,15 +70,10 @@ export function item(db: Ledger, j: Job, now: string): Item {
       }
     }
   }
-  const answers: Record<string, string> = {};
-  for (const q of brief?.open ?? []) {
-    const saved = db.get<{ answer: string; claims: string[] }>(
-      "answer",
-      answerKey(j.id, q.question),
-    );
-    if (saved && JSON.stringify(saved.claims) === JSON.stringify(q.claimIds))
-      answers[q.question] = saved.answer;
-  }
+  const answers = answersFor(db, j.id, brief);
+  const draft = responseFor(db, j.id);
+  const progress = db.progress(j.pending ?? j.attempt ?? j.run ?? "");
+  const writing = draft ? db.progress(draft.run) : undefined;
   return {
     ...j,
     brief,
@@ -75,7 +83,10 @@ export function item(db: Ledger, j: Job, now: string): Item {
     sources,
     answers,
     situations: situations(db, j.id),
-    ...db.progress(j.pending ?? j.run ?? ""),
+    ...progress,
+    draft: j.writing && draft ? projected(db, j.id, draft) : draft,
+    activity: { ...progress.activity, ...writing?.activity },
+    totals: db.totals(j.id),
     event: nextEvent(brief, now),
     references: db.get<string[]>("reference", j.id),
   };
@@ -88,10 +99,26 @@ export function snapshot(
   busy: boolean,
   at: number,
 ): State {
-  const settings = db.get<Settings>("settings", "profile") ?? {
-    ...initial,
-    owner: demo ? "Morgan" : "",
-  };
+  const stored = db.get<Settings>("settings", "profile");
+  const settings: Settings = stored
+    ? {
+        id: stored.id,
+        trades: stored.trades,
+        role: stored.role,
+        territory: stored.territory,
+        priority: stored.priority,
+        owner: stored.owner,
+        lead: stored.lead,
+        budget: stored.budget,
+        credentials: stored.credentials,
+        business: stored.business,
+        revision: stored.revision,
+      }
+    : {
+        ...initial,
+        business: demo ? exampleBusiness : undefined,
+        owner: demo ? "Morgan" : "",
+      };
   const now = pacific(at);
   const jobs = db
     .all<Job>("job")
@@ -111,7 +138,9 @@ export function snapshot(
     now,
     settings,
     jobs,
-    configured: demo || !!db.get("manager", "local"),
+    configured: demo || !!stored,
+    protected: !!db.get("manager", "local"),
+    search: db.get<Search>("search", "latest"),
     boards: db.all<Board>("board").filter((b) => !b.stopped),
     proposals: policy
       .proposals()

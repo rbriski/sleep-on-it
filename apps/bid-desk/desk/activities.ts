@@ -12,6 +12,7 @@ import type { Fetched } from "../../../kit/files/files.ts";
 import type { ModelClient, ModelSize } from "../../../kit/model/model.ts";
 import { parseJson, type StepArgs, stepsOn } from "../../../kit/steps/step.ts";
 import { pdfPages } from "../../../kit/web/pdf.ts";
+import { analysisActivities } from "./analysis.ts";
 import {
   type Brief,
   type Draft,
@@ -100,6 +101,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
   };
 
   return {
+    ...analysisActivities(ledger, model, now),
     /** Fetches one document and records the version found. Nothing is read by a model here. */
     async collect(
       args: StepArgs & { solicitationId: string; document: DocumentRef },
@@ -369,7 +371,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
           const brief: Brief = {
             ...drafted,
             coverage,
-            made: MADE,
+            made: `${MADE}.${ledger.reading()}`,
             priority: profile.priority,
             tree: branchFor(reply.tree, drafted),
             fileIds: files.map((file) => file.id),
@@ -391,7 +393,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
       const current = ledger.current(args.solicitationId).map((file) => file.id);
       if (
         prior.priority !== ledger.profile().priority ||
-        prior.made !== MADE ||
+        prior.made !== `${MADE}.${ledger.reading()}` ||
         JSON.stringify(prior.fileIds) !== JSON.stringify(current)
       )
         return { stood: false };

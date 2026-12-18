@@ -112,7 +112,7 @@
     },
     "bid-desk/host": {
       "files": ["apps/bid-desk/host/*"],
-      "owns": "Bid Deck commands, source checks, scheduling, access and view state.",
+      "owns": "Bid Deck commands, discovery and draft lifecycle, scheduling, access and view state.",
       "must_not": "Import Electron or another app."
     },
     "bid-desk/ui": {
@@ -122,7 +122,7 @@
     },
     "bid-desk/desk": {
       "files": ["apps/bid-desk/desk/*"],
-      "owns": "Bid Deck: a solicitation's documents turned into a brief that rests on quoted passages (the workflow, its clerks and their prompts, the checklist, validated decision paths, the ledger of files, pages, claims and changes), and how repeated human decisions become a manager's rule.",
+      "owns": "Business profiles, matching, packet evidence, specialist clerks, decision analysis, revisable responses, coverage checks and prior decisions.",
       "must_not": "Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app."
     }
   }

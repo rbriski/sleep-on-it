@@ -1,0 +1,295 @@
+import type { Brief } from "./brief.ts";
+import { recommendationFor } from "./decision.ts";
+import type { Ledger } from "./ledger.ts";
+import type { Choice, Job } from "./portfolio.ts";
+import type { Business } from "./profile.ts";
+
+export type Specialist = "scope" | "qualifications" | "terms" | "estimating";
+export type Plan = { id: string; title: string; clerk: Specialist; instruction: string };
+export type Finding = { text: string; claimIds: string[] };
+export type Basis = {
+  business: Business;
+  evidence: Finding[];
+  answers: Record<string, string>;
+  precedents: string[];
+  gaps: string[];
+  question?: string;
+  advice: string;
+};
+export interface Opinion {
+  stance: string;
+  opportunity: string;
+  risk: string;
+  unknown: string;
+  reverse: string;
+  alternatives: string[];
+  sources: number[];
+}
+export type Copy = {
+  text: string;
+  status: "waiting" | "writing" | "checking" | "checked" | "review" | "blocked";
+  reason: string;
+  sources: number[];
+  manual?: boolean;
+  at: number;
+  references: string[];
+};
+export interface Part extends Plan, Copy {
+  proposal?: Copy;
+  history: Copy[];
+}
+export interface ResponseDraft {
+  title: string;
+  run: string;
+  basis: Basis;
+  sections: Part[];
+  opinion?: Opinion;
+  audit?: string[];
+  comments: { question: string; answer: string; sources: number[] }[];
+}
+export function responseFor(db: Ledger, id: string) {
+  return db.get<ResponseDraft>("response", id);
+}
+export function contextFor(
+  db: Ledger,
+  id: string,
+  b: Brief,
+  p: Business,
+  answers: Record<string, string>,
+): Basis {
+  const evidence: Finding[] = [];
+  const add = (kind: string, rows: { claimIds: string[] }[]) => {
+    for (const row of rows) {
+      const { claimIds, ...facts } = row;
+      if (claimIds.length)
+        evidence.push({
+          text: `${kind} · ${Object.values(facts)
+            .filter((v) => typeof v === "string" && v)
+            .join(" · ")}`,
+          claimIds,
+        });
+    }
+  };
+  add("Project", [b.solicitation]);
+  add("Location", b.sites);
+  add("Scope", b.scope);
+  add("Deadline", b.events);
+  add("Requirement", b.requirements);
+  add("Change", b.changes);
+  add("Question", b.open);
+  add("Missing", b.missing);
+  const advice = recommendationFor(b, answers);
+  const focus = new Set(
+    evidence
+      .map((x) => x.text)
+      .join(" ")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((x) => x.length >= 5),
+  );
+  const precedents = db
+    .all<Job>("job")
+    .flatMap((job) => {
+      if (job.id === id || !job.run) return [];
+      const prior = db.brief(job.run);
+      if (!prior) return [];
+      const brief = JSON.parse(prior) as Brief;
+      const choice = db.get<Choice>("choice", job.id);
+      const notes = db
+        .history(job.id)
+        .filter((h) => h.what.startsWith("Answered "))
+        .slice(-3)
+        .map((h) => `${h.what} ${String(h.detail)}`);
+      const what = brief.scope
+        .slice(0, 5)
+        .map((s) => s.work)
+        .join(", ");
+      const terms = new Set(
+        `${job.title} ${what} ${brief.solicitation.district} ${brief.changes.map((c) => c.text).join(" ")}`
+          .toLowerCase()
+          .split(/[^\p{L}\p{N}]+/u),
+      );
+      const score = [...terms].filter((t) => focus.has(t)).length;
+      if (!score) return [];
+      return [
+        {
+          score,
+          text: [
+            job.title,
+            what,
+            choice ? `${choice.action} — ${choice.why}` : "No recorded decision",
+            ...notes,
+          ]
+            .join(" · ")
+            .slice(0, 900),
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((p) => p.text);
+  return {
+    business: p,
+    evidence,
+    answers,
+    precedents,
+    gaps: [...b.gaps.map((g) => `${g.file} · ${g.problem}`), ...b.missing.map((m) => m.document)],
+    question: advice.blocker?.question,
+    advice: `${advice.action} · ${advice.reason}`,
+  };
+}
+
+export function sectionsFor(ctx: Basis): Plan[] {
+  const has = (kind: string) => ctx.evidence.some((e) => e.text.startsWith(`${kind} ·`));
+  const parts: Plan[] = [];
+  const add = (id: string, title: string, clerk: Specialist, instruction: string) =>
+    parts.push({ id, title, clerk, instruction });
+  if (ctx.business.qualifications || ctx.business.references || has("Requirement"))
+    add(
+      "qualifications",
+      "Qualifications",
+      "qualifications",
+      "Compare documented capabilities to eligibility and experience requirements. Flag unverified credentials.",
+    );
+  add(
+    "scope",
+    "Scope of work",
+    "scope",
+    "Describe goods, services or work, inclusions, exclusions and delivery responsibilities. Apply confirmed clarifications.",
+  );
+  if (has("Deadline"))
+    add(
+      "schedule",
+      "Schedule",
+      "scope",
+      "List dates in chronological order, distinguishing obligations, deadlines and delivery milestones. One line per date.",
+    );
+  add(
+    "pricing",
+    "Pricing",
+    "estimating",
+    "Itemize known quantities and unit costs, allowances, exclusions, missing quotes and estimates. Do not invent rates or approve a final price. One line per item.",
+  );
+  if (has("Requirement") || has("Change"))
+    add(
+      "terms",
+      "Terms and exceptions",
+      "terms",
+      "Identify exceptions, commercial exposure, delivery constraints, addenda and specific clauses warranting professional review. Do not give legal assurances.",
+    );
+  add(
+    "submission",
+    "Submission checklist",
+    "qualifications",
+    "List every required attachment, signature and acknowledgement with its source. Never say submitted or attached without evidence.",
+  );
+  return parts;
+}
+function copy(p: Copy): Copy {
+  const { text, status, reason, sources, manual, at, references } = p;
+  return { text, status, reason, sources, manual, at, references };
+}
+export function revise(d: ResponseDraft, part: Plan & Copy, at: number): ResponseDraft {
+  const sections = d.sections.map((old) => {
+    if (old.id !== part.id) return old;
+    const proposed = { ...copy(part), manual: false, at };
+    if (old.manual)
+      return {
+        ...old,
+        status: "review" as const,
+        reason: "Your edit is preserved. Compare the new suggestion.",
+        proposal: proposed,
+      };
+    const changed = old.text && old.text !== part.text;
+    return { ...old, ...proposed, history: changed ? [...old.history, copy(old)] : old.history };
+  });
+  return { ...d, sections };
+}
+export function edit(
+  d: ResponseDraft,
+  id: string,
+  text: string,
+  at: number,
+  useProposal = false,
+): ResponseDraft {
+  const old = d.sections.find((s) => s.id === id);
+  if (!old || (!text.trim() && !useProposal)) throw Error("Enter a response for this section.");
+  if (useProposal && !old.proposal) throw Error("No new proposal to accept.");
+  const replacement: Copy =
+    useProposal && old.proposal
+      ? old.proposal
+      : {
+          ...copy(old),
+          text: text.trim(),
+          status: "review",
+          manual: true,
+          reason: "Edited by you. Check this wording against the source.",
+        };
+  return {
+    ...d,
+    audit: undefined,
+    sections: d.sections.map((s) =>
+      s.id === id
+        ? { ...s, ...replacement, at, proposal: undefined, history: [...s.history, copy(s)] }
+        : s,
+    ),
+  };
+}
+export function beginDraft(
+  title: string,
+  run: string,
+  basis: Basis,
+  prior?: ResponseDraft,
+): ResponseDraft {
+  const plans = sectionsFor(basis);
+  for (const previous of prior?.sections ?? [])
+    if (!plans.some((p) => p.id === previous.id) && previous.manual) plans.push(previous);
+  return {
+    title,
+    run,
+    basis,
+    comments: prior?.comments ?? [],
+    sections: plans.map((plan) => {
+      const old = prior?.sections.find((s) => s.id === plan.id);
+      if (old)
+        return {
+          ...old,
+          status: old.manual ? "review" : "waiting",
+          reason: "Earlier wording. Rechecking against the latest information.",
+          sources: [],
+          proposal: undefined,
+        };
+      return {
+        ...plan,
+        status: "waiting",
+        reason: "Waiting for evidence",
+        text: "",
+        at: 0,
+        sources: [],
+        history: [],
+        references: [],
+      };
+    }),
+  };
+}
+export function exportResponse(d: ResponseDraft) {
+  return [
+    `DRAFT — ${d.title}`,
+    d.basis.business.name,
+    "For review. No bid has been submitted.",
+    ...d.sections.map((s, i) =>
+      [
+        `${i + 1}. ${s.title}`,
+        s.text || "[Awaiting information]",
+        s.status !== "checked" ? `[Review needed — ${s.reason}]` : "",
+        ...s.references.map((r) => `Source — ${r}`),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+    "INTERNAL REVIEW · Remove before sharing",
+    ...d.basis.gaps,
+    ...(d.audit ?? ["Final review pending."]),
+    ...Object.entries(d.basis.answers).map(([q, a]) => `${q} — ${a}`),
+  ].join("\n\n");
+}

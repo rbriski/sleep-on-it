@@ -6,13 +6,13 @@ export const TASK_QUEUE = "bid-desk";
  * Raise when the checklist or the sorter's, reader's or checker's prompt changes. Pages are
  * then sorted and read afresh, and what an earlier reading found stops standing.
  */
-export const READING = 3;
+export const READING = 4;
 
 /**
  * Raise when the briefer's prompt or what a brief holds changes. A brief written before
  * then no longer stands for an unchanged packet: it is written again from what was read.
  */
-export const BRIEFING = 6;
+export const BRIEFING = 7;
 
 /** Written independently before open questions and the recommendation. */
 export const sections = [
@@ -39,6 +39,8 @@ export interface DocumentRef {
 
 /** One check of a solicitation: the documents known for it now. */
 export interface PacketInput {
+  reading?: number;
+  desktop?: boolean;
   runId: string;
   solicitationId: string;
   documents: DocumentRef[];
@@ -52,6 +54,7 @@ export interface PacketInput {
 }
 
 export interface FileInput {
+  reading?: number;
   runId: string;
   fileId: string;
   restMs: number;

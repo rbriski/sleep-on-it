@@ -16,6 +16,12 @@ export interface Job {
   run?: string;
   prior?: string;
   pending?: string;
+  attempt?: string;
+  writing?: string;
+  refreshDraft?: boolean;
+  draftError?: string;
+  profileVersion?: number;
+  origin?: string;
   error?: string;
   changed?: boolean;
   stopped?: boolean;

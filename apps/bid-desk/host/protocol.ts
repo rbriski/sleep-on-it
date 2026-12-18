@@ -1,9 +1,12 @@
 import { z } from "zod";
 import type { Brief } from "../desk/brief.ts";
 import { priorities } from "../desk/decision.ts";
-import type { FileVersion, Profile } from "../desk/ledger.ts";
+import type { Search } from "../desk/discovery.ts";
+import type { Activity, FileVersion, Ledger, Profile } from "../desk/ledger.ts";
 import type { Policy, Proposal, Rule, Situation, Task } from "../desk/policy.ts";
 import { type Board, basis, type Choice, type Job } from "../desk/portfolio.ts";
+import { business } from "../desk/profile.ts";
+import type { ResponseDraft } from "../desk/response.ts";
 
 const text = z.string().trim().min(1).max(500);
 const url = z
@@ -11,14 +14,32 @@ const url = z
   .refine((s) => !new URL(s).username && !new URL(s).password);
 const frequency = z.enum(["once", "nightly", "four hours"]);
 export const command = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("business"),
+    business,
+    priority: z.enum(priorities),
+    budget: z.number().int().min(5).max(720).default(90),
+  }),
+  z.object({ type: z.literal("discover"), web: z.boolean(), auto: z.boolean() }),
+  z.object({ type: z.literal("posting"), url }),
+  z.object({ type: z.enum(["draft", "exportDraft"]), id: text }),
+  z.object({
+    type: z.literal("edit"),
+    id: text,
+    section: text,
+    run: text,
+    text: z.string().max(25000),
+    accept: z.boolean().default(false),
+  }),
+  z.object({ type: z.literal("discuss"), id: text, question: z.string().trim().min(1).max(2000) }),
   z.object({ type: z.enum(["connect", "disconnect", "demo", "company", "lock", "checkAll"]) }),
   z.object({
     type: z.literal("profile"),
     owner: text,
-    backup: text,
+
     trades: text,
     role: text,
-    territory: text,
+    territory: z.string().max(500).default(""),
     priority: z.enum(priorities).optional(),
     credentials: z.string().max(2000),
     lead: z.number().int().min(0).max(120),
@@ -65,7 +86,7 @@ export const command = z.discriminatedUnion("type", [
 export type Command = z.infer<typeof command>;
 export interface Settings extends Profile {
   owner: string;
-  backup: string;
+
   credentials: string;
   lead: number;
   budget: number;
@@ -76,6 +97,9 @@ export interface Item extends Job {
   choice?: Choice;
   sources: Record<string, { file: string; page: number; quote: string; title: string }>;
   files: FileVersion[];
+  activity: Activity;
+  totals: ReturnType<Ledger["totals"]>;
+  draft?: ResponseDraft;
   steps: number;
   doing: string;
   event?: Brief["events"][number];
@@ -92,6 +116,8 @@ export interface State {
   now: string;
   settings: Settings;
   jobs: Item[];
+  search?: Search;
+  protected: boolean;
   boards: Board[];
   proposals: (Proposal & { preview: ReturnType<Policy["preview"]> })[];
   rules: Rule[];

@@ -9,7 +9,21 @@ export type StepKind =
   | "compare"
   | "brief"
   | "situate"
-  | "rest";
+  | "rest"
+  | "find"
+  | "match"
+  | "scope"
+  | "terms"
+  | "qualifications"
+  | "estimating"
+  | "write"
+  | "verify"
+  | "assess"
+  | "audit"
+  | "discuss";
+export type Activity = Partial<
+  Record<StepKind, { done: number; running: number; failed: number; label: string }>
+>;
 
 /**
  * How much of a file could be read. `unavailable` is a file that could not be fetched:
@@ -89,6 +103,8 @@ export interface HistoryEvent {
 
 /** The company the desk works for. A demo profile is kept apart from a real one. */
 export interface Profile {
+  business?: import("./profile.ts").Business;
+  revision?: number;
   priority?: typeof import("./decision.ts").priorities[number];
   id: "demo" | "company";
   trades: string[];
@@ -205,12 +221,50 @@ export class Ledger extends RunLog<StepKind> {
 
   /** Poll a check without loading every page and model response. */
   progress(runId: string) {
-    const [row] = this.rows("SELECT count(*) AS n FROM steps WHERE run_id=?", runId);
-    const [step] = this.rows(
-      "SELECT label FROM steps WHERE run_id=? AND status='running' ORDER BY started_ms DESC, rowid DESC LIMIT 1",
+    const activity: Activity = {};
+    let steps = 0,
+      doing = "";
+    for (const row of this.rows(
+      `SELECT kind,status,count(*) AS n, max(rowid) AS last,
+      CASE WHEN status='running' OR kind='rest' THEN substr(label,1,240) ELSE '' END AS label
+      FROM steps WHERE run_id=? GROUP BY kind,status ORDER BY last`,
       runId,
+    )) {
+      const key = row.kind as StepKind;
+      const part = activity[key] ?? { done: 0, running: 0, failed: 0, label: "" };
+      part[row.status as "running" | "done" | "failed"] = Number(row.n);
+      if (row.label) part.label = String(row.label);
+      if (row.status === "running") doing = part.label;
+      activity[key] = part;
+      steps += Number(row.n);
+    }
+    return { steps, doing, activity };
+  }
+
+  reading() {
+    return READING + 10000 * (this.profile().revision ?? 0);
+  }
+
+  totals(id: string) {
+    const [pages] = this.rows(
+      `SELECT count(*) AS n,count(topics) AS sorted,sum(readable) AS readable FROM pages p
+       JOIN current_files f ON p.file_id=f.file_id WHERE f.solicitation_id=?`,
+      id,
     );
-    return { steps: Number(row.n), doing: String(step?.label ?? "") };
+    const [claims] = this.rows(
+      `SELECT count(*) AS n,sum(status='supported') AS supported,sum(status='unsupported') AS rejected FROM claims c
+       JOIN current_files f ON f.file_id=c.file_id WHERE c.solicitation_id=? AND c.reading=?`,
+      id,
+      this.reading(),
+    );
+    return {
+      pages: Number(pages.n),
+      readable: Number(pages.readable),
+      sorted: Number(pages.sorted),
+      claims: Number(claims.n),
+      supported: Number(claims.supported),
+      rejected: Number(claims.rejected),
+    };
   }
 
   profile(id: Profile["id"] = this.get<Profile>("settings", "profile")?.id ?? "demo"): Profile {
@@ -335,8 +389,9 @@ export class Ledger extends RunLog<StepKind> {
     topic: string,
     found: Pick<ClaimRow, "text" | "quote" | "site" | "event" | "when">[],
   ): ClaimRow[] {
+    const reading = this.reading();
     return found.map((claim, index) => {
-      const id = `${page.id}:${topic}:r${READING}:c${index + 1}`;
+      const id = `${page.id}:${topic}:r${reading}:c${index + 1}`;
       this.change(
         "INSERT OR IGNORE INTO claims (id, solicitation_id, file_id, page_id, topic, text, quote, site, event, at, status, reading) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)",
         id,
@@ -349,7 +404,7 @@ export class Ledger extends RunLog<StepKind> {
         claim.site,
         claim.event,
         claim.when,
-        READING,
+        reading,
       );
       return toClaim(this.rows("SELECT * FROM claims WHERE id = ?", id)[0]);
     });
@@ -374,7 +429,7 @@ export class Ledger extends RunLog<StepKind> {
           AND (? IS NULL OR c.topic = ?)
         ORDER BY cur.rowid, p.number, c.rowid`,
       solicitationId,
-      READING,
+      this.reading(),
       topic ?? null,
       topic ?? null,
     ).map(toClaim);

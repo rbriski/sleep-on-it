@@ -57,14 +57,14 @@ export async function checkFile(input: FileInput): Promise<void> {
     const base = { runId: input.runId, pageId };
     const sorted = await Promise.all(
       rounds.map((round) => {
-        const stepId = `screen:r${READING}:${round === 1 ? "" : `s${round}:`}${pageId}`;
+        const stepId = `screen:r${input.reading ?? READING}:${round === 1 ? "" : `s${round}:`}${pageId}`;
         return wait(() => small.screen({ ...base, stepId, round }));
       }),
     );
     const topics = sorted.flatMap((one) => one.topics);
     await Promise.all(
       topics.map(async (topic) => {
-        const stepId = `read:r${READING}:${pageId}:${topic}`;
+        const stepId = `read:r${input.reading ?? READING}:${pageId}:${topic}`;
         const { claimIds } = await wait(() => small.read({ ...base, stepId, topic }));
         await Promise.all(
           claimIds.map((claimId) =>
@@ -99,7 +99,7 @@ export async function checkPacket(input: PacketInput): Promise<void> {
     const fileIds = collected.map((one) => one.fileId);
     const { changed } = await local.settle({ runId, solicitationId, fileIds });
     if (!changed && (await local.standBy({ runId, solicitationId })).stood) {
-      await local.route({ runId, solicitationId });
+      if (!input.desktop) await local.route({ runId, solicitationId });
       await local.finish({ runId });
       return;
     }
@@ -109,7 +109,7 @@ export async function checkPacket(input: PacketInput): Promise<void> {
         .map((one) =>
           executeChild(checkFile, {
             workflowId: `${runId}:${one.fileId}`,
-            args: [{ runId, fileId: one.fileId, restMs }],
+            args: [{ runId, fileId: one.fileId, reading: input.reading, restMs }],
           }),
         ),
     );
@@ -134,17 +134,60 @@ export async function checkPacket(input: PacketInput): Promise<void> {
     await Promise.all(sections.map(write));
     await write("open");
     await write("recommendation");
-    const { changeIds } = await local.movable({ solicitationId });
-    await Promise.all(
-      changeIds.map((changeId) => {
-        const stepId = `situate:r${READING}:${changeId}`;
-        return wait(() => small.situate({ runId, stepId, solicitationId, changeId }));
-      }),
-    );
-    await local.route({ runId, solicitationId });
+    if (!input.desktop) {
+      const { changeIds } = await local.movable({ solicitationId });
+      await Promise.all(
+        changeIds.map((changeId) => {
+          const stepId = `situate:r${input.reading ?? READING}:${changeId}`;
+          return wait(() => small.situate({ runId, stepId, solicitationId, changeId }));
+        }),
+      );
+      await local.route({ runId, solicitationId });
+    }
     await local.finish({ runId });
   } catch (error) {
     await local.finish({ runId, failure: (error as Error).message });
     throw error;
   }
+}
+
+export async function prepareResponse(input: {
+  jobId: string;
+  runId: string;
+  sections: string[];
+  discussion?: boolean;
+}) {
+  const { large, local } = steps();
+  const { jobId, runId } = input;
+  const wait = patient(runId, runId, 1200000);
+  const run = (
+    phase: "inspect" | "write" | "verify" | "assess" | "audit" | "discuss",
+    section?: string,
+  ) => wait(() => large.analyze({ runId, jobId, phase, section }));
+  try {
+    if (input.discussion) await run("discuss");
+    else {
+      const results = await Promise.allSettled([
+        run("assess"),
+        ...input.sections.map(async (id) => {
+          await run("inspect", id);
+          await run("write", id);
+          await run("verify", id);
+        }),
+      ]);
+      await run("audit");
+      const failure = results.find((r) => r.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+    }
+    await local.finish({ runId });
+  } catch (error) {
+    await local.finish({ runId, failure: (error as Error).message });
+    throw error;
+  }
+}
+
+export async function discoverBids(input: { runId: string; date: string; web: boolean }) {
+  const { large, local } = steps();
+  await large.discover(input);
+  await local.finish({ runId: input.runId });
 }

@@ -16,8 +16,11 @@ import {
   pacific,
   reconcile,
 } from "../desk/portfolio.ts";
+import { edit, exportResponse, responseFor } from "../desk/response.ts";
 import { type DocumentRef, type PacketInput, TASK_QUEUE } from "../desk/types.ts";
-import { seed } from "./demo.ts";
+import { demoDraft, seed } from "./demo.ts";
+import { finder } from "./discovery.ts";
+import { writer } from "./drafts.ts";
 import { command, type Settings } from "./protocol.ts";
 import { answerKey, initial, item, read, situations, snapshot, summary } from "./view.ts";
 
@@ -41,8 +44,11 @@ export async function start(deps: StackDeps, shell: Shell) {
     closed = false;
   let connected = await isConnected(stack.server);
   const active = new Set<string>();
+  const drafts = writer(real, stack, () => closed, shell.notify);
+  const searching = () => !!real.get<{ running: boolean }>("search", "latest")?.running;
+  const activity = () => active.size > 0 || drafts.busy() || searching();
   const state = () =>
-    snapshot(db, db === sample, manager, connected, busy || active.size > 0, Date.now());
+    snapshot(db, db === sample, manager, connected, busy || activity(), Date.now());
   const put = (job: Job) => real.put("job", job.id, job);
   const jobFor = (id: string) => {
     const j = db.get<Job>("job", id);
@@ -50,9 +56,9 @@ export async function start(deps: StackDeps, shell: Shell) {
     return j;
   };
   async function run(j: Job) {
-    if (!connected || !real.get("manager", "local"))
+    if (!connected || !real.get("settings", "profile"))
       throw Error("Set up your company and connect ChatGPT first.");
-    if (active.has(j.id)) return;
+    if (active.has(j.id) || j.writing) return;
     active.add(j.id);
     const runId = j.pending ?? randomUUID();
     const now = Date.now();
@@ -62,13 +68,15 @@ export async function start(deps: StackDeps, shell: Shell) {
     const input: PacketInput = {
       runId,
       solicitationId: j.id,
+      desktop: true,
+      reading: real.reading(),
       documents: j.documents,
       asOf: pacific(startMs).slice(0, 10),
       restMs: 1200000,
     };
     if (!real.run(runId))
       real.createRun({ id: runId, question: j.title, deadlineMs, createdMs: startMs, version: 1 });
-    put({ ...j, pending: runId, error: undefined });
+    put({ ...j, pending: runId, attempt: runId, error: undefined });
     try {
       const handle = j.pending
         ? stack.engine.client.workflow.getHandle(runId)
@@ -91,12 +99,23 @@ export async function start(deps: StackDeps, shell: Shell) {
         pending: undefined,
         last: at,
         run: runId,
+        attempt: runId,
+        profileVersion: settings.revision ?? 0,
         prior: change.changed || failed ? j.run : j.prior,
         success: failed ? j.success : at,
         changed: j.changed || change.changed,
         next: nextCheck(at, j.frequency),
         error: failed ? "No source was available." : undefined,
       });
+      const needsDraft =
+        !responseFor(real, j.id) ||
+        j.profileVersion !== (settings.revision ?? 0) ||
+        change.changed ||
+        prior?.made !== brief.made ||
+        JSON.stringify(prior?.fileIds) !== JSON.stringify(brief.fileIds) ||
+        !!j.draftError;
+      if (!failed && needsDraft)
+        void drafts.start(j.id).catch((e) => shell.notify(j.title, reason(e)));
       if (change.changed || !prior || failed)
         shell.notify(
           j.title,
@@ -121,13 +140,15 @@ export async function start(deps: StackDeps, shell: Shell) {
           last: Date.now(),
           next: nextCheck(Date.now(), j.frequency),
           error: message,
+          attempt: runId,
         });
-        shell.notify(j.title, "Check stopped. Open the receipt for details.");
+        shell.notify(j.title, "Check stopped. Open the workflow for details.");
       }
     } finally {
       active.delete(j.id);
     }
   }
+  const discover = finder(real, stack, shell.links, () => closed, run);
   async function refresh(board: Board) {
     const next = nextCheck(Date.now(), "nightly") ?? Date.now() + 86400000;
     try {
@@ -151,10 +172,7 @@ export async function start(deps: StackDeps, shell: Shell) {
         const brief = read(real, j.run);
         if (!brief) continue;
         for (const event of dueReminders(real, j.id, brief, Date.now(), settings.lead)) {
-          shell.notify(
-            j.title,
-            `${j.owner} · ${event.name} · ${event.when} Pacific · Backup: ${settings.backup}`,
-          );
+          shell.notify(j.title, `${event.name} · ${event.when} Pacific`);
         }
       }
     if (busy) return;
@@ -167,6 +185,10 @@ export async function start(deps: StackDeps, shell: Shell) {
         if (closed || !connected) return;
         const j = real.get<Job>("job", id);
         if (!j || j.stopped || active.has(id)) continue;
+        if (j.writing) {
+          if (!drafts.busy()) await drafts.start(id, "resume");
+          continue;
+        }
         if (j.pending || all || (j.next && j.next <= Date.now())) await run(j);
       }
     } finally {
@@ -186,6 +208,11 @@ export async function start(deps: StackDeps, shell: Shell) {
     if (
       demo &&
       [
+        "business",
+        "discuss",
+        "discover",
+        "posting",
+        "draft",
         "connect",
         "disconnect",
         "packet",
@@ -214,18 +241,85 @@ export async function start(deps: StackDeps, shell: Shell) {
         connected = await isConnected(stack.server);
         return;
       case "disconnect":
-        if (active.size) throw Error("Stop the current check first.");
+        if (activity()) throw Error("Stop the current check first.");
         await signOut(stack.server);
         connected = false;
         await stack.restartModel();
         return;
+      case "business": {
+        if (activity() || real.all<Job>("job").some((j) => j.pending || j.writing))
+          throw Error("Wait for the active checks to finish.");
+        const saved = db.get<Settings>("settings", "profile");
+        if (db.get("manager", "local") && !manager) throw Error("Unlock the saved profile first.");
+        const b = c.business;
+        const settings: Settings = {
+          ...initial,
+          id: "company",
+          owner: saved?.owner || "You",
+          budget: c.budget,
+          lead: saved?.lead ?? 2,
+          role: b.role,
+          trades: b.offers,
+          priority: c.priority,
+          territory: b.region,
+          credentials: b.qualifications,
+          business: b,
+          revision: (saved?.revision ?? 0) + 1,
+        };
+        db.setProfile(settings);
+        db.put("settings", "profile", settings);
+        db.put("profileHistory", String(settings.revision), settings);
+        manager = false;
+        return;
+      }
+      case "discover":
+        if (!connected || !db.get("settings", "profile"))
+          throw Error("Load a profile and connect ChatGPT first.");
+        if (!searching())
+          void discover(c.web, c.auto).catch((e) => shell.notify("Search", reason(e)));
+        return;
+      case "posting": {
+        const lead = state().search?.leads.find((l) => l.url === c.url);
+        if (lead) await shell.open(lead.url);
+        return;
+      }
+      case "discuss":
+      case "draft": {
+        const j = jobFor(c.id);
+        if (!connected || j.pending || j.writing || j.error || !j.run)
+          throw Error("Connect ChatGPT and finish the document check first.");
+        if ((j.profileVersion ?? 0) !== (db.profile().revision ?? 0))
+          throw Error("Recheck the bid against the new business profile first.");
+        void drafts
+          .start(
+            j.id,
+            c.type === "discuss" ? "discuss" : "refresh",
+            c.type === "discuss" ? c.question : "",
+          )
+          .catch((e) => shell.notify(j.title, reason(e)));
+        return;
+      }
+      case "edit":
+      case "exportDraft": {
+        const j = jobFor(c.id),
+          d = responseFor(db, c.id);
+        if (!d || j.pending || j.writing) throw Error("Wait for the draft to finish.");
+        if (c.type !== "edit") {
+          if (j.error || j.draftError || (j.profileVersion ?? 0) !== (db.profile().revision ?? 0))
+            throw Error("Update the draft before exporting.");
+          return shell.save((demo ? "FICTIONAL SAMPLE\n" : "") + exportResponse(d));
+        }
+        if (c.run !== d.run) throw Error("The draft changed. Reopen the section before editing.");
+        db.put("response", j.id, edit(d, c.section, c.text, Date.now(), c.accept));
+        return;
+      }
       case "profile": {
         const saved = db.get<Settings>("settings", "profile");
-        if (saved && !manager) throw Error("Unlock Operations to edit the profile.");
+        if (saved && !manager) throw Error("Unlock the saved profile to edit it.");
         const settings: Settings = {
           id: "company",
           owner: c.owner,
-          backup: c.backup,
+
           lead: c.lead,
           budget: c.budget,
           credentials: c.credentials,
@@ -295,10 +389,10 @@ export async function start(deps: StackDeps, shell: Shell) {
         void tick(true);
         return;
       case "packet": {
-        if (!connected || !db.get("manager", "local"))
+        if (!connected || !db.get("settings", "profile"))
           throw Error("Set up your company and sign in first.");
         const old = c.id ? jobFor(c.id) : undefined;
-        if (old?.pending) throw Error("This bid is still being checked.");
+        if (old?.pending || old?.writing) throw Error("This bid is still being checked.");
         const docs = [...(old?.documents ?? [])];
         const attached = c.attach ? await shell.attach() : [];
         if (c.attach && !attached.length) return;
@@ -333,14 +427,15 @@ export async function start(deps: StackDeps, shell: Shell) {
         return;
       case "stop": {
         const j = jobFor(c.id);
-        if (j.pending) await stack.engine.client.workflow.getHandle(j.pending).cancel();
+        if (j.pending || j.writing)
+          await stack.engine.client.workflow.getHandle(j.pending || j.writing || "").cancel();
         return;
       }
       case "archive":
       case "restore":
       case "seen": {
         const j = jobFor(c.id);
-        if (j.pending) throw Error("Stop the check first.");
+        if (j.pending || j.writing) throw Error("Stop the check first.");
         if (c.type === "seen") j.changed = false;
         else j.stopped = c.type === "archive";
         db.put("job", j.id, j);
@@ -381,6 +476,14 @@ export async function start(deps: StackDeps, shell: Shell) {
           detail: c.answer,
           atMs: Date.now(),
         });
+        if (demo) demoDraft(db, j.id, Date.now());
+        else if (connected && !j.error)
+          void drafts.start(j.id).catch((e) => shell.notify(j.title, reason(e)));
+        else
+          db.put("job", j.id, {
+            ...j,
+            draftError: "Reconnect and refresh the response to apply your answer.",
+          });
         return;
       }
       case "assign": {

@@ -20,13 +20,13 @@ export const checklist: Topic[] = [
   {
     id: "identity",
     covers:
-      "a cover, notice, invitation or table of sites that states which solicitation this is (the district, the bid or proposal number, its title) or lists the school sites it covers. Not a page that merely carries the project name in a header, footer or title block",
+      "a cover, notice, invitation or table of sites that states which solicitation this is (the buyer or district, the bid or proposal number, its title) or lists the school sites it covers. Not a page that merely carries the project name in a header, footer or title block",
     question:
-      "Which solicitation is this: the district, the bid or proposal number, the title, and each school site it covers? Give one claim for each site named.",
+      "Which solicitation is this: the buyer or district, the bid or proposal number, the title, and each school site it covers? Give one claim for each site named.",
   },
   {
     id: "scope",
-    covers: "work in the company's trades: {trades}",
+    covers: "goods, services or work in the company's trades: {trades}",
     question:
       "What work in these trades does this page call for: {trades}? For each, say at which site, whether it is in the base bid or an alternate (and which), and who furnishes and who installs it.",
   },
@@ -47,9 +47,9 @@ export const checklist: Topic[] = [
   {
     id: "requirements",
     covers:
-      "what a bidder must hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification",
+      "payment and contract terms, delivery, warranty, liability, response format, scoring, and what a bidder must hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification",
     question:
-      "What does this page require a bidder to hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification? Say whether it applies to the prime bidder, to subcontractors, or to both.",
+      "What obligations, commercial terms, required response sections, scoring criteria or delivery conditions apply? What does this page require a bidder to hold or hand in: licence classes, bonds, insurance, forms, signatures, addendum acknowledgments, prequalification? Say whether it applies to the prime bidder, to subcontractors, or to both.",
   },
   {
     id: "precedence",

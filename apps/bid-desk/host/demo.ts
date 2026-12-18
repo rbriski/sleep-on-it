@@ -2,6 +2,9 @@ import type { Brief } from "../desk/brief.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Job, pacific } from "../desk/portfolio.ts";
+import { exampleBusiness } from "../desk/profile.ts";
+import { beginDraft, contextFor, responseFor, revise } from "../desk/response.ts";
+import { answersFor, read } from "./view.ts";
 
 /** Fictional packets use an isolated, in-memory ledger. No network or account. */
 export function seed(db: Ledger, now: number) {
@@ -42,7 +45,9 @@ export function seed(db: Ledger, now: number) {
     });
     db.setCurrent(id, [file.id]);
     const ids = db.pages(file.id).map((p) => {
-      const [c] = db.addClaims(p, id, "scope", [
+      const topic = ["identity", "scope", "dates", "dates", "responsibility"][p.number - 1];
+      db.setTopics(p.id, [topic]);
+      const [c] = db.addClaims(p, id, topic, [
         { text: p.text, quote: p.text, site, event: "", when: "" },
       ]);
       db.setClaimStatus(c.id, "supported");
@@ -130,5 +135,125 @@ export function seed(db: Ledger, now: number) {
       run,
       changed: n === 0,
     });
+    demoDraft(db, id, now);
   }
+}
+
+/** The sample follows both paths using fictional prices. No remote model runs in the demo. */
+export function demoDraft(db: Ledger, id: string, now: number) {
+  const job = db.get<Job>("job", id);
+  if (!job?.run) return;
+  const b = read(db, job.run);
+  if (!b) return;
+  const answers = answersFor(db, id, b);
+  const ctx = contextFor(db, id, b, exampleBusiness, answers);
+  const prior = responseFor(db, id);
+  let draft = beginDraft(job.title, job.run, ctx, prior);
+  const answer = answers[b.open[0].question];
+  const out = answer === b.tree?.paths[0].answer;
+  const inside = answer === b.tree?.paths[1].answer;
+  const known = !!answer && (inside || out);
+  const first = id === "sample-0";
+  const allocation = out
+    ? "The electrical subcontractor covers final connections. Our price excludes that work."
+    : inside
+      ? "Our scope includes the final electrical connections."
+      : "Electrical connections pending confirmation.";
+  const notice = first
+    ? "Quote Q-17 adds $8,000 if we carry the connections."
+    : "A missing quote could erase the margin.";
+  const price = first
+    ? [
+        `Rigging  $64,000`,
+        `Controls  $12,000`,
+        `Electrical  ${out ? "Excluded" : inside ? "$8,000" : "Pending"}`,
+        `Total  ${out ? "$76,000" : inside ? "$84,000" : "Pending"}`,
+      ].join("\n")
+    : `Request a supplier quote.\n${allocation}`;
+  const words: Record<string, string> = {
+    qualifications:
+      "Northline Stage Works has completed 14 AV installations, including eight school projects. Our lead technician holds a CTS credential.",
+    scope: `We will provide ${b.scope[0].work.toLowerCase()} at ${b.sites[0].name}. ${allocation}`,
+    schedule: b.events.map((e) => `${e.when}  ${e.name}`).join("\n"),
+    pricing: price,
+    terms: `We acknowledge Addendum 1. ${out ? "We will coordinate the connection points with the electrical subcontractor." : inside ? "We will include connection testing in our installation plan." : "Confirm the electrical split in writing before fixing the price."}`,
+    submission:
+      "Acknowledge Addendum 1\nConfirm the prime’s site walk\nReview pricing and sign the submission",
+  };
+  for (const p of draft.sections) {
+    const types: Record<string, string[]> = {
+      qualifications: ["Project"],
+      scope: ["Scope", "Change"],
+      pricing: ["Scope", "Change"],
+      terms: ["Requirement", "Change"],
+      schedule: ["Deadline"],
+      submission: ["Requirement", "Deadline"],
+    };
+    const sources = ctx.evidence.flatMap((e, i) =>
+      types[p.id].includes(e.text.split(" · ")[0]) ? [i + 1] : [],
+    );
+    const pending = !known && ["scope", "terms", "pricing"].includes(p.id);
+    const status = pending
+      ? "blocked"
+      : p.id === "submission" || (p.id === "pricing" && (!first || inside))
+        ? "review"
+        : "checked";
+    const references = [
+      ...new Set(
+        sources.flatMap((n) =>
+          ctx.evidence[n - 1].claimIds.map(
+            (c) => `${b.sites[0].name} · page ${db.page(db.claim(c)?.pageId ?? "")?.number}`,
+          ),
+        ),
+      ),
+    ];
+    if (["qualifications", "pricing"].includes(p.id)) references.push("Example business profile");
+    if (known && ["scope", "pricing", "terms"].includes(p.id))
+      references.push(`Your answer · ${answer}`);
+    draft = revise(
+      draft,
+      {
+        ...p,
+        text: words[p.id],
+        status,
+        sources,
+        references,
+        reason: pending
+          ? "Confirm who prices wiring."
+          : status === "review"
+            ? "Confirm before submitting."
+            : "Checked against the sample information.",
+      },
+      now,
+    );
+  }
+  draft.opinion = {
+    stance: out
+      ? "Prepare an estimate with a written exclusion"
+      : inside
+        ? "Verify the wiring quote before setting the price"
+        : answer
+          ? "Resolve the exception before committing"
+          : b.recommendation.action,
+    opportunity: out
+      ? "Keep the offer competitive without charging twice."
+      : "Keep preparing the rest of the response while you confirm the split.",
+    risk: notice,
+    unknown: known
+      ? "Confirm crew availability for the installation window."
+      : "The addendum names the prime, but doesn’t name the trade.",
+    reverse: out
+      ? "Include the cost if the prime rejects the exclusion."
+      : "If the electrical subcontractor confirms coverage, exclude wiring in writing.",
+    alternatives: first
+      ? ["Exclude with confirmation — $76,000", "Include quote Q-17 — $84,000"]
+      : ["Get the quote before pricing", "Exclude only with written confirmation"],
+    sources: ctx.evidence.flatMap((e, i) => (e.text.startsWith("Change") ? [i + 1] : [])),
+  };
+  draft.audit = [
+    ...(!known ? ["Resolve electrical pricing."] : []),
+    "Confirm the prime attended the walk and acknowledged Addendum 1.",
+    "Sign the bid form before submission.",
+  ];
+  db.put("response", id, draft);
 }
