@@ -302,3 +302,18 @@ test("the section view aligns every line of a quote including items past the car
   assert.equal(html.match(/class="doc-row"/g)?.length, 8);
   assert.doesNotMatch(html, /Lot <7>/);
 });
+
+test("an open section tracks the writer until it becomes editable", () => {
+  const s = example(),
+    j = s.jobs[0];
+  const p = j.draft?.sections.find((p) => p.id === "pricing");
+  assert.ok(p?.findings);
+  for (const status of ["waiting", "writing", "checking"] as const) {
+    const active = section(s, { ...j, writing: "draft-r" }, { ...p, status });
+    assert.match(active, /data-updating="pricing"/);
+    assert.doesNotMatch(active, /data-action="edit"/);
+  }
+  const finished = section(s, j, p);
+  assert.doesNotMatch(finished, /data-updating=/);
+  assert.match(finished, /data-action="edit"/);
+});
