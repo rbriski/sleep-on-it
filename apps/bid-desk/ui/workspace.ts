@@ -144,7 +144,7 @@ function pipeline(result: Search | undefined, linked: Map<string, Item>) {
       : "";
   const detail = complete
     ? [comparison, other && `${other} for review`].filter(Boolean).join(" · ") ||
-      "No listings to compare."
+      (leads.length ? "See the match details below." : "No listings to compare.")
     : "Compare the work, region and your role.";
   const collector = result?.running
     ? "Waiting"
@@ -160,7 +160,7 @@ function pipeline(result: Search | undefined, linked: Map<string, Item>) {
               : "No documents"
             : "Get documents";
   const next = failed
-    ? `${count(failed, "interrupted check")}`
+    ? count(failed, "interrupted check")
     : checking
       ? `${count(checked, "bid")} checked`
       : checked

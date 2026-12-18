@@ -1,7 +1,7 @@
-import { type DecisionCase, forSection } from "../desk/cases.ts";
+import { type DecisionCase, forSection, reviewNotes } from "../desk/cases.ts";
 import type { Part } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
-import { bidChoices, evidence, pending, sourceIds } from "./decision.ts";
+import { bidChoices, evidence, sourceIds } from "./decision.ts";
 import { findings } from "./handoff.ts";
 import { btn, esc, tag, time } from "./html.ts";
 import { dateLabel, displayLabel } from "./review.ts";
@@ -33,23 +33,34 @@ function snippet(p: Part, j: Item, demo: boolean) {
   }
   return preview(p, j, demo);
 }
+function columns(text: string, limit?: number) {
+  if (!/[ \t]{2,}/.test(text)) return "";
+  const items = text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [label, ...values] = line.trim().split(/[ \t]{2,}/);
+      return [label, values.join(" · ")];
+    });
+  if (!items.every(([label, value]) => label && value)) return "";
+  return items
+    .slice(0, limit)
+    .map(([label, value]) => row(label, value))
+    .join("");
+}
+function wording(p: Part) {
+  const rows = !p.manual && p.id === "pricing" && columns(p.text);
+  return rows
+    ? `<div class="quote">${rows}</div>`
+    : `<div class="prose">${esc(p.text || "Waiting for the writer.")}</div>`;
+}
 function preview(p: Part, j: Item, demo: boolean) {
   const text = `<span class="excerpt">${esc(p.text)}</span>`;
   if (p.manual) return text;
   const tabular = ["pricing", "schedule", "submission", "qualifications"].includes(p.id);
-  if (tabular && (!demo || p.id === "pricing") && /[ \t]{2,}/.test(p.text)) {
-    const items = p.text
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => {
-        const [label, ...values] = line.trim().split(/[ \t]{2,}/);
-        return [label, values.join(" · ")];
-      });
-    if (items.length && items.every(([label, value]) => label && value))
-      return items
-        .slice(0, 5)
-        .map(([k, v]) => row(k, v))
-        .join("");
+  if (tabular && (!demo || p.id === "pricing")) {
+    const rows = columns(p.text, 5);
+    if (rows) return rows;
   }
   if (demo && p.id === "qualifications")
     return (
@@ -152,8 +163,7 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
 }
 export function review(s: State, j: Item) {
   const d = j.draft;
-  const questions = new Set(pending(j).map((c) => c.question));
-  const issues = d?.audit?.filter((t) => !questions.has(t)) ?? [];
+  const issues = reviewNotes(d, j.answers) ?? [];
   return `<section class="final"><div class="toolbar"><h2>Final review</h2><small>${j.choice ? esc(j.choice.action) + (j.choice.review ? " · Review again" : " · Recorded") : "You decide"}</small></div>
  ${
    issues.length
@@ -208,7 +218,7 @@ export function section(s: State, j: Item, p: Part) {
       : "";
   return `<article class="section-detail">
  <p class="status-line">${stale ? "Earlier wording. Recheck this section before using it." : open ? btn(count(open, "open decision"), "related", p.id, "link") : esc(p.reason)}</p>
- <div class="prose">${esc(p.text || "Waiting for the writer.")}</div>
+ ${wording(p)}
  <div class="buttons">${canEdit ? btn("Edit section", "edit", p.id) : ""}
  ${p.findings && !stale ? btn(`See ${clerk} findings`, "clerk", p.clerk, "link") : ""}</div>
  ${p.proposal ? `<h3>Suggested revision</h3><div class="prose">${esc(p.proposal.text)}</div><p>${esc(p.proposal.reason)}</p>${canEdit ? btn("Use this revision", "accept", p.id, "primary") : ""}` : ""}
@@ -232,8 +242,9 @@ export function fullDraft(j: Item) {
     const n = forSection(d, j.answers, p.id).length;
     return n
       ? btn(`${count(n, "open decision")} affecting ${p.title}`, "related", p.id, "link")
-      : "";
+      : `<small>${esc(p.reason)}</small>`;
   };
-  return `<div class="reading"><small>Draft for review · ${esc(d.basis.business.name)}</small>${d.sections.map((p) => `<h3>${esc(p.title)}</h3><div class="prose">${esc(p.text || "Pending")}</div>${links(p)}<small>${esc(p.reason)}</small>`).join("")}
- <h3>Review notes</h3>${[...d.basis.gaps, ...(d.audit ?? ["Final check pending."])].map((issue) => `<p>${esc(issue)}</p>`).join("")}</div>`;
+  const notes = [...d.basis.gaps, ...(reviewNotes(d, j.answers) ?? ["Final check pending."])];
+  return `<div class="reading"><small>Draft for review · ${esc(d.basis.business.name)}</small>${d.sections.map((p) => `<h3>${esc(p.title)}</h3>${wording(p)}${links(p)}`).join("")}
+ ${notes.length ? `<h3>Review notes</h3>${notes.map((issue) => `<p>${esc(issue)}</p>`).join("")}` : ""}</div>`;
 }

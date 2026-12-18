@@ -1,5 +1,5 @@
 import type { Brief } from "./brief.ts";
-import { type DecisionCase, enumerate, forSection, pendingCases } from "./cases.ts";
+import { type DecisionCase, enumerate, forSection, pendingCases, reviewNotes } from "./cases.ts";
 import { recommendationFor } from "./decision.ts";
 import type { Ledger } from "./ledger.ts";
 import type { Choice, Job } from "./portfolio.ts";
@@ -322,7 +322,7 @@ export function exportResponse(d: ResponseDraft) {
     "INTERNAL REVIEW · Remove before sharing",
     ...pendingCases(d, d.basis.answers).map((c) => `Open — ${c.question}`),
     ...d.basis.gaps,
-    ...(d.audit ?? ["Final review pending."]),
+    ...(reviewNotes(d, d.basis.answers) ?? ["Final review pending."]),
     ...Object.entries(d.basis.answers).map(([q, a]) => `${q} — ${a}`),
   ].join("\n\n");
 }

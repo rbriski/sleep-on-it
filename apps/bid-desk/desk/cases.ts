@@ -18,6 +18,11 @@ export function pendingCases(d: ResponseDraft | undefined, answers: Record<strin
     .filter((c) => c.level !== "background" && !Object.hasOwn(answers, c.question))
     .sort((a, b) => Number(b.level === "blocking") - Number(a.level === "blocking"));
 }
+export function reviewNotes(d: ResponseDraft | undefined, answers: Record<string, string>) {
+  if (!d?.audit) return;
+  const pending = new Set(pendingCases(d, answers).map((c) => c.question));
+  return d.audit.filter((item) => !pending.has(item));
+}
 export function forSection(d: ResponseDraft, answers: Record<string, string>, id: string) {
   return pendingCases(d, answers).filter((c) => c.sections.includes(id));
 }
