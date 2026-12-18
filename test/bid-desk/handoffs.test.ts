@@ -9,7 +9,7 @@ import { finder } from "../../apps/bid-desk/host/discovery.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
 import { draftPages, section } from "../../apps/bid-desk/ui/response.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
-import { discover, top } from "../../apps/bid-desk/ui/workspace.ts";
+import { bids, discover, top } from "../../apps/bid-desk/ui/workspace.ts";
 import type { Stack } from "../../kit/stack/stack.ts";
 
 const now = Date.parse("2026-12-18T18:00:00Z");
@@ -178,4 +178,51 @@ test("saved searches show real collection progress and retain the original listi
   } finally {
     db.close();
   }
+});
+
+test("the recommendation never preselects unconfirmed facts or calls an open bid reviewed", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.brief && j.draft);
+  const bid = workflow(s, j);
+  const branches = [...bid.matchAll(/<button [^>]*data-action="branch"[^>]*>/g)];
+  assert.equal(branches.length, 2);
+  for (const [button] of branches) assert.doesNotMatch(button, /primary|selected/);
+  const walk = workflow(s, j, "", j.draft.cases[2].question);
+  assert.ok(walk.includes(j.brief.recommendation.action));
+  assert.ok(!walk.includes(j.brief.recommendation.reason));
+  assert.match(walk, /Bid recommendation/);
+  assert.ok(j.brief.events[0].when < s.now);
+  assert.match(bids(s), /12 open decisions/);
+  assert.doesNotMatch(bids(s), />Reviewed</);
+});
+
+test("a single unranked title is labelled and the count stays singular", () => {
+  const s = example();
+  assert.ok(s.search);
+  const lead = { ...s.search.leads[0], assessed: false };
+  const page = discover({
+    ...s,
+    demo: false,
+    connected: true,
+    search: { ...s.search, leads: [lead] },
+  });
+  assert.match(page, /1 likely match\b/i);
+  assert.doesNotMatch(page, /1 listings|1 likely matches/i);
+  assert.match(page, /Title only/);
+});
+
+test("the response retains independent citations even when the specialist has a different source", () => {
+  const s = example(),
+    j = s.jobs[0];
+  const part = j.draft?.sections.find((p) => p.id === "pricing");
+  assert.ok(part?.findings && j.draft);
+  const change = j.draft.basis.evidence.findIndex((e) => e.text.startsWith("Change")) + 1;
+  const scope = j.draft.basis.evidence.findIndex((e) => e.text.startsWith("Scope")) + 1;
+  part.sources = [scope];
+  part.findings.sources = [change];
+  const view = section(s, j, part);
+  assert.match(view, /page 2/);
+  assert.doesNotMatch(view, /Delete “Owner/);
+  assert.match(workflow(s, j, "estimating"), /Delete “Owner/);
 });
