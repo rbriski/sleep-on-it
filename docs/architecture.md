@@ -112,6 +112,10 @@ app never holds a password or a key.
 
 ## Shared clerks
 
+Both apps use the Searcher in `kit/clerks/search.ts`. It requests structured
+web results, filters unusable addresses and deduplicates pages. Each app
+chooses the query and result limit.
+
 Both apps call the Reader and Checker in `kit/clerks/quotes.ts`. The Reader
 uses supplied text or a page fetched for that call, parses each claim once,
 and checks whether the quote occurs on the page. A match cannot cut through

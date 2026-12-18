@@ -1,53 +1,122 @@
-# Bid Deck: how it is built
+# Bid Deck
 
-The product is described in [Bid-Desk.md](Bid-Desk.md). This page says what exists in
-code today and how it works. It is the second app on the kit that Sleep On It runs on.
+Bid Deck starts with a business profile, finds opportunities and drafts a response
+from the bid documents. The clerks surface decisions that require your judgment.
+Each bid has its own workflow and answer history on this computer.
 
-## Use the desktop app
+These instructions cover the current source build. The published
+[1.1.0 walkthrough](walkthrough/README.md) shows the earlier release.
 
-From the repo root with Node 22.22.1, run `npm ci`, `npm run fetch:temporal` and
-`npm run deck`. The internal directory and evaluation commands retain the original
-`bid-desk` spelling. The desktop product has its own data directory and version.
-`npm run deck:build` builds the shell and the bundled worker for a packaging check.
+## Try the workflow
 
-The steps below describe Bid Deck 1.1.0. The 1.0.0 installers still
-use the earlier **Today** and **Bid briefs** screens.
+From the repository root with Node 22.22.1, run `npm ci`, `npm run fetch:temporal`
+and `npm run deck`. Use `npm run deck:build` to build the Electron shell and
+packaged worker without launching them.
 
-1. Select **Try a sample bid** to inspect three fictional projects without signing in.
-   [Walk through a change to the price of electrical work](walkthrough/README.md).
-   In **Workflow**, unlock the sample manager and inspect the two earlier calls.
-   Approve their assignment rule with a reason. The third project gets an assignment
-   and the cost question stays open. Quitting clears the demo.
-2. Exit the demo. In **Workspace → Company settings**, set the trades and bidding role before the first packet.
-   Those fields determine which claims are read and become fixed once checks begin.
-   Store the manager passphrase safely. It controls edits and rule approval locally.
-   The SQLite ledger and PDFs rely on the protection of your OS account.
-3. Connect ChatGPT. Checking a packet sends its text to the connected model. Only
-   submit documents you can share. Use one procurement per packet. Add public PDF
-   URLs oldest first or attach local PDFs. Reference links stay outside the check.
-4. **Decisions** opens with the most urgent bid’s recommendation and reason.
-   When a confirmed fact would change the recommendation, select a matching answer
-   or enter your own. **Wait for reply** saves a Watch decision. The supporting
-   brief, other questions and original documents remain available below.
-   Choose **Pursue**, **Watch** or **Pass**, confirm the owner and reason, and
-   choose which changes should reopen the decision. Find saved and archived
-   projects in **Bid history**. Use **Workflow → Edit workflow** to change the
-   priority for the next check.
-5. Keep the app running and computer awake for scheduled work. A board check finds
-   candidate links on a public page. Review each lead before adding it. Nightly checks
-   start at midnight Pacific. A four-hour schedule runs from the last attempt.
-   Use **Documents** to add revisions, change the check schedule or archive a job to stop reminders. Notifications are local to this computer.
+Choose **Try a sample bid**. The sample uses fictional information in an isolated
+in-memory database. It needs no account and clears when you quit.
 
-## Limits of v1
+1. Open **Replay clerks**. Watch the Writer add supported sections as other
+   clerks investigate the packet. Select a clerk for its task, findings and handoff.
+2. Try **Site walk** first. Confirm attendance and check Qualifications and
+   Submission. Two other decisions stay open.
+3. Confirm that the electrical subcontractor covers wiring. The sample subtotal
+   becomes $76,000. Pricing still needs a crew decision.
+4. Select the answered count and change the wiring answer to **Our team covers it**.
+   The draft includes the $8,000 quote. Open Pricing for sources and earlier versions.
+5. Choose **Bids** to switch to Library media systems for one decision or
+   Theater lighting retrofit for twelve. Try finding **Test records** and
+   following the links from a page to the decisions that affect it.
 
-Manually check the district site, latest addenda, dates and qualification documents
-before acting. Board discovery can miss links, including those behind forms. Group
-documents yourself, even when two opportunities share a number. Download and unpack
-archives separately. Text extraction can miss diagrams, scans and tables. The app
-does not perform OCR, contact districts, send messages to owners, pay or submit bids.
-The review budget is time per packet. It cannot guarantee a complete read.
-Qualification notes are available for comparison by the estimator. No rule certifies
-eligibility. A changed section can reopen review even if only its wording changed.
+## Start a real bid
+
+1. Choose **Exit sample** and **Load business profile**. Import a JSON file or
+   paste its contents. Start with [the fictional example](example-business.json).
+   Replace the examples, including all prices and qualifications, with your own
+   information. A profile from a password-protected earlier version still needs
+   its original passphrase to change settings.
+2. Connect ChatGPT. The clerks use the profile, packet text, answers, relevant
+   earlier bids and discussion when analyzing your bid. Only use material you
+   can share with the connected model. The local files and database rely on the
+   protection of your operating system account.
+3. Choose **Find bids** to inspect your listing pages and optionally search the
+   public web. The search query uses your offers and region. Matching considers
+   role and preferences as well. Uncertain leads remain visible. With automatic
+   checks enabled, up to three likely PDF matches hosted on the same HTTPS origin
+   as a listed page can start a document check. Review the other leads yourself.
+4. Alternatively, use **Add a bid** to attach PDFs or enter public PDF links,
+   oldest first. Use one procurement per packet. Keep posting URLs as reference
+   links. **Documents** lets you add revisions, schedule checks or archive a bid.
+   Nightly checks start at midnight Pacific. A four-hour check runs four hours
+   after the last attempt. Keep the app open and the computer awake.
+5. Read the recommendation and tradeoffs. Check the wording under **Evidence and
+   alternatives**. Use **Next decision** to move on without answering. Choose an
+   answer only when confirmed. **Other answer** records your own wording.
+   **Ask a follow-up** rechecks evidence without recording a decision.
+6. Open a response page to edit it, inspect its sources and review earlier versions.
+   The Writer keeps edits and proposes revisions separately. **Read full draft**
+   includes review findings. **Export draft** saves a working document containing
+   internal notes and answers. Remove them and verify all promises, prices and
+   attachments before sharing it.
+7. Record **Pursue**, **Watch** or **Pass** with your reason. These are local
+   decisions. Only you can sign or submit a bid outside the app.
+
+### Business profile fields
+
+| JSON key | Meaning |
+| --- | --- |
+| `name` | Required business name |
+| `offers` | Required list of one to forty products, services or trades |
+| `region`, `role` | Geography and how the business would bid |
+| `preferences`, `risk` | Preferred work, limits and terms to escalate |
+| `qualifications`, `references` | Credentials and experience, including any conditions on their use |
+| `capacity`, `pricing` | Staffing assumptions, constraints and pricing context. Identify the project for any quote |
+| `sources` | Up to twenty public listing page URLs. Keep login details, private links and access tokens out |
+
+The profile accepts plain strings except for the two lists. Leave unknown fields
+out. The current build takes a prepared profile. Guided interviewing and
+importing historical proposals are deferred.
+
+## Limits
+
+Check the buyer's site, latest addenda, deadlines, time zone and qualification
+documents before acting. Dates use Pacific time for scheduling. Discovery can
+miss unlinked opportunities or include stale listings. Group related documents
+yourself and unpack archives separately. Text extraction can miss drawings,
+scans and tables. There is no OCR or automatic sign-in to buyer portals.
+Time budgets apply separately to document checks and response runs.
+A verified page has passed a model check against the supplied information.
+A person must still check completeness and accuracy.
+
+## How the clerks work
+
+The Searcher, Reader and Checker share implementations with Sleep On It.
+Each product supplies the questions and instructions for its clerks.
+Bid Deck keeps separate settings, bids, responses and a work log in
+`bid-deck.sqlite`. New records use the existing ledger.
+
+- `discoverBids` combines public search results with links from the chosen
+  listing pages. A matching pass ranks the leads. Review each source before
+  depending on a match.
+- `checkPacket` collects documents, reads their pages, verifies claims and
+  builds a cited brief. It can provide an initial conditional recommendation
+  for one important question before detailed analysis is ready.
+- `prepareResponse` assesses the other decisions in independent groups of five
+  and checks the profile for further decisions. Specialists work in parallel on
+  scope, qualifications, costs and terms. Each relevant section goes to a writer
+  and an independent checker. A final review compares the assembled response.
+  The renderer reads completed work from the ledger during a run.
+- A decision has one identity across all the sections it affects. A confirmed
+  answer refreshes those sections. If the impact is unknown the entire response
+  is checked again. Answers arriving during a check queue a follow-up pass.
+  A section with another pending decision keeps its open count.
+- History provides context for advice. The analyst draws on up to five related
+  prior bids, including saved choices and recent answers. Evidence still comes
+  from the current packet. Changing a material answer flags the saved choice for
+  review. Changed profile or document evidence causes a fresh analysis.
+- Clearance to bid, supplier commitments, outbound messages and submission
+  always remain with the person using the app.
+
 
 ## Live case checks
 
@@ -84,8 +153,8 @@ next; each clerk is one model call with a fresh context.
 | Check | The passage is really on the page, and a site is one the page names (code). The passage says what the claim says (model). | code, small model |
 | Compare | On each topic that more than one document speaks to: where a later document changes or contradicts an earlier one. | large model |
 | Brief | Write the sections separately, identify open questions, then recommend an action from the cited items. | large model, code |
-| Place | One change that may move who is responsible for work: put into the fixed words a rule is written in (which work, from whom, to whom, which trade, whether a trade is named). | small model |
-| Route | Apply the company's rules to the changes placed. A rule in force routes the job once and cites itself; otherwise the estimator is asked. Run on every check, since rules can change when documents have not. | code |
+| Place (CLI only) | One change that may move who is responsible for work: put into the fixed words a rule is written in (which work, from whom, to whom, which trade, whether a trade is named). | small model |
+| Route (CLI only) | Apply the company's rules to the changes placed. A rule in force routes the job once and cites itself; otherwise the estimator is asked. Run on every check, since rules can change when documents have not. | code |
 
 The checklist (`desk/checklist.ts`) is data: identity, scope, responsibility, dates,
 requirements, precedence and completeness. A topic can be added and measured without touching a prompt.
@@ -164,7 +233,10 @@ checked. The checklist's `completeness` topic reads for this. The brief lists ea
 document under "named but not checked", with where the packet says to get it, and its
 coverage is then "partial". Nothing is assumed about what those documents contain.
 
-## Decisions and rules
+## Legacy CLI routing
+
+The packet evaluation still exercises the original policy engine. The desktop
+workflow skips assignment and policy approval.
 
 `desk/policy.ts` is plain code; no model takes part.
 
