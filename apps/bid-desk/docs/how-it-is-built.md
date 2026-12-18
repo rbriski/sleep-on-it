@@ -42,11 +42,18 @@ in-memory database. It needs no account and clears when you quit.
 
 The highlighted clerks and outlined pages follow your selection. One open
 decision has no selector. With two or three, select a named button. Four or
-more get a searchable list grouped by impact. **Next decision** leaves the
+more get a searchable list grouped by impact. **More decisions** scrolls
+the list without changing the selection. **Next decision** leaves the
 current item unanswered. The open count on a page shows the recommendation
 for each linked decision, with blocking decisions first.
 A single answer can affect several pages, and each page can depend on several
 answers. [Read the design review](decision-review.md).
+
+The Analyst proposes actions within your control. A condition you want to
+offer still needs the buyer’s agreement. Use **Record answer** for a name,
+a price or a decision with no suitable shortcut. The **answered** count
+opens your saved answers. **Change answer** sends the affected sections
+back to the clerks without deleting earlier versions.
 
 The clerk list stays in place. Select **Scope** for a wider report with the
 next handoff, findings for Scope of work and Schedule, and cited passages.
@@ -132,8 +139,15 @@ price in a separate sentence. For example, use “Our supplier cost is $8.
 The approved delivered rate is $12.” Bid Deck screens the Writer's
 instructions, specialist handoff and generated wording for copied amounts
 marked private or illustrative. It replaces them with `[pending]` and can
-also withhold a subtotal on the same line. Other clerks still see the inputs.
-This check uses dollar amounts written with `$` or `USD`. It can
+also withhold a subtotal on the same line. When an answer is labeled
+fictional or illustrative, the specialists and Writer receive a reminder
+to verify the terms in place of the whole answer. The Analyst and checker
+can still inspect the original. Keep real authorizations separate from
+mock terms and clearly identify customer-facing estimates and conditions.
+The clerks use your report of checking a provider quote. They cannot
+authenticate it. Verify the underlying agreement before relying on it.
+
+The amount check uses dollar amounts written with `$` or `USD`. It can
 miss paraphrases, derived prices or other currencies. It preserves manual
 edits. Check every section, including wording you entered, before sharing.
 The exported working file still includes your answers under **Internal review**.
@@ -146,6 +160,11 @@ cited passage for a time zone. Supported North American zones and UTC or GMT
 are converted to Pacific time for reminders. **Verify time zone** means that
 the app could not establish the zone. It uses Pacific time for scheduling in
 that case. Check the buyer's local deadline yourself.
+
+For a short schedule entry such as “Contract start March, 2027”, the app
+can send the full row to the Checker when the Reader skips it. This fallback
+covers a limited set of English event labels and dates with full month names.
+A month without a day is useful for planning and does not trigger a reminder.
 
 Discovery can miss unlinked opportunities or include closed listings. Open the
 buyer's page for additional files, questions and amendments. Unpack archives
@@ -201,7 +220,10 @@ Bid Deck keeps separate settings, bids, responses and a work log in
 
 ## Live case checks
 
-[Read the v1 evaluation and outstanding cases](v1-evaluation.md).
+[Read the 1.2 live desktop evaluation](v1.2-evaluation.md) for four public
+bids from discovery through human decisions and draft export. The
+[original CLI evaluation](v1-evaluation.md) and its outstanding cases use a
+different test set.
 
 Run the [original packet cases](Bid-Desk-Cases.json) from the command line.
 

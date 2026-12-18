@@ -91,6 +91,22 @@ draft page shows the wording, evidence and any edits. An internal cost
 reported by the Estimator needs a separate selling price before it can
 appear as an offer.
 
+### Independent review before 1.2.0
+
+A separate UX reviewer followed the saved live cases. The March decision
+had offered the buyer's hypothetical acceptance as an answer. The Analyst
+now proposes actions within the bidder's control. Unreviewed outcomes,
+blank prices and deferrals stay out of the shortcuts. If no choices remain,
+the bidder can record a specific answer or move to the next decision.
+
+During the supply bid the Writer briefly showed “Complete” after drafting
+two sections. The clerk list now says “2 of 6 written” between batches,
+and missing attachments have an explanatory label. Long questions wrap
+within a two-line preview and appear once in the recommendation. A
+**More decisions** button appears when the list overflows. The reviewer
+cleared the release concerns in the revised screens. The review used
+screenshots. Interactions and exports were checked separately.
+
 In a browser at 1220, 860 and 390 pixels wide, we opened 48 clerk reports
 and 18 draft pages per width. We checked source links, keyboard focus on
 closing a report, reduced motion, and every count from 30 open decisions

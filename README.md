@@ -19,11 +19,15 @@ See [packaging](docs/packaging.md) for the build process.
 
 [Download Bid Deck 1.1.0 for Apple silicon or Windows x64](https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.1.0).
 
-The current source build of Bid Deck finds opportunities for a business,
-checks bid documents and drafts a response section by section. Clerks flag
-decisions for you with a recommendation, tradeoffs and supporting evidence.
+Bid Deck checks public listings against a prepared business profile.
+Follow the clerks from a match to the original documents and a growing
+response. Each decision includes a recommendation, tradeoffs and evidence.
+An answer sends the affected sections back for review. You decide whether
+to pursue, watch or pass. The app never submits a bid.
+
 The Searcher, Reader and Checker are shared with Sleep On It. Each app
-keeps its own data.
+keeps its own data. The exported draft includes internal notes and answers
+that you should remove before sharing.
 
 Run `npm run deck` after the setup below. **Try a sample bid** opens a
 fictional search across three public listing pages. Follow a match into a
@@ -31,7 +35,7 @@ bid with one, three or twelve decisions. Select a clerk for its findings,
 evidence and next handoff. Open a draft section to read or edit the wording.
 To use your own business, load a prepared profile at startup or in **Settings**.
 
-[Current setup and walkthrough](apps/bid-desk/docs/how-it-is-built.md) · [Example business profile](apps/bid-desk/docs/example-business.json) · [Released 1.1.0 walkthrough](apps/bid-desk/docs/walkthrough/README.md)
+[Setup and walkthrough](apps/bid-desk/docs/how-it-is-built.md) · [Example business profile](apps/bid-desk/docs/example-business.json) · [Live evaluation](apps/bid-desk/docs/v1.2-evaluation.md) · [Earlier 1.1.0 walkthrough](apps/bid-desk/docs/walkthrough/README.md)
 
 ## How it works
 
