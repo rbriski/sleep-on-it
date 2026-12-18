@@ -78,12 +78,25 @@ function assessed(base: ResponseDraft, q: DecisionCase, r: z.infer<typeof issue>
     throw Error("Unknown response section.");
   if (new Set(r.options.map((a) => a.answer.toLowerCase())).size !== r.options.length)
     throw Error("Duplicate answers.");
+  // A fresh opinion should not make an unrelated question look new.
+  // Never fall back to old choices when an answer could affect these sections.
+  const stable =
+    q.opinion &&
+    !r.options.length &&
+    r.level !== "background" &&
+    q.sections.length === r.sections.length &&
+    q.sections.every((id) => r.sections.includes(id)) &&
+    !base.cases.some(
+      (item) =>
+        Object.hasOwn(base.basis.answers, item.question) &&
+        (!item.sections.length || item.sections.some((id) => r.sections.includes(id))),
+    );
   return {
     ...q,
-    title: r.title,
+    title: q.opinion ? q.title : r.title,
     sections: [...new Set(r.sections)],
     level: q.primary && r.level === "background" ? "blocking" : r.level,
-    options: q.primary && q.options.length ? q.options : r.options,
+    options: (q.primary && q.options.length) || stable ? q.options : r.options,
     opinion,
   };
 }
@@ -278,9 +291,9 @@ Use this decision format: {"title":"two to four words","level":"blocking","secti
               const ids = selected.map((_, i) => start + i + 1);
               const result = await ask(
                 `${guide}
-Assess every listed decision independently, even if previously answered. State how an existing answer changes advice. Include its integer index in each object. Return {"items":[...]} with one decision object per ID.
+Assess every listed decision independently, even if previously answered. State how an existing answer changes advice. Reuse previous titles and valid options unless new information changes the choices. Include its integer index in each object. Return {"items":[...]} with one decision object per ID.
 Decision IDs: ${JSON.stringify(ids)}
-${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, why: q.why })).join("\n")}`,
+${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, why: q.why, previousTitle: q.opinion ? q.title : undefined, previousChoices: q.opinion ? q.options : undefined })).join("\n")}`,
                 batch,
               );
               if (result.items.length !== selected.length)
