@@ -432,3 +432,62 @@ test("a failed analyst follow-up leaves a completed response usable, including a
     db.close();
   }
 });
+
+test("the estimator retains internal inputs but the buyer sees only the offered price and its conditions", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const basis = {
+      ...j.draft.basis,
+      business: {
+        ...j.draft.basis.business,
+        preferences: "Stay below $120,000.",
+        pricing:
+          "The supplier has indicated $1.17 per pound for material only. No delivered price approved.",
+      },
+      answers: {
+        Freight:
+          "The $0.19 freight allowance is an internal cost. Our provisional delivered offer is $1.64 per pound.",
+        Alerts: "Use a fictional quote of $180/month until the vendor verifies it.",
+      },
+    };
+    const d = beginDraft(j.title, "costs", basis);
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Pricing", createdMs: 100, deadlineMs: 1000, version: 1 });
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          const content =
+            r.purpose === "verify"
+              ? { complete: true, supported: true, reason: "Internal cost was $1.17." }
+              : {
+                  text: "Material  $1.17/lb\nDelivery  USD 0.19/lb\nCeiling  $120000\nOffered rate  $1.64/lb preliminary\nAlerts  $180/month\nBid security  $500",
+                  sources: [1],
+                  missing: "",
+                };
+          return { text: JSON.stringify(content), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => 120,
+    );
+    for (const phase of ["inspect", "write", "verify"] as const)
+      await tasks.analyze({ runId: d.run, jobId: j.id, section: "pricing", phase });
+    const out = projected(db, j.id, d);
+    const pricing = out.sections.find((p) => p.id === "pricing");
+    assert.ok(pricing?.findings?.text.includes("$1.17"));
+    assert.doesNotMatch(pricing?.text ?? "", /1\.17|0\.19|120000|180\/month/);
+    assert.match(pricing?.text ?? "", /\$1\.64\/lb preliminary/);
+    assert.match(pricing?.text ?? "", /\$500/);
+    assert.equal(pricing?.status, "blocked");
+    assert.match(pricing?.reason ?? "", /customer|verify|withheld/i);
+    const [copy, internal] = exportResponse(out).split("INTERNAL REVIEW");
+    assert.doesNotMatch(copy, /1\.17|0\.19|120000|180\/month/);
+    assert.match(copy, /\$1\.64/);
+    assert.match(internal, /internal cost/i);
+  } finally {
+    db.close();
+  }
+});
