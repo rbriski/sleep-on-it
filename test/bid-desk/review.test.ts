@@ -154,6 +154,9 @@ test("the workflow distinguishes expired response deadlines from other dates on 
     const also = { ...due, when: "2026-12-21 14:00" };
     assert.equal(deadlinePassed([due, also], state.now), false);
     assert.equal(deadlinePassed([other], state.now), false);
+    for (const when of ["", "12/18", "2026-02-31", "10 days after issue", "2024-12-05 42:10"]) {
+      assert.equal(deadlinePassed([{ ...due, when }], state.now), false);
+    }
     j.brief.events = [due];
     j.draft.cases = [];
     j.draft.opinion.recommend = "Pursue";
