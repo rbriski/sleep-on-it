@@ -564,3 +564,50 @@ test("withholding a monthly quote also keeps the derived subtotal out of the wri
     db.close();
   }
 });
+
+test("submission instructions and pricing tables belong to their own specialist and writer", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "roles", j.draft.basis);
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Roles", createdMs: 100, deadlineMs: 1000, version: 1 });
+    let prompt = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompt = r.prompt;
+          return {
+            text: JSON.stringify({ text: "A supported finding", missing: "", sources: [1] }),
+            searches: 0,
+            pages: [],
+            costUsd: 0,
+          };
+        },
+      },
+      () => 120,
+    );
+    assert.equal(d.sections.length, 6);
+    for (const part of d.sections)
+      for (const phase of ["inspect", "write"] as const) {
+        await tasks.analyze({ runId: d.run, jobId: j.id, section: part.id, phase });
+        const task = prompt.split("Review time:")[0];
+        assert.equal(
+          /exact (?:destination|wording and contact details)/i.test(task),
+          part.id === "submission",
+          `${part.id} ${phase}`,
+        );
+        assert.equal(
+          /customer-facing rates/i.test(task),
+          part.id === "pricing" && phase === "write",
+          `${part.id} ${phase}`,
+        );
+        if (part.id !== "submission") assert.match(task, /leave .*submission/i);
+      }
+  } finally {
+    db.close();
+  }
+});

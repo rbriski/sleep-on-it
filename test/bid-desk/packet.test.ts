@@ -9,6 +9,7 @@ import { bundleWorkflowCode, type WorkflowBundle } from "@temporalio/worker";
 import type { Brief } from "../../apps/bid-desk/desk/brief.ts";
 import { checkSolicitation, policyOn, startWorkers } from "../../apps/bid-desk/desk/desk.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
+import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
 import type { DocumentRef } from "../../apps/bid-desk/desk/types.ts";
 import { type Fetched, keepFile } from "../../kit/files/files.ts";
 import { type DeskScript, fakeDesk } from "../fixtures/fake-desk.ts";
@@ -588,6 +589,40 @@ test("a replacement keeps its place before addenda and an interrupted check cann
   }
 });
 
+test("the briefer considers settled business terms only when deciding what to escalate", async () => {
+  const it = await desk();
+  try {
+    it.ledger.setProfile({
+      ...it.ledger.profile(),
+      business: {
+        ...exampleBusiness,
+        preferences: "Exclude paid media",
+        capacity: "Available in March",
+        pricing: "Approved $900 weekend rate",
+        sources: ["https://private.example/board"],
+      },
+    });
+    it.web.set(spec.url, pdf(body("Stage rigging is due in February.")));
+    await it.check([spec]);
+    const decisions = it.model.calls.filter((c) =>
+      /Write only (?:open|recommendation)\./.test(c.prompt),
+    );
+    assert.equal(decisions.length, 2);
+    for (const request of decisions) {
+      assert.match(request.prompt, /Exclude paid media/);
+      assert.match(request.prompt, /Available in March/);
+      assert.match(request.prompt, /Approved \$900 weekend rate/);
+      assert.match(request.prompt, /already settled/i);
+    }
+    for (const request of it.model.calls) {
+      assert.doesNotMatch(request.prompt, /private\.example/);
+      if (!decisions.includes(request))
+        assert.doesNotMatch(request.prompt, /weekend rate|paid media/);
+    }
+  } finally {
+    await it.close();
+  }
+});
 test("changing the decision priority rebuilds the recommendation and retains its cited paths", async () => {
   const question = "Who covers the motor connections?";
   const paths = [
