@@ -16,11 +16,13 @@ packaged worker without launching them.
 Choose **Try a sample bid**. The sample uses fictional information in an isolated
 in-memory database. It needs no account and clears when you quit.
 
-1. Open **Replay clerks**. Watch the Writer add supported sections as other
-   clerks investigate the packet. Select a clerk to pause and inspect its task,
-   findings and handoff. **Next** steps through the replay while paused.
-   **Resume** continues automatically. The replay starts paused when the
-   operating system requests reduced motion.
+1. **Find bids** shows four listings from three fictional district pages.
+   See why three match Northline’s work and why one needs a closer look.
+   Choose **Review 3 decisions** beside Auditorium modernization, or select
+   **Watch the walkthrough** to see the handoffs from the listing page to the
+   draft. It plays saved material, makes no network requests and keeps your
+   answers. Selecting a clerk pauses the tour. Use **Next** to step through it
+   and **Resume** to continue. Reduced motion starts the walkthrough paused.
 2. Try **Site walk** first. Confirm attendance and check Qualifications and
    Submission. Two other decisions stay open.
 3. Confirm that the electrical subcontractor covers wiring. The sample subtotal
@@ -46,12 +48,18 @@ for each linked decision, with blocking decisions first.
 A single answer can affect several pages, and each page can depend on several
 answers. [Read the design review](decision-review.md).
 
-Expand a specialist in the clerk list to read the findings behind its handoff.
-For example, **Scope** can show how the work and the schedule fit together.
-The selected decision appears first among that clerk’s open items. A section
-shows the writer’s wording, the specialist’s findings and the cited passages
-separately. The analyst’s advice and the specialist’s working notes stay out of
-the proposal wording.
+The clerk list stays in place. Select **Scope** for a wider report with the
+next handoff, findings for Scope of work and Schedule, and cited passages.
+The current decision comes first among the linked decisions. **Show in draft**
+focuses its page. A specialist with one section can open it directly.
+
+A draft page contains the writer’s wording, edits and version history. Follow
+the link to the responsible clerk for the reasoning and shared evidence.
+**Draft sources** includes citations for the wording and any additional
+passages the writer used. While the writer is still working, opening a page
+can show the incoming handoff with any earlier wording clearly separated.
+The section updates in place as the writer finishes. Clerk notes never stand
+in for draft text on the cards or in the export.
 
 ## Start a real bid
 
@@ -59,16 +67,23 @@ the proposal wording.
    paste its contents. Start with [the fictional example](example-business.json).
    Replace the examples, including all prices and qualifications, with your own
    information. A profile from a password-protected earlier version still needs
-   its original passphrase to change settings.
+   its original passphrase to change settings. To change your prepared file,
+   use **Settings** → **Replace file**.
 2. Connect ChatGPT. The clerks use the profile, packet text, answers, relevant
    earlier bids and discussion when analyzing your bid. Only use material you
    can share with the connected model. The local files and database rely on the
    protection of your operating system account.
 3. Choose **Find bids** to inspect your listing pages and optionally search the
-   public web. The search query uses your offers and region. Matching considers
-   role and preferences as well. Uncertain leads remain visible. With automatic
-   checks enabled, up to three likely PDF matches hosted on the same HTTPS origin
-   as a listed page can start a document check. Review the other leads yourself.
+   public web. The Bid finder reads public pages, collects bid links and
+   removes duplicates. Open the listing page count for per-page progress
+   and failures. Web queries use your offers and region. The Matching clerk
+   compares up to 60 titles against your work, role, region and preferences.
+   **Title only** marks a preliminary match based on listing text and URL.
+   Uncertain leads remain visible. Choose **Check PDF** or **Add documents**.
+   With automatic checks enabled, up to three likely PDF matches hosted on
+   the same HTTPS origin as a listed page can start a document check.
+   Open the Bid finder or Matching clerk on a resulting bid to see the
+   original listing or the reason for its match, even after another search.
 4. Alternatively, use **Add a bid** to attach PDFs or enter public PDF links,
    oldest first. Use one procurement per packet. Keep posting URLs as reference
    links. **Documents** lets you add revisions, schedule checks or archive a bid.

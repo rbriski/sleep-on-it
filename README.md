@@ -25,9 +25,11 @@ decisions for you with a recommendation, tradeoffs and supporting evidence.
 The Searcher, Reader and Checker are shared with Sleep On It. Each app
 keeps its own data.
 
-Run `npm run deck` after the setup below. **Try a sample bid** opens
-fictional projects with one, three or twelve decisions. Select a clerk to
-see what it found and who receives the result.
+Run `npm run deck` after the setup below. **Try a sample bid** opens a
+fictional search across three public listing pages. Follow a match into a
+bid with one, three or twelve decisions. Select a clerk for its findings,
+evidence and next handoff. Open a draft section to read or edit the wording.
+To use your own business, load a prepared profile at startup or in **Settings**.
 
 [Current setup and walkthrough](apps/bid-desk/docs/how-it-is-built.md) · [Example business profile](apps/bid-desk/docs/example-business.json) · [Released 1.1.0 walkthrough](apps/bid-desk/docs/walkthrough/README.md)
 

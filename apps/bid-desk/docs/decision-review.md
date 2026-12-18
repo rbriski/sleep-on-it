@@ -21,25 +21,43 @@ did not measure completion times with contractors.
 
 ## The design in the source build
 
-- Keep the clerk sequence and section previews in place. Each specialist
-  has its own finding and handoff. Select a decision to highlight every
-  clerk and section it affects.
-- Show one recommendation with the opportunity, risk and reason to change
-  course. Put source passages and alternatives one step deeper.
+A second reviewer inspected the rendered screens before and after the
+changes. The first pass caught a narrow report that pushed later clerks down
+the page, duplicated findings, and a primary button that looked like a
+recommended answer to an unresolved fact. The second pass caught repeated
+question lists, early decision counts and offscreen clerks during the tour.
+
+| View | What belongs here |
+| --- | --- |
+| Find bids | Listing pages read, match reasons, exceptions and handoff to document checks |
+| Clerk list | Names, status and a short finding. Highlight the clerks involved in the selected decision. |
+| Clerk report | Assignment, findings, original evidence, who receives the work and links to decisions or draft pages |
+| Decision | Recommended course, opportunity, risk, what would reverse it and the facts to confirm. Unconfirmed answers carry equal visual weight. |
+| Draft | Wording and numbers, open counts, edits, references and earlier versions. A link opens the responsible clerk’s findings. |
+| Final review | Remaining checks, a link to the full review and the decision to pursue, watch or pass |
+
+### How the layout adapts
+
 - Show a single decision directly, two or three as named buttons and longer
   lists in a searchable index. These are display thresholds. They do not
   limit the number of decisions in a bid.
 - Each page has its own open count. Select the count to see the linked
-  recommendations, with blocking decisions first. Open the page for full text,
-  findings, sources, preserved edits and earlier versions. Confirmation appears
-  beside the draft, leaving the next recommendation readable.
+  recommendations, with blocking decisions first. The writer can finish a
+  section while it is open. Editing becomes available when the check finishes.
+  Confirmation appears beside the draft, leaving the next recommendation readable.
 - With a narrow desktop window, the list goes above the recommendation. The
-  clerks stay on the left and the draft moves to two columns.
+  clerks stay on the left and the draft moves to two columns. At 810
+  pixels and below the clerk list runs horizontally and follows active work.
 
 ## Repeat the check
 
-Use the [sample walkthrough](how-it-is-built.md#try-the-workflow). Check the
-normal window and the 860 × 600 minimum. Try the third decision first. When
+Use the [sample walkthrough](how-it-is-built.md#try-the-workflow). Check that
+Find bids shows the listing pages, the matches and a posting still to review.
+Start the walkthrough. The first step should show the listing and PDF before
+the draft fills in. Confirm that no previous answers change.
+
+Open the Scope clerk from the normal window and at the 860 × 600 minimum.
+Check the links to both affected pages. Try the third decision first. When
 the wiring choice changes the price, the crew question should still hold up
 Pricing. Changing the site walk answer should affect Qualifications and
 Submission while leaving the price alone.
@@ -52,5 +70,7 @@ transition to three buttons, one recommendation and finally the overall
 review. Revisit the last answer through **12 answered**.
 
 The larger 30-item case is a generated stress test in
-`test/bid-desk/workflow.test.ts` and `test/bid-desk/cases.test.ts`. The
-packaged worker tests use local model fixtures and a real Temporal server.
+`test/bid-desk/workflow.test.ts` and `test/bid-desk/cases.test.ts`.
+`test/bid-desk/handoffs.test.ts` covers discovery progress, separation of
+evidence from copy, and the handoff to editable wording. The packaged worker
+tests use local model fixtures and a real Temporal server.
