@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { projected } from "../../apps/bid-desk/desk/analysis.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
+import type { Job } from "../../apps/bid-desk/desk/portfolio.ts";
 import { beginDraft, exportResponse } from "../../apps/bid-desk/desk/response.ts";
 import { demoDraft, seed } from "../../apps/bid-desk/host/demo.ts";
 import { command } from "../../apps/bid-desk/host/protocol.ts";
@@ -34,6 +35,29 @@ test("a profile never requires or keeps a backup owner", () => {
   assert.equal(command.safeParse(profile).success, true);
   assert.equal("backup" in command.parse({ ...profile, backup: "Pat" }), false);
   assert.equal(command.safeParse({ ...profile, owner: " " }).success, false);
+});
+test("a saved brief keeps its checked evidence counts across upgrades until a new check", () => {
+  for (const revision of [0, 1]) {
+    const db = new Ledger(":memory:");
+    try {
+      db.setProfile({ ...db.profile(), revision });
+      seed(db, now);
+      const state = () => snapshot(db, false, false, true, false, now).jobs[0];
+      const { id, run, brief, totals } = state();
+      assert.ok(run && brief && totals.supported > 0);
+      // Released 1.1 briefs have no profile-specific reading suffix.
+      const version = `r${db.reading() % 10000}.s2.b8`;
+      const made = revision ? `${version}.${db.reading()}` : version;
+      db.saveBrief(run, id, JSON.stringify({ ...brief, made }), now);
+      db.setProfile({ ...db.profile(), revision: 2 });
+      assert.deepEqual(state().totals, totals);
+      assert.equal(db.standing(id).length, 0);
+      db.put("job", id, { ...db.get<Job>("job", id), id, run, pending: "next" });
+      assert.equal(state().totals.claims, 0);
+    } finally {
+      db.close();
+    }
+  }
 });
 test("before sign-in the clerk sequence can be inspected without simulating completed work", () => {
   const s = { ...example(), configured: false, demo: false, jobs: [] };
