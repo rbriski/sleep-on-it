@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -37,7 +37,10 @@ async function desktop() {
         command: process.execPath,
         leadingArgs: ["--experimental-strip-types", resolve("test/fixtures/fake-opencode.ts")],
       },
-      codex: { command: "unused" },
+      codex: {
+        command: process.execPath,
+        leadingArgs: ["--experimental-strip-types", resolve("test/fixtures/fake-codex.ts")],
+      },
     },
     {
       links: async () => [{ title: "Festival lifts", url: "https://example.org/public-bid.pdf" }],
@@ -171,6 +174,15 @@ test("the packaged workflow handles profile-driven escalations and overlapping a
     await host.handle({ type: "discover", web: false, auto: false });
     await until(() => !host.state().search?.running);
     assert.equal(host.state().search?.leads[0]?.match, "Likely");
+    await host.handle({ type: "discover", web: true, auto: false });
+    await until(() => !host.state().search?.running);
+    const web = host.state().search;
+    assert.deepEqual(web?.errors, []);
+    assert.equal(web?.leads.length, 2);
+    assert.equal(web?.leads.find((l) => l.url === "https://example.com/a")?.origin, "Web search");
+    const { prompt } = JSON.parse(readFileSync(join(root, "codex/fake-call.json"), "utf8"));
+    assert.match(prompt, /Festival lifts/);
+    assert.doesNotMatch(prompt, /One crew|Capacity fixture|example.org/);
     assert.equal(host.state().jobs.length, 0);
     await host.handle({
       type: "packet",
