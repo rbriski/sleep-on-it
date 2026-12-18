@@ -217,10 +217,34 @@ function showDecision(question: string) {
   const target = root.querySelector("#decisions");
   if (target && target.getBoundingClientRect().top < 0) target.scrollIntoView();
 }
+// Only the read-only handoff follows changes. A form or manual edit always stays put.
+function updating() {
+  return dialog.open ? dialog.querySelector<HTMLElement>(".section-detail[data-updating]") : null;
+}
+function updateSection(view: HTMLElement) {
+  const j = current();
+  const p = j?.draft?.sections.find((p) => p.id === view.dataset.updating);
+  if (!j || !p) return dialog.close();
+  const template = document.createElement("template");
+  template.innerHTML = section(state, j, p);
+  const next = template.content.firstElementChild;
+  if (!next) return;
+  const shown = new Set(
+    [...view.querySelectorAll("details[open] > summary")].map((el) => el.textContent),
+  );
+  for (const d of next.querySelectorAll("details")) {
+    if (shown.has(d.querySelector("summary")?.textContent ?? "")) d.open = true;
+  }
+  if (view.isEqualNode(next)) return;
+  const y = dialog.scrollTop;
+  view.replaceWith(next);
+  dialog.scrollTop = y;
+}
 async function refresh(force = false) {
   const token = ++request;
   const next = await window.deck.state();
-  if (!next || token !== request || (!force && (dialog.open || sending))) return;
+  const view = updating();
+  if (!next || token !== request || (!force && ((dialog.open && !view) || sending))) return;
   const json = JSON.stringify(next);
   if (json === serialized && !force) return;
   const first = !state || state.demo !== next.demo;
@@ -228,6 +252,7 @@ async function refresh(force = false) {
   serialized = json;
   if (first || !current()) selected = firstJob(state)?.id ?? "";
   redraw(!first && !force);
+  if (view) updateSection(view);
 }
 async function send(c: Command) {
   if (sending) return;
@@ -541,6 +566,6 @@ root.addEventListener("input", (e) => {
   if (box.type === "search") filter(box);
 });
 setInterval(() => {
-  if (!sending && !dialog.open && frame < 0) void refresh().catch(message);
+  if (!sending && (!dialog.open || updating()) && frame < 0) void refresh().catch(message);
 }, 1250);
 void refresh(true).catch(message);

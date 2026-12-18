@@ -199,13 +199,14 @@ export function related(j: Item, id: string) {
 }
 export function section(s: State, j: Item, p: Part) {
   const canEdit = !j.pending && !j.writing;
+  const article = `<article class="section-detail"${canEdit ? "" : ` data-updating="${esc(p.id)}"`}>`;
   const stale = pageChecks(s, j).stale.has(p.id);
   const open = j.draft ? forSection(j.draft, j.answers, p.id).length : 0;
   const clerk = clerkName(p.clerk);
   // Before the writer finishes, this section opens on the current handoff.
   // Earlier copy can remain available without presenting it as today's draft.
   if (j.writing && !stale && p.findings && (p.status === "waiting" || p.status === "writing"))
-    return `<article class="section-detail"><div class="kicker">${esc(clerk)} → Response writer</div>
+    return `${article}<div class="kicker">${esc(clerk)} → Response writer</div>
     <p>Waiting for new wording.</p>${findings(j, p, s.demo)}
     ${p.text ? `<details><summary>Earlier wording</summary><div class="prose">${esc(p.text)}</div></details>` : ""}</article>`;
   const clerkSources = new Set(p.findings?.sources);
@@ -216,10 +217,10 @@ export function section(s: State, j: Item, p: Part) {
     p.references.length || unique.length
       ? `<details><summary>Draft sources</summary>${p.references.map((t) => `<p>${esc(t)}</p>`).join("")}${evidence(j, sourceIds(j, unique), s.demo)}</details>`
       : "";
-  return `<article class="section-detail">
+  return `${article}
  <p class="status-line">${stale ? "Earlier wording. Recheck this section before using it." : open ? btn(count(open, "open decision"), "related", p.id, "link") : esc(p.reason)}</p>
  ${wording(p)}
- <div class="buttons">${canEdit ? btn("Edit section", "edit", p.id) : ""}
+ <div class="buttons">${canEdit ? btn("Edit section", "edit", p.id) : "<small>Editing opens when the check finishes.</small>"}
  ${p.findings && !stale ? btn(`See ${clerk} findings`, "clerk", p.clerk, "link") : ""}</div>
  ${p.proposal ? `<h3>Suggested revision</h3><div class="prose">${esc(p.proposal.text)}</div><p>${esc(p.proposal.reason)}</p>${canEdit ? btn("Use this revision", "accept", p.id, "primary") : ""}` : ""}
  ${reference}
