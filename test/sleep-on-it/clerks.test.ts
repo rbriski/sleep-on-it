@@ -122,3 +122,60 @@ test("a quote cannot start inside a word or cut a number short", () => {
     true,
   );
 });
+
+test("the shared Reader keeps the sentence identifying what a quoted deadline applies to", async () => {
+  const context = "The supplier must collect all empty containers.";
+  const deadline = "Removal must be completed within two weeks of the request.";
+  const claim = "The supplier must remove empty containers within two weeks.";
+  const request = {
+    question: "What is the return period?",
+    subquestion: "Delivery",
+    url: "https://buyer.example/terms",
+  };
+  async function read(text: string, quote = deadline) {
+    const { client } = model(JSON.stringify({ claims: [{ text: claim, quote }] }));
+    return (await readPage(client, "small", request, { url: request.url, text })).claims[0];
+  }
+  const before = "The hourly rate is confidential. ";
+  const page =
+    before +
+    context +
+    " " +
+    deadline.replace("within two", "within\ntwo") +
+    " The next section concerns insurance.";
+  const result = await read(page);
+  assert.equal(result.onPage, true);
+  assert.ok(quoteOnPage(result.quote, page));
+  assert.equal(result.quote.replace(/\s+/g, " "), `${context} ${deadline}`);
+  assert.equal((await read(`${page} ${deadline}`)).quote, deadline);
+  assert.equal((await read(`The price is fixed. ${deadline}`)).quote, deadline);
+  assert.equal((await read(`${context}\n\n${deadline}`)).quote, deadline);
+  assert.equal((await read(page, "two weeks")).onPage, false);
+  assert.equal((await read(page, deadline.replace("two", "three"))).onPage, false);
+});
+
+test("a quote or its context must never span fetched pages", async () => {
+  const { client } = model(
+    JSON.stringify({
+      claims: [
+        { text: "The supplier has four days.", quote: "The supplier has four days." },
+        { text: "The supplier has four days for pickup.", quote: "Pickup must happen on time." },
+      ],
+    }),
+    [
+      { url: "https://buyer.example/a", text: "The supplier has" },
+      { url: "https://buyer.example/b", text: "four days." },
+      { url: "https://buyer.example/c", text: "Pickup must happen on time." },
+    ],
+  );
+  const result = await readPage(client, "small", {
+    question: "Supplier terms?",
+    subquestion: "Timing",
+    url: "https://buyer.example/a",
+  });
+  assert.deepEqual(
+    result.claims.map((c) => c.onPage),
+    [false, true],
+  );
+  assert.equal(result.claims[1].quote, "Pickup must happen on time.");
+});
