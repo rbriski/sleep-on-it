@@ -165,3 +165,14 @@ test("the decision panel never marks overlapping pricing commitments as complete
   assert.match(html, /1 open/);
   assert.match(html, /data-action="answers"/);
 });
+
+test("long legacy questions remain legible without expanding evidence", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.brief);
+  const question =
+    "Who will confirm the exact limits for emergency power and the responsibility for the testing of line 42?";
+  const brief = { ...j.brief, open: [...j.brief.open, { ...j.brief.open[0], question }] };
+  const html = workflow(s, { ...j, brief, draft: undefined }, "", question);
+  assert.ok(html.split('<div class="callout')[1].split("<details")[0].includes(question));
+});

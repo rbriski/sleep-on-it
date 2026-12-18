@@ -134,3 +134,46 @@ test("a large packet gets a cited stance per decision, including later batches, 
     db.close();
   }
 });
+
+test("the twelve-decision walkthrough has sources and every answer changes its linked pages", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 30);
+    const read = () =>
+      snapshot(db, true, false, false, false, 30).jobs.find((j) => j.id === "sample-2");
+    const job = read();
+    assert.ok(job?.draft);
+    const all = pendingCases(job.draft, {});
+    assert.equal(all.length, 12);
+    const seen = new Set<string>();
+    for (const c of [...all].reverse()) {
+      assert.ok(
+        c.opinion?.stance &&
+          c.opinion.risk &&
+          c.opinion.unknown &&
+          c.opinion.reverse &&
+          c.opinion.opportunity,
+      );
+      assert.ok(c.claimIds.every((k) => job.sources[k]?.quote));
+      assert.ok(c.options.length >= 2);
+      assert.equal(seen.has(c.question), false);
+      seen.add(c.question);
+      const before = read()?.draft;
+      assert.ok(before);
+      db.put("answer", answerKey(job.id, c.question), {
+        claims: c.claimIds,
+        answer: c.options[0].answer,
+      });
+      demoDraft(db, job.id, 55);
+      const next = read();
+      assert.ok(next?.draft);
+      assert.equal(pendingCases(next.draft, next.answers).length, 12 - seen.size);
+      const changed = next.draft.sections
+        .filter((p, i) => p.text !== before.sections[i].text)
+        .map((p) => p.id);
+      assert.deepEqual(changed.sort(), [...c.sections].sort());
+    }
+  } finally {
+    db.close();
+  }
+});
