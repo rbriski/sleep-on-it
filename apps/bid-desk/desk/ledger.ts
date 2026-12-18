@@ -245,7 +245,11 @@ export class Ledger extends RunLog<StepKind> {
     return READING + 10000 * (this.profile().revision ?? 0);
   }
 
-  totals(id: string) {
+  totals(id: string, made?: string) {
+    // Only display historical counts. A new check must still read the current revision.
+    // 1.1 used the base reading alone. New briefs also record the profile revision.
+    const version = made?.match(/^r(\d+)\.s\d+\.b\d+(?:\.(\d+))?$/);
+    const reading = version ? Number(version[2] ?? version[1]) : this.reading();
     const [pages] = this.rows(
       `SELECT count(*) AS n,count(topics) AS sorted,sum(readable) AS readable FROM pages p
        JOIN current_files f ON p.file_id=f.file_id WHERE f.solicitation_id=?`,
@@ -255,7 +259,7 @@ export class Ledger extends RunLog<StepKind> {
       `SELECT count(*) AS n,sum(status='supported') AS supported,sum(status='unsupported') AS rejected FROM claims c
        JOIN current_files f ON f.file_id=c.file_id WHERE c.solicitation_id=? AND c.reading=?`,
       id,
-      this.reading(),
+      reading,
     );
     return {
       pages: Number(pages.n),

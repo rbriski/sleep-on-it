@@ -119,7 +119,7 @@ export function item(db: Ledger, j: Job, now: string): Item {
     ...progress,
     draft,
     activity: { ...progress.activity, ...writing?.activity },
-    totals: db.totals(j.id),
+    totals: db.totals(j.id, j.pending || j.error ? undefined : brief?.made),
     event: nextEvent(brief, now),
     references: db.get<string[]>("reference", j.id),
   };
