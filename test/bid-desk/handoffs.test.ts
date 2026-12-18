@@ -506,3 +506,16 @@ test("multi-site draft previews keep long labels readable and blockers visible a
   html = workflow(s, j);
   assert.match(html, /1 blocking/);
 });
+
+test("a future service milestone does not hide a passed application deadline in the bids list", () => {
+  const s = { ...example(), demo: false };
+  const j = s.jobs[0];
+  assert.ok(j.brief);
+  j.brief.events = [
+    { ...j.brief.events[0], name: "Applications due", when: "2026-08-14 15:00", zone: "EST" },
+  ];
+  j.event = { ...j.brief.events[0], name: "Remove snow stakes", when: "2027-05-01" };
+  const html = bids({ ...s, jobs: [j] });
+  assert.match(html, /Deadline passed · Aug 14, 2026, 3:00 PM EST/);
+  assert.doesNotMatch(html, /Remove snow stakes/);
+});
