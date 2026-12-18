@@ -752,3 +752,57 @@ test("the final reviewer links a decision to conditions introduced in the actual
     db.close();
   }
 });
+
+test("a confirmed selling price and an illustrative quote reach the clerks as different kinds of evidence", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const confirmed =
+      "We checked the provider's written quote. Authorize a separate customer price of $215/month including 8,000 emails.";
+    const example = "Fictional quote of $640/month including four hours of maintenance.";
+    const basis = { ...j.draft.basis, answers: { Alerts: confirmed, Hosting: example } };
+    const d = beginDraft(j.title, "customer-pricing", basis);
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Rates", createdMs: 100, deadlineMs: 1000, version: 1 });
+    const inputs: string[] = [];
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(request) {
+          inputs.push(request.prompt);
+          const content =
+            request.purpose === "verify"
+              ? { complete: false, supported: true, reason: "Await hosting price." }
+              : {
+                  text: "Alert service  $215/month including 8,000 emails.\nHosting  [pending]",
+                  sources: [1],
+                  missing: "Confirm hosting.",
+                };
+          return { text: JSON.stringify(content), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => 120,
+    );
+    for (const phase of ["inspect", "write", "verify"] as const)
+      await tasks.analyze({ runId: d.run, jobId: j.id, section: "pricing", phase });
+    assert.equal(inputs.length, 3);
+    for (const input of inputs) {
+      const current = input.split("\n").find((s) => s.startsWith("Confirmed bidder decisions: "));
+      assert.ok(current);
+      assert.deepEqual(JSON.parse(current.slice(current.indexOf("{"))), { Alerts: confirmed });
+    }
+    for (const input of inputs.slice(0, 2)) {
+      assert.doesNotMatch(input, /four hours of maintenance/);
+      assert.match(input, /illustrative.+Hosting/i);
+    }
+    assert.ok(inputs[2].includes(example));
+    assert.match(
+      exportResponse(projected(db, j.id, d)).split("INTERNAL REVIEW")[0],
+      /\$215\/month including 8,000 emails/,
+    );
+  } finally {
+    db.close();
+  }
+});
