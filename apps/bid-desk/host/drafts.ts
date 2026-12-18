@@ -21,7 +21,8 @@ export function writer(
   closed: () => boolean,
   notify: (title: string, message: string) => void,
 ) {
-  const active = new Set<string>();
+  type Handle = { result(): Promise<unknown>; cancel(): Promise<unknown> };
+  const active = new Map<string, Promise<Handle>>();
   const get = (id: string) => db.get<Job>("job", id);
   const save = (j: Job) => db.put("job", j.id, j);
   async function start(
@@ -88,13 +89,12 @@ export function writer(
       db.put("response", id, draft);
       save({ ...j, writing: runId, refreshDraft: false, draftError: undefined });
     }
-    active.add(id);
     let error = "";
     try {
       const handle =
         mode === "resume"
-          ? stack.engine.client.workflow.getHandle(runId)
-          : await stack.engine.client.workflow.start("prepareResponse", {
+          ? Promise.resolve(stack.engine.client.workflow.getHandle(runId))
+          : stack.engine.client.workflow.start("prepareResponse", {
               taskQueue: TASK_QUEUE,
               workflowId: runId,
               workflowExecutionTimeout: budget,
@@ -108,7 +108,8 @@ export function writer(
                 },
               ],
             });
-      await handle.result();
+      active.set(id, handle);
+      await (await handle).result();
     } catch {
       error = "Some checks did not finish. Review the partial response or retry.";
     } finally {
@@ -124,5 +125,12 @@ export function writer(
     if (latest.refreshDraft) await start(id);
     else notify(j.title, error || "Your response is ready to review.");
   }
-  return { start, busy: () => active.size > 0 };
+  async function stop(j: Job) {
+    if (!j.writing) return;
+    // A queued answer remains on file. Stopping also cancels its automatic follow-up.
+    save({ ...j, refreshDraft: false });
+    const handle = await (active.get(j.id) ?? stack.engine.client.workflow.getHandle(j.writing));
+    await handle.cancel();
+  }
+  return { start, stop, busy: () => active.size > 0 };
 }

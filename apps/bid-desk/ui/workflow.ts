@@ -244,7 +244,7 @@ export function workflow(
   if (s.demo && frame >= 0 && frame < 6)
     return header(j, s) + playback(s, j, list, frame, focus, paused);
   const contents =
-    !j.brief || j.pending
+    !j.brief || j.pending || j.error
       ? underway(j, list)
       : alerts(s, j) +
         decisionPanel(j, s, decision) +

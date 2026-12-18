@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 import { join } from "node:path";
 import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
-import { questionSet } from "../desk/cases.ts";
+import { questionSet, unapplied } from "../desk/cases.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
 import type { Choice } from "../desk/portfolio.ts";
@@ -24,6 +24,7 @@ import { writer } from "./drafts.ts";
 import { command, type Settings } from "./protocol.ts";
 import {
   answerKey,
+  answersFor,
   currentDraft,
   decisionContext,
   initial,
@@ -300,6 +301,11 @@ export async function start(deps: StackDeps, shell: Shell) {
           throw Error("Connect ChatGPT and finish the document check first.");
         if ((j.profileVersion ?? 0) !== (db.profile().revision ?? 0))
           throw Error("Recheck the bid against the new business profile first.");
+        if (c.type === "discuss") {
+          const d = responseFor(db, j.id);
+          if (j.draftError || !d || unapplied(d, answersFor(db, j.id, read(db, j.run), d)).length)
+            throw Error("Refresh the draft before asking about its evidence.");
+        }
         void drafts
           .start(
             j.id,
@@ -315,7 +321,12 @@ export async function start(deps: StackDeps, shell: Shell) {
           d = responseFor(db, c.id);
         if (!d || j.pending || j.writing) throw Error("Wait for the draft to finish.");
         if (c.type !== "edit") {
-          if (j.error || j.draftError || (j.profileVersion ?? 0) !== (db.profile().revision ?? 0))
+          if (
+            j.error ||
+            j.draftError ||
+            unapplied(d, answersFor(db, j.id, read(db, j.run), d)).length ||
+            (j.profileVersion ?? 0) !== (db.profile().revision ?? 0)
+          )
             throw Error("Update the draft before exporting.");
           return shell.save((demo ? "FICTIONAL SAMPLE\n" : "") + exportResponse(d));
         }
@@ -437,8 +448,8 @@ export async function start(deps: StackDeps, shell: Shell) {
         return;
       case "stop": {
         const j = jobFor(c.id);
-        if (j.pending || j.writing)
-          await stack.engine.client.workflow.getHandle(j.pending || j.writing || "").cancel();
+        if (j.writing) await drafts.stop(j);
+        else if (j.pending) await stack.engine.client.workflow.getHandle(j.pending).cancel();
         return;
       }
       case "archive":

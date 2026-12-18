@@ -4,7 +4,7 @@ import type { Item, State } from "../host/protocol.ts";
 import { bidChoices, evidence, sourceIds } from "./decision.ts";
 import { btn, esc, time } from "./html.ts";
 import { dateLabel, displayLabel } from "./review.ts";
-import { clerkName, count } from "./stages.ts";
+import { clerkName, count, pageChecks } from "./stages.ts";
 
 const labels = {
   waiting: "Waiting",
@@ -107,30 +107,26 @@ function status(p: Part, open: DecisionCase[], updating: boolean) {
     return p.text ? "Drafted" : "Needs input";
   return labels[p.status];
 }
-function page(j: Item, p: Part, n: number, s: State, selected?: DecisionCase) {
+function page(j: Item, p: Part, n: number, s: State, stale: boolean, selected?: DecisionCase) {
   const d = j.draft;
   if (!d) return "";
   const open = forSection(d, j.answers, p.id);
   const active = selected?.sections.includes(p.id);
-  const updating =
-    !!j.writing &&
-    ((p.status === "waiting" && !!p.text) ||
-      (!!j.refreshDraft &&
-        d.cases.some(
-          (c) => c.sections.includes(p.id) && j.answers[c.question] !== d.basis.answers[c.question],
-        )));
-  const label = status(p, open, updating);
+  const updating = !!j.writing && ((p.status === "waiting" && !!p.text) || stale);
+  const label = stale && !updating ? "Recheck" : status(p, open, updating);
   const color = active
     ? "needs"
     : updating || ["writing", "checking"].includes(p.status)
       ? "live"
-      : p.status === "checked" && !open.length
-        ? "ok"
-        : p.status === "waiting"
-          ? "blank"
-          : open.length
-            ? "partial"
-            : "review";
+      : stale
+        ? "review"
+        : p.status === "checked" && !open.length
+          ? "ok"
+          : p.status === "waiting"
+            ? "blank"
+            : open.length
+              ? "partial"
+              : "review";
   const site =
     displayLabel(j.brief?.sites[0]?.name) || displayLabel(j.brief?.solicitation.number) || j.title;
   return `<div class="page ${color}"><button class="sheet" type="button" data-action="section" data-id="${esc(p.id)}" aria-label="Open ${esc(p.title)} · ${label}${open.length ? ` · ${open.length} open` : ""}">
@@ -144,14 +140,13 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
     return j.pending || j.error
       ? ""
       : `<div class="blank-draft" id="draft"><h2>Response draft</h2><p>The writer can start with the evidence in this bid.</p>${btn("Prepare response", "draft", j.id, "primary")}</div>`;
-  const ready = d.sections.filter(
-    (p) => p.status === "checked" && !forSection(d, j.answers, p.id).length,
-  ).length;
+  const checks = pageChecks(s, j);
+  const ready = checks.verified.size;
   const writing = j.writing ? ` · ${j.refreshDraft ? "Answer queued" : "In progress"}` : "";
   return `<section id="draft"><div class="toolbar"><h2>Response draft</h2><span>${ready} of ${d.sections.length} sections verified${writing}</span></div>
- <div class="pages">${d.sections.map((p, n) => page(j, p, n, s, q)).join("")}</div>
+ <div class="pages">${d.sections.map((p, n) => page(j, p, n, s, checks.stale.has(p.id), q)).join("")}</div>
  <div class="toolbar draft-actions"><div class="buttons">${btn("Read full draft", "full") + (j.writing ? btn("Stop", "stop", j.id) : s.demo ? "" : btn("Refresh draft", "draft", j.id, "link"))}</div>
- ${!j.writing && !j.error && !j.draftError ? btn("Export draft", "exportDraft", j.id, "link") : ""}</div></section>`;
+ ${!j.writing && !j.error && !j.draftError && !checks.stale.size ? btn("Export draft", "exportDraft", j.id, "link") : ""}</div></section>`;
 }
 export function review(s: State, j: Item) {
   const d = j.draft;
@@ -169,11 +164,12 @@ export function review(s: State, j: Item) {
  }
  ${j.choice ? `<p><b>${j.choice.review ? "Review your choice" : "Your decision"}</b> · ${esc(j.choice.why)}</p>` : ""}
  ${!j.error ? bidChoices(j) : ""}<small>These choices stay in Bid Deck. Nothing is submitted.</small></section>
- ${!s.demo && d ? discussion(j) : ""}`;
+ ${!s.demo && d ? discussion(j, s) : ""}`;
 }
-function discussion(j: Item) {
+function discussion(j: Item, s: State) {
+  const enabled = s.connected && !j.writing && !j.draftError && !pageChecks(s, j).stale.size;
   const comments = j.draft?.comments ?? [];
-  return `<section class="discussion"><div class="toolbar"><h2>Ask the analyst</h2>${j.writing ? "" : btn("Ask a follow-up", "discuss")}</div>
+  return `<section class="discussion"><div class="toolbar"><h2>Ask the analyst</h2>${enabled ? btn("Ask a follow-up", "discuss") : ""}</div>
  ${comments.length ? comments.map((c) => `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b><p>${esc(c.answer || (j.writing ? "Revisiting the evidence…" : "No response received."))}</p>${evidence(j, sourceIds(j, c.sources), false)}</div>`).join("") : "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
 }
 
@@ -186,7 +182,7 @@ export function related(j: Item, id: string) {
 export function section(s: State, j: Item, p: Part) {
   const canEdit = !j.pending && !j.writing;
   return `<article class="section-detail">
- <p class="note">${esc(p.reason)}</p>${related(j, p.id)}
+ <p class="note">${pageChecks(s, j).stale.has(p.id) ? "Earlier wording. Recheck this section before using it." : esc(p.reason)}</p>${related(j, p.id)}
  <div class="prose">${esc(p.text || "Waiting for the writer.")}</div>
  ${canEdit ? btn("Edit section", "edit", p.id) : ""}
  ${p.proposal ? `<h3>Suggested revision</h3><div class="prose">${esc(p.proposal.text)}</div><p>${esc(p.proposal.reason)}</p>${canEdit ? btn("Use this revision", "accept", p.id, "primary") : ""}` : ""}

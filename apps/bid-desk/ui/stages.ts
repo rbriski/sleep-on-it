@@ -1,4 +1,4 @@
-import { pendingCases } from "../desk/cases.ts";
+import { pendingCases, unapplied } from "../desk/cases.ts";
 import type { StepKind } from "../desk/ledger.ts";
 import type { Item, State } from "../host/protocol.ts";
 
@@ -130,12 +130,28 @@ export type Stage = Role & {
 };
 export const count = (n: number, word: string, plural = `${word}s`) =>
   `${n} ${n === 1 ? word : plural}`;
+export function pageChecks(state: State, j: Item) {
+  const d = j.draft;
+  const open = pendingCases(d, j.answers);
+  const profile = !state.demo && (j.profileVersion ?? 0) !== (state.settings.revision ?? 0);
+  const changed = d ? unapplied(d, j.answers) : [];
+  const stale = new Set<string>();
+  const verified = new Set<string>();
+  for (const p of d?.sections ?? []) {
+    if (profile || j.error || changed.includes(p.id) || (j.draftError && !changed.length))
+      stale.add(p.id);
+    else if (p.status === "checked" && !open.some((q) => q.sections.includes(p.id)))
+      verified.add(p.id);
+  }
+  return { stale, verified };
+}
 export function stages(state: State, j?: Item): Stage[] {
   const activity = j?.activity ?? {};
   const b = j?.brief;
   const open = pendingCases(j?.draft, j?.answers ?? {});
   const evidenceDone = !!b && !j?.pending && !j?.error;
   const parts = j?.draft?.sections ?? [];
+  const checks = j && pageChecks(state, j);
   const ordered = clerks.filter((c) => {
     if (c.id === "discuss") return !!j?.draft?.comments.length;
     if (c.id === "find" || c.id === "match") return !j || !!j.origin;
@@ -199,6 +215,11 @@ export function stages(state: State, j?: Item): Stage[] {
       }
       if (j.error && id === "collect" && !j.steps) return result("failed", "Interrupted");
     } else if (evidenceDone) {
+      if (parts.some((p) => p.clerk === id && checks?.stale.has(p.id)))
+        return result(
+          j.writing ? "waiting" : "attention",
+          j.writing ? "Update queued" : "Recheck needed",
+        );
       if (id === "estimating" && !j.writing && !open.some((q) => q.sections.includes("pricing"))) {
         const subtotal = parts
           .find((p) => p.id === "pricing")
@@ -213,7 +234,9 @@ export function stages(state: State, j?: Item): Stage[] {
         return result("attention", count(j.draft.audit.length, "item"));
       if (id === "discuss" && j.draft?.comments.at(-1)?.answer) return result("done", "Answered");
       if (id === "write" || id === "verify") {
-        const finished = parts.filter((p) => (id === "write" ? p.text : p.status === "checked"));
+        const finished = parts.filter((p) =>
+          id === "write" ? p.text : checks?.verified.has(p.id),
+        );
         if (parts.length && !j.writing)
           return result(
             id === "verify" && finished.length < parts.length ? "attention" : "done",

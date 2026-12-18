@@ -46,12 +46,12 @@ export function enumerate(b: Brief): DecisionCase[] {
   return Array.from(seen.values());
 }
 // Missing impact mapping is a reason to recheck the entire draft.
-export function affected(d: ResponseDraft, answers: Record<string, string>) {
+export function unapplied(d: ResponseDraft, answers: Record<string, string>) {
   const changed = Object.keys({ ...d.basis.answers, ...answers }).filter(
     (q) => d.basis.answers[q] !== answers[q],
   );
   const all = d.sections.map((p) => p.id);
-  if (!changed.length) return all;
+  if (!changed.length) return [];
   const ids = new Set<string>();
   for (const q of changed) {
     const decision = d.cases.find((c) => c.question === q);
@@ -59,6 +59,10 @@ export function affected(d: ResponseDraft, answers: Record<string, string>) {
     for (const id of decision.sections) ids.add(id);
   }
   return [...ids];
+}
+export function affected(d: ResponseDraft, answers: Record<string, string>) {
+  const pending = unapplied(d, answers);
+  return pending.length ? pending : d.sections.map((p) => p.id);
 }
 export function questionSet(b: Brief, d?: ResponseDraft): Question[] {
   return [...enumerate(b), ...(d?.cases?.filter((c) => c.internal) ?? [])];
