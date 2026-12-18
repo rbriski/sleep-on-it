@@ -4,7 +4,7 @@ import type { Item, State } from "../host/protocol.ts";
 import { bidChoices, evidence, sourceIds } from "./decision.ts";
 import { btn, esc, time } from "./html.ts";
 import { dateLabel, displayLabel } from "./review.ts";
-import { count } from "./stages.ts";
+import { clerkName, count } from "./stages.ts";
 
 const labels = {
   waiting: "Waiting",
@@ -17,12 +17,28 @@ const labels = {
 const row = (label: string, value: string) =>
   `<span class="doc-row"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
 function snippet(p: Part, j: Item, demo: boolean) {
+  if (!p.text && p.findings?.text)
+    return `<span class="note-label">${esc(clerkName(p.clerk))} findings</span><span class="excerpt">${esc(p.findings.text)}</span>`;
   if (!p.text)
     return `<span class="skeleton" aria-hidden="true"><i></i><i></i><i></i></span><span class="placeholder">${esc(p.reason)}</span>`;
+  if (demo && j.id === "sample-2" && !p.manual && p.history.length) {
+    const lines = p.text.split("\n");
+    const base =
+      { scope: 1, terms: 1, pricing: 2, qualifications: 1, schedule: 2, submission: 3 }[p.id] ??
+      lines.length;
+    const extra = lines.slice(base);
+    const before = p.history.at(-1)?.text.split("\n") ?? [];
+    const addition = extra.find((line) => !before.includes(line)) ?? extra.at(-1);
+    return (
+      preview({ ...p, text: lines.slice(0, base).join("\n") }, j, demo) +
+      (addition ? `<span class="doc-change">${esc(addition)}</span>` : "")
+    );
+  }
+  return preview(p, j, demo);
+}
+function preview(p: Part, j: Item, demo: boolean) {
   const text = `<span class="excerpt">${esc(p.text)}</span>`;
   if (p.manual) return text;
-  if (demo && j.id === "sample-2" && p.history.length)
-    return `<span class="excerpt">${esc(p.text.split("\n").at(-1))}</span>`;
   if (p.id === "pricing" && p.text.includes("  ")) {
     const items = p.text
       .split("\n")
@@ -174,8 +190,14 @@ export function section(s: State, j: Item, p: Part) {
  <div class="prose">${esc(p.text || "Waiting for the writer.")}</div>
  ${canEdit ? btn("Edit section", "edit", p.id) : ""}
  ${p.proposal ? `<h3>Suggested revision</h3><div class="prose">${esc(p.proposal.text)}</div><p>${esc(p.proposal.reason)}</p>${canEdit ? btn("Use this revision", "accept", p.id, "primary") : ""}` : ""}
+ ${
+   p.findings
+     ? `<div class="specialist"><div class="kicker">${esc(clerkName(p.clerk))} findings</div>
+ <p>${esc(p.findings.text)}</p>${p.findings.missing ? `<p class="need">${esc(p.findings.missing)}</p>` : ""}</div>`
+     : ""
+ }
  <h3>Sources</h3>${p.references.map((t) => `<p>${esc(t)}</p>`).join("")}
- ${evidence(j, sourceIds(j, p.sources), s.demo)}
+ ${evidence(j, sourceIds(j, [...p.sources, ...(p.findings?.sources ?? []), ...(p.proposal?.sources ?? [])]), s.demo)}
  ${
    p.history.length
      ? `<details><summary>Earlier versions · ${p.history.length}</summary>${[...p.history]

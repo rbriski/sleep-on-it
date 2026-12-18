@@ -37,6 +37,7 @@ export type Copy = {
   references: string[];
 };
 export interface Part extends Plan, Copy {
+  findings?: { text: string; missing: string; sources: number[] };
   proposal?: Copy;
   history: Copy[];
 }
@@ -284,6 +285,7 @@ export function beginDraft(
           status: old.manual ? "review" : "waiting",
           reason: "Earlier wording. Rechecking against the latest information.",
           sources: [],
+          findings: undefined,
           proposal: undefined,
         };
       return {

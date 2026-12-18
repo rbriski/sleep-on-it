@@ -128,7 +128,14 @@ export function projected(db: Ledger, jobId: string, base: ResponseDraft): Respo
     out.comments = out.comments.map((m, i) =>
       i === out.comments.length - 1 ? { ...m, ...reply } : m,
     );
-  for (const part of base.sections) {
+  // Keep each specialist's validated handoff separate from the writer's proposal and exports.
+  out.sections = base.sections.map((part) => {
+    const notes = read<z.infer<typeof draft>>(db, { ...job, section: part.id, phase: "inspect" });
+    if (!notes) return part;
+    const { text, missing, sources } = notes;
+    return { ...part, findings: { text, missing, sources } };
+  });
+  for (const part of out.sections) {
     const key = { ...job, section: part.id };
     const copy = read<z.infer<typeof draft>>(db, { ...key, phase: "write" });
     const check = read<z.infer<typeof proof>>(db, { ...key, phase: "verify" });

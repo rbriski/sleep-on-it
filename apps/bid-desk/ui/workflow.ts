@@ -17,7 +17,8 @@ const labels = {
   skipped: "Skipped",
 };
 function insight(j: Item | undefined, c: Stage) {
-  if (!j || j.pending || c.status === "waiting" || c.status === "running") return "";
+  if (!j || j.pending || c.status === "waiting" || c.status === "running" || c.status === "skipped")
+    return "";
   const b = j.brief,
     d = j.draft;
   if (!b) return "";
@@ -34,7 +35,7 @@ function insight(j: Item | undefined, c: Stage) {
     qualifications: b.requirements.map((k) => k.text),
     terms: b.changes.map((k) => k.text),
     estimating: d?.sections.find((p) => p.id === "pricing")?.text.split("\n"),
-    assess: pending(j).map((k) => k.title),
+    assess: d?.opinion ? [d.opinion.stance] : [],
     write: d?.sections.filter((p) => p.text).map((p) => p.title),
     verify: d?.sections.filter((p) => p.status === "checked").map((p) => p.title),
     audit: d?.audit,
@@ -42,12 +43,27 @@ function insight(j: Item | undefined, c: Stage) {
   };
   const affected = d?.sections.filter((p) => p.clerk === c.id);
   const linked = pending(j).filter((k) => affected?.some((p) => k.sections.includes(p.id)));
-  const links = linked
+  const decisions = c.id === "assess" ? pending(j) : linked;
+  const links = decisions
     .slice(0, 3)
     .map((k) => btn(k.title, "focusCase", k.question, "link"))
     .join("");
+  const sent = affected?.filter((p) => p.findings) ?? [];
+  const notes =
+    sent
+      .map(
+        (p) => `<div class="clerk-note">
+    ${sent.length > 1 ? `<b>${esc(p.title)}</b>` : btn(p.title, "section", p.id, "link")}
+    <p>${esc(p.findings?.text)}</p>${p.findings?.missing ? `<p class="need">${esc(p.findings.missing)}</p>` : ""}</div>`,
+      )
+      .join("") +
+    (sent.length > 1 ? btn(`View ${count(sent.length, "section")}`, "handoff", c.id, "link") : "");
+  const answers = links
+    ? `<div class="clerk-questions"><b>${count(decisions.length, "open decision")}</b>${links}${decisions.length > 3 ? btn("All decisions", "allCases", "", "link") : ""}</div>`
+    : "";
+  if (notes || (answers && c.id === "assess")) return notes + answers;
   return (
-    links +
+    answers +
     (facts[c.id] ?? [])
       .slice(0, c.id === "estimating" ? 5 : 3)
       .map((t) => `<p class="result">${esc(t)}</p>`)
@@ -199,7 +215,13 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
           sections: draft.sections.map((p, i) =>
             i < n
               ? p
-              : { ...p, text: "", status: "waiting" as const, reason: "Awaiting the writer" },
+              : {
+                  ...p,
+                  findings: undefined,
+                  text: "",
+                  status: "waiting" as const,
+                  reason: "Awaiting the writer",
+                },
           ),
         }
       : undefined,

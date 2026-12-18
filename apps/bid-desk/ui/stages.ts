@@ -113,6 +113,9 @@ const clerks = [
     "You",
   ),
 ];
+export function clerkName(id: StepKind) {
+  return clerks.find((c) => c.id === id)?.name ?? "Clerk";
+}
 export type Stage = Role & {
   status:
     | "preview"

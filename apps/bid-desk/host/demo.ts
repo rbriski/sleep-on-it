@@ -129,7 +129,10 @@ export function seed(db: Ledger, now: number) {
           {
             answer: "Our team covers it",
             action: "resolve a question",
-            reason: `Get a wiring quote for the ${equipment} before setting your price. Include the connections in the estimate.`,
+            reason:
+              n === 0
+                ? "Verify the $8,000 in quote Q-17 before committing to the $84,000 subtotal."
+                : `Get a wiring quote for the ${equipment} before setting your price. Include the connections in the estimate.`,
           },
         ],
       },
@@ -290,6 +293,24 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     for (const c of draft.cases)
       if (c.sections.includes(p.id) && answers[c.question])
         references.push(`Your answer · ${answers[c.question]}`);
+    const findings: Record<string, string> = {
+      qualifications:
+        "Eight of Northline’s 14 AV installations were school projects. The lead technician holds a CTS credential.",
+      scope: `${b.scope[0].work} is in the base bid. Addendum 1 puts connections on the prime. ${allocation}`,
+      schedule: `The prime’s site walk is mandatory. Bids are due ${b.events[1].when} PT.`,
+      pricing: first
+        ? `Rigging and controls total $76,000. ${inside ? "Quote Q-17 adds $8,000 for a subtotal of $84,000." : out ? "Wiring is excluded. Confirm it in writing." : notice}`
+        : `Supplier pricing is missing. ${allocation}`,
+      terms: b.changes[0].text,
+      submission: "The prime must acknowledge Addendum 1 and attend the site walk.",
+    };
+    p.findings = {
+      text: findings[p.id],
+      missing: unresolved.length
+        ? `Confirm ${unresolved.map((c) => c.title.toLowerCase()).join(" and ")}.`
+        : "",
+      sources,
+    };
     draft = revise(
       draft,
       {

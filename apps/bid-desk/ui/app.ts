@@ -3,8 +3,10 @@ import type { Command, State } from "../host/protocol.ts";
 import { detail, isTab, type Tab } from "./brief.ts";
 import { answerHistory, decisions, pending } from "./decision.ts";
 import { answer, ask, choice, editForm, modal, packet, preview, setup, submit } from "./forms.ts";
+import { esc } from "./html.ts";
 import { fullDraft, related, section } from "./response.ts";
 import { openQuestions, requestText } from "./review.ts";
+import { clerkName } from "./stages.ts";
 import { workflow } from "./workflow.ts";
 import { bids, discover, firstJob, profile, type Screen, top } from "./workspace.ts";
 
@@ -149,7 +151,13 @@ function showDecision(question: string) {
   tab = "decide";
   decision = question;
   redraw(true);
-  root.querySelector<HTMLElement>(".pick[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+  const pick = root.querySelector<HTMLElement>(".pick[aria-pressed=true]");
+  const search = root.querySelector<HTMLInputElement>("#decision-search");
+  if (search && pick?.hidden) {
+    search.value = "";
+    filter(search);
+  }
+  pick?.scrollIntoView({ block: "nearest" });
   const target = root.querySelector("#decisions");
   if (target && target.getBoundingClientRect().top < 0) target.scrollIntoView();
 }
@@ -290,6 +298,10 @@ async function click(el: HTMLButtonElement) {
       redraw(true);
       root.querySelector(".node.expanded")?.scrollIntoView({ block: "nearest" });
       return;
+    case "allCases":
+      showDecision(decision);
+      root.querySelector("#decisions")?.scrollIntoView();
+      return;
     case "focusCase":
     case "case":
       return showDecision(id);
@@ -319,6 +331,16 @@ async function click(el: HTMLButtonElement) {
     case "related":
       if (j) return modal(dialog, "Decisions affecting this section", related(j, id));
       return;
+    case "handoff": {
+      const parts = j?.draft?.sections.filter((p) => p.clerk === id && p.findings);
+      if (j && parts?.length)
+        return modal(
+          dialog,
+          `${clerkName(parts[0].clerk)} handoff`,
+          parts.map((p) => `<h3>${esc(p.title)}</h3>${section(state, j, p)}`).join(""),
+        );
+      return;
+    }
     case "section": {
       const p = j?.draft?.sections.find((p) => p.id === id);
       if (p && j) return modal(dialog, p.title, section(state, j, p));

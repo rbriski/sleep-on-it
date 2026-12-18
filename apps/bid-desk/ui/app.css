@@ -1359,3 +1359,48 @@ output:not(:empty) {
     align-self: flex-start;
   }
 }
+
+.clerk-note,
+.clerk-questions,
+.doc-change {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 5px;
+}
+.clerk-note p {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clerk-questions b {
+  font-size: 12px;
+}
+.clerk-note .need,
+.specialist .need {
+  color: var(--amber);
+}
+.clerk-note .link,
+.clerk-questions .link {
+  text-align: left;
+}
+.doc-change {
+  color: var(--blue);
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.note-label {
+  font-size: 12px;
+  color: var(--blue);
+}
+.specialist {
+  background: var(--light);
+  border-left: 3px solid var(--blue);
+  margin: 16px 0;
+  padding: 11px 15px;
+  white-space: pre-line;
+}
+.specialist p {
+  font-size: 14px;
+}
