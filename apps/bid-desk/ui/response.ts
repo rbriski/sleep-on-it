@@ -146,6 +146,21 @@ function page(j: Item, p: Part, n: number, s: State, stale: boolean, selected?: 
  <span class="preview">${snippet(p, j, s.demo)}</span></button>
  <div class="page-caption"><span>${label}</span>${links}</div></div>`;
 }
+export function answerUpdate(s: State, j: Item, titles: string[]) {
+  if (!titles.length) return "Answer saved";
+  const action = s.demo
+    ? "Revised"
+    : j.draftError
+      ? "Awaiting a recheck"
+      : j.refreshDraft
+        ? "Queued for recheck"
+        : j.writing
+          ? "Rechecking"
+          : pageChecks(s, j).stale.size
+            ? "Awaiting a recheck"
+            : "Rechecked";
+  return `Answer saved · ${action} · ${titles.join(" · ")}`;
+}
 export function draftPages(s: State, j: Item, q?: DecisionCase) {
   const d = j.draft;
   if (!d)
@@ -154,9 +169,10 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
       : `<div class="blank-draft" id="draft"><h2>Response draft</h2><p>The writer can start with the evidence in this bid.</p>${btn("Prepare response", "draft", j.id, "primary")}</div>`;
   const checks = pageChecks(s, j);
   const ready = checks.verified.size;
-  const hasCopy = d.sections.some((p) => p.text.trim());
+  const drafted = d.sections.filter((p) => p.text.trim()).length;
+  const hasCopy = drafted > 0;
   const writing = j.writing ? ` · ${j.refreshDraft ? "Answer queued" : "In progress"}` : "";
-  return `<section id="draft"><div class="toolbar"><h2>Response draft</h2><span>${ready} of ${d.sections.length} sections verified${writing}</span></div>
+  return `<section id="draft"><div class="toolbar"><h2>Response draft</h2><span>${drafted} drafted · ${ready} of ${d.sections.length} sections verified${writing}</span></div>
  <div id="response-update" role="status"></div>
  <div class="pages">${d.sections.map((p, n) => page(j, p, n, s, checks.stale.has(p.id), q)).join("")}</div>
  <div class="toolbar draft-actions"><div class="buttons">${(hasCopy ? btn("Read full draft", "full") : "") + (j.writing ? btn("Stop", "stop", j.id) : s.demo ? "" : btn("Refresh draft", "draft", j.id, "link"))}</div>

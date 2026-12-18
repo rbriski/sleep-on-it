@@ -14,7 +14,7 @@ import {
   setup,
   submit,
 } from "./forms.ts";
-import { fullDraft, related, section } from "./response.ts";
+import { answerUpdate, fullDraft, related, section } from "./response.ts";
 import { openQuestions, requestText } from "./review.ts";
 import { workflow } from "./workflow.ts";
 import { bids, discover, firstJob, type Screen, top } from "./workspace.ts";
@@ -33,6 +33,7 @@ const root = document.querySelector("#root") as HTMLElement;
 const notice = document.querySelector("#notice") as HTMLElement;
 const dialog = document.querySelector("dialog") as HTMLDialogElement;
 let state: State;
+let impact: { id: string; titles: string[] } | undefined;
 let screen: Screen = "workflow",
   tab: Tab = "decide",
   selected = "",
@@ -109,6 +110,9 @@ function redraw(keep = false) {
           ? `<div class="support">${detail(j, state, "Workflow", tab, index, false)}</div>`
           : workflow(state, j, clerk, decision, frame, paused);
   root.innerHTML = `${top(state, screen)}<main>${content}</main>`;
+  const update = root.querySelector("#response-update");
+  if (update && j && impact?.id === j.id)
+    update.textContent = answerUpdate(state, j, impact.titles);
   const panel = root.querySelector<HTMLDialogElement>("#clerk-report");
   if (panel) {
     panel.addEventListener("cancel", (event) => {
@@ -184,6 +188,7 @@ function go(to: Screen = "workflow", id = selected) {
   notice.hidden = true;
   stopPlayback();
   tab = "decide";
+  impact = undefined;
   screen = to;
   selected = id;
   clerk = "";
@@ -297,20 +302,14 @@ async function send(c: Command) {
         message("ChatGPT connected.");
         break;
       case "answer": {
-        showDecision(first?.question || "");
+        const earlier = chosen?.writing && impact?.id === c.id ? impact.titles : [];
         const changes =
-          last?.sections.flatMap(
-            (id) => chosen?.draft?.sections.find((p) => p.id === id)?.title ?? [],
-          ) ?? [];
-        const updated = root.querySelector("#response-update");
-        if (updated) {
-          const label = state.demo
-            ? "Revised"
-            : current()?.draftError
-              ? "Awaiting a recheck"
-              : "Rechecking";
-          updated.textContent = `Answer saved${changes.length ? ` · ${label} · ${changes.join(" · ")}` : ""}`;
-        } else message("Answer saved.");
+          chosen?.draft?.sections
+            .filter((p) => !last?.sections.length || last.sections.includes(p.id))
+            .map((p) => p.title) ?? [];
+        impact = { id: c.id, titles: [...new Set([...earlier, ...changes])] };
+        showDecision(first?.question || "");
+        if (!root.querySelector("#response-update")) message("Answer saved.");
         break;
       }
       case "edit":
