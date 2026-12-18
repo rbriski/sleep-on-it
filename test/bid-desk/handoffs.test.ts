@@ -4,6 +4,7 @@ import type { Search } from "../../apps/bid-desk/desk/discovery.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import type { Job } from "../../apps/bid-desk/desk/portfolio.ts";
 import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
+import { exportResponse } from "../../apps/bid-desk/desk/response.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
 import { finder } from "../../apps/bid-desk/host/discovery.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
@@ -283,7 +284,11 @@ test("the full draft preserves independent review notes without copying the deci
   const html = fullDraft(j);
   assert.match(html, /Sign the bid form before submission/);
   assert.match(html, /open decisions affecting Pricing/);
-  for (const c of j.draft.cases) assert.ok(!html.includes(c.question));
+  const saved = exportResponse(j.draft);
+  for (const c of j.draft.cases) {
+    assert.ok(!html.includes(c.question));
+    assert.equal(saved.split(c.question).length, 2);
+  }
 });
 
 test("the section view aligns every line of a quote including items past the card limit", () => {
