@@ -147,14 +147,19 @@ export function projected(db: Ledger, jobId: string, base: ResponseDraft): Respo
       text: copy.text,
       sources: copy.sources,
       references: refs(db, base.basis, copy.sources),
-      status: !check
-        ? "checking"
-        : !check.supported
-          ? "review"
-          : copy.missing || !check.complete
-            ? "blocked"
-            : "checked",
-      reason: [copy.missing, check?.reason ?? "Checking against the packet"]
+      status: !copy.text.trim()
+        ? "blocked"
+        : !check
+          ? "checking"
+          : !check.supported
+            ? "review"
+            : copy.missing || !check.complete
+              ? "blocked"
+              : "checked",
+      reason: [
+        copy.missing || (!copy.text.trim() ? "No supported wording yet." : ""),
+        check?.reason ?? "Checking against the packet",
+      ]
         .filter(Boolean)
         .join(" "),
     };
@@ -296,7 +301,7 @@ Sections: ${JSON.stringify(written.sections.map((s) => ({ section: s.title, text
             return valid(
               await ask(
                 `Re-investigate the question below. Compare the evidence and exact quotes, challenge the current recommendation, say what you would do, the risk, opportunity, what would change your view, and what cannot be established. Do not treat a challenge as a confirmed answer. {"answer":"...","sources":[1]}
-Conversation: ${JSON.stringify(base.comments.slice(-5))}
+Conversation: ${JSON.stringify(base.comments.filter((c) => !c.earlier).slice(-5))}
 Supporting quotations by evidence index: ${JSON.stringify(extra)}
 Precedents (historical only): ${JSON.stringify(b.precedents)}`,
                 answer,

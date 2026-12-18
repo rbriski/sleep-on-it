@@ -48,7 +48,7 @@ export interface ResponseDraft {
   sections: Part[];
   opinion?: Opinion;
   audit?: string[];
-  comments: { question: string; answer: string; sources: number[] }[];
+  comments: { question: string; answer: string; sources: number[]; earlier?: boolean }[];
 }
 export function responseFor(db: Ledger, id: string) {
   return db.get<ResponseDraft>("response", id);
@@ -81,6 +81,16 @@ export function contextFor(
   add("Change", b.changes);
   add("Question", b.open);
   add("Missing", b.missing);
+  const gaps = [
+    ...b.gaps.map((g) => `${g.file} · ${g.problem}`),
+    ...b.missing.map((m) => m.document),
+  ];
+  const previous = responseFor(db, id);
+  if (previous && !samePacket(previous, { business: p, evidence, gaps })) {
+    // A new packet can ask the same business question on a different basis.
+    const packet = new Set(b.open.map((q) => q.question.trim()));
+    answers = Object.fromEntries(Object.entries(answers).filter(([q]) => packet.has(q)));
+  }
   const advice = recommendationFor(b, answers);
   const focus = new Set(
     evidence
@@ -94,6 +104,10 @@ export function contextFor(
     .all<Job>("job")
     .flatMap((job) => {
       if (job.id === id || !job.run) return [];
+      const origin =
+        db.get<{ business?: Business }>("profileHistory", String(job.profileVersion))?.business ??
+        responseFor(db, job.id)?.basis.business;
+      if (origin && origin.name.trim().toLowerCase() !== p.name.trim().toLowerCase()) return [];
       const prior = db.brief(job.run);
       if (!prior) return [];
       const brief = JSON.parse(prior) as Brief;
@@ -137,7 +151,7 @@ export function contextFor(
     evidence,
     answers,
     precedents,
-    gaps: [...b.gaps.map((g) => `${g.file} · ${g.problem}`), ...b.missing.map((m) => m.document)],
+    gaps,
     question: advice.blocker?.question,
     advice: `${advice.action} · ${advice.reason}`,
   };
@@ -239,7 +253,7 @@ export function edit(
     ),
   };
 }
-export function samePacket(d: ResponseDraft, b: Basis) {
+export function samePacket(d: ResponseDraft, b: Pick<Basis, "business" | "evidence" | "gaps">) {
   return (
     !!d.cases &&
     JSON.stringify([d.basis.evidence, d.basis.gaps, d.basis.business]) ===
@@ -261,7 +275,7 @@ export function beginDraft(
     run,
     basis,
     cases: same ? prior.cases : basis.questions,
-    comments: prior?.comments ?? [],
+    comments: prior?.comments.map((c) => (same ? c : { ...c, sources: [], earlier: true })) ?? [],
     sections: plans.map((plan) => {
       const old = prior?.sections.find((s) => s.id === plan.id);
       if (old)

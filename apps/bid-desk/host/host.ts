@@ -25,6 +25,7 @@ import { command, type Settings } from "./protocol.ts";
 import {
   answerKey,
   currentDraft,
+  decisionContext,
   initial,
   item,
   read,
@@ -485,7 +486,11 @@ export async function start(deps: StackDeps, shell: Shell) {
             atMs: Date.now(),
           });
         }
-        db.put("answer", answerKey(j.id, q.question), { answer: c.answer, claims: q.claimIds });
+        db.put("answer", answerKey(j.id, q.question), {
+          answer: c.answer,
+          claims: q.claimIds,
+          context: "internal" in q && q.internal ? decisionContext(d) : undefined,
+        });
         db.note({
           about: j.id,
           who: j.owner,

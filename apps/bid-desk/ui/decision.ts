@@ -99,6 +99,7 @@ function deepDive(j: Item, s: State, q: DecisionCase | undefined, o: Opinion | u
  ${q ? `<p><b>${esc(q.question)}</b></p><p>${esc(q.why)}</p>` : ""}
  ${o ? `<p><b>Still unknown</b> · ${esc(o.unknown)}</p>${o.alternatives.map((a) => `<p>${esc(a)}</p>`).join("")}` : ""}
  ${q?.options.map((a) => `<p><b>${esc(a.answer)}</b> · ${esc(a.effect)}</p>`).join("") ?? ""}
+ ${j.draft?.basis.precedents.length ? `<details class="evidence"><summary>Related bids · Historical context</summary>${j.draft.basis.precedents.map((p) => `<p>${esc(p)}</p>`).join("")}</details>` : ""}
  ${evidence(j, ids, s.demo)}${q ? btn("Copy question and source", "copyCase", q.question, "link") : ""}
  </details>`;
 }

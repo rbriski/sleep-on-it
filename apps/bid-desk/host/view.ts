@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { projected } from "../desk/analysis.ts";
 import type { Brief } from "../desk/brief.ts";
 import { questionSet } from "../desk/cases.ts";
@@ -34,11 +35,26 @@ export function currentDraft(db: Ledger, id: string) {
   const draft = responseFor(db, id);
   return draft && db.get<Job>("job", id)?.writing ? projected(db, id, draft) : draft;
 }
+export function decisionContext(d: ReturnType<typeof responseFor>) {
+  if (!d) return;
+  const { business, evidence, gaps } = d.basis;
+  return createHash("sha256")
+    .update(JSON.stringify([business, evidence, gaps]))
+    .digest("hex");
+}
 export function answersFor(db: Ledger, id: string, brief?: Brief, draft = currentDraft(db, id)) {
   const answers: Record<string, string> = Object.create(null);
+  const context = decisionContext(draft);
   for (const q of brief ? questionSet(brief, draft) : []) {
-    const saved = db.get<{ answer: string; claims: string[] }>("answer", answerKey(id, q.question));
-    if (saved && JSON.stringify(saved.claims) === JSON.stringify(q.claimIds))
+    const saved = db.get<{ answer: string; claims: string[]; context?: string }>(
+      "answer",
+      answerKey(id, q.question),
+    );
+    if (
+      saved &&
+      (!saved.context || context === saved.context) &&
+      JSON.stringify(saved.claims) === JSON.stringify(q.claimIds)
+    )
       answers[q.question] = saved.answer;
   }
   return answers;

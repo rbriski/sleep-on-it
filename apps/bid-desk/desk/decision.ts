@@ -68,7 +68,9 @@ export function recommendationFor(b: Brief, answers: Record<string, string>) {
       ? b.open[0]
       : undefined;
   const answer =
-    trigger && Object.hasOwn(answers, trigger.question) ? answers[trigger.question] : undefined;
+    trigger && Object.hasOwn(answers, trigger.question.trim())
+      ? answers[trigger.question.trim()]
+      : undefined;
   const followed = answer ? tree?.paths.find((p) => p.answer === answer) : undefined;
   return {
     action: followed?.action ?? original.action,
