@@ -4,10 +4,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { searchPages } from "../../kit/clerks/search.ts";
 import { codexSearch, searchingWith } from "../../kit/model/codex.ts";
 import { type ModelClient, ModelError, type ModelRequest, retryAt } from "../../kit/model/model.ts";
 
 const roots: string[] = [];
+test("the shared Searcher skips malformed or credentialed links and counts one PDF once across page fragments", async () => {
+  const pages = [
+    { url: "https://[invalid", title: "Invalid" },
+    { url: "https://user@buyer.example/protected.pdf", title: "Restricted" },
+    { url: "https://buyer.example/public.pdf#page=5", title: "Packet" },
+    { url: "https://BUYER.example/public.pdf#page=1", title: "Same packet" },
+    { url: "https://buyer.example/public.pdf?revision=2", title: "Revision" },
+    { url: "https://buyer.example/#/bid/2", title: "Another listing" },
+    { url: "https://buyer.example/#/bid/3", title: "Distinct listing" },
+  ];
+  const model: ModelClient = {
+    async complete() {
+      return { text: JSON.stringify({ pages }), searches: 1, costUsd: 0, pages: [] };
+    },
+  };
+  const result = await searchPages(model, {
+    system: "Test",
+    prompt: "Public solicitations",
+    size: "small",
+    limit: 4,
+  });
+  assert.deepEqual(
+    result.pages.map((p) => p.title),
+    ["Packet", "Revision", "Another listing", "Distinct listing"],
+  );
+});
 after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
