@@ -360,16 +360,29 @@ Advise on the bid overall. Weigh all confirmed answers together. A new constrain
           }
           if (phase === "audit") {
             const written = projected(ledger, jobId, base);
+            const sections = written.sections.map((s) => ({
+              id: s.id,
+              section: s.title,
+              text: s.text,
+              status: s.status,
+              notes: [s.reason, s.findings?.missing, s.findings?.text].filter(
+                (v): v is string => !!v,
+              ),
+            }));
             const review = await ask(
               `Independently review the entire draft against each requirement, deadlines, equipment, service levels, pricing arithmetic, omissions, unverified credentials, missing attachments, conflict between sections or replies, and unresolved terms. Report only consequential unresolved issues in priority order. Group related actions. Name the requirement in plain language without internal evidence numbers. Omit invented requirements and routine boilerplate. Do not repeat the list of decisions. One concise sentence per issue. No automatic signoff.
-Check each numbered decision against every section of the actual draft, including answered decisions. If a different answer would change a condition, price, commitment or other wording in a section not already linked, return that additional link with at least four consecutive words copied from that section. Include conditional rates and exceptions. Do not link unrelated references. Use decision numbers and exact section IDs. {"issues":["..."],"links":[{"decision":1,"section":"pricing","quote":"..."}]}
+Check each numbered decision against every section of the actual draft, including answered decisions. Check internal notes too. They are not buyer copy or evidence, but a warning about missing coverage or approval can also become stale. If a different answer would change a condition, price, commitment or other wording in a section not already linked, return that additional link with at least four consecutive words copied from that section's text or an individual note. Include conditional rates, exceptions and missing inputs in the notes. Do not link unrelated references. Use decision numbers and exact section IDs. {"issues":["..."],"links":[{"decision":1,"section":"pricing","quote":"..."}]}
 Decisions: ${JSON.stringify(written.cases.map((c, i) => ({ decision: i + 1, question: c.question, linked: c.sections })))}
-Sections: ${JSON.stringify(written.sections.map((s) => ({ id: s.id, section: s.title, text: s.text, status: s.status })))}`,
+Sections: ${JSON.stringify(sections)}`,
               audit,
             );
             review.links = review.links.filter(({ decision, section, quote }) => {
-              const page = written.sections.find((p) => p.id === section);
-              return written.cases[decision - 1] && page && quoteOnPage(quote, page.text);
+              const page = sections.find((p) => p.id === section);
+              return (
+                written.cases[decision - 1] &&
+                page &&
+                [page.text, ...page.notes].some((passage) => quoteOnPage(quote, passage))
+              );
             });
             return review;
           }
@@ -426,6 +439,23 @@ Cited passages: ${JSON.stringify(word.sources.flatMap((n) => b.evidence[n - 1].c
             part.id === "submission"
               ? "Only prepare an internal submission checklist. Preserve the exact destination, contact details, subject, stated time zone, deadline, conditions and required enclosures. Never claim submission. Skip unrelated delivery or offer details."
               : "Cover only this section. Leave delivery of the proposal, buyer contact details and enclosure checklists to Submission. Do not copy other sections.";
+          const proposal = [];
+          if (
+            part.id === "qualifications" &&
+            b.evidence.some((e) =>
+              /\b(?:cover(?:ing)? letter|letter of transmittal)\b/i.test(e.text),
+            )
+          )
+            proposal.push(
+              "If required by this packet, draft a short cover letter first, addressed to the buyer, introducing the bidder, offer and relevant strengths. Leave signature and authorization to the bidder. Follow with supporting qualifications.",
+            );
+          if (
+            part.id === "scope" &&
+            b.evidence.some((e) => /\b(?:work ?plan|approach|methodology)\b/i.test(e.text))
+          )
+            proposal.push(
+              "Where requested, propose a work plan and approach in concrete stages using the stated services, deliverables, roles and milestones. Distinguish your proposal from the buyer's requirements. Do not invent staff, time commitments or quantities.",
+            );
           const pricing =
             part.id === "pricing" && phase === "write"
               ? "Quote only customer-facing rates from this profile or confirmed answers. Mark every provisional rate as preliminary with the condition next to the rate. Use [pending] for fictional, illustrative or unverified prices and missing selling prices. Never give a subtotal or total based on a pending rate. Show units and duration. Do not add a rate to a fixed fee for the same work."
@@ -440,7 +470,8 @@ Cited passages: ${JSON.stringify(word.sources.flatMap((n) => b.evidence[n - 1].c
                 : "Draft customer-facing response copy in our voice for";
           const result = await ask(
             `${role} ${instruction}
-${assignment} ${pricing}
+${assignment} ${pricing} ${proposal.join(" ")}
+Keep missing inputs specific to this section. Never repeat unrelated blockers. Confirmed answers about the bidder's own resources supersede earlier profile assumptions, but cannot change the buyer's requirements.
 ${phase === "write" ? `Specialist findings: ${handoff}. Write only supported statements. Keep internal gaps and private risk limits out of response text. Put gaps in missing. Follow buyer formatting. When the buyer allows, use one short label and value per line separated by two spaces for itemized pricing, schedules, qualifications and checklists. Keep units and dates. Never disclose internal estimates of input costs, supplier or freight quotes, margins or thresholds.` : "Give the writer a specific handoff about this section. Prioritize the actual obligations, exceptions and important omissions. Include a label field of at most five words naming your main concrete finding or missing input for the clerk list. Use sentence case and no internal codes."}
 Use plain text. Aim for fewer than 180 words. Put evidence numbers only in sources. Keep the missing input to one short paragraph under 80 words, or an empty string when complete. Never transfer another project's prices. Use [pending] only where a required input is missing. Never convert an unanswered question into a promise.
 {"text":"...","sources":[1],"missing":"... or empty string"}`,

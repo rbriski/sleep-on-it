@@ -174,7 +174,9 @@ Bid Deck keeps separate settings, bids, responses and a work log in
 - `prepareResponse` assesses the other decisions in independent groups of five
   and checks the profile for further decisions. Specialists work in parallel on
   scope, qualifications, costs and terms. Each relevant section goes to a writer
-  and an independent checker. A final review compares the assembled response.
+  and an independent checker. When the bid asks for a cover letter or work
+  plan, look in Qualifications and Scope of work for draft wording. A final
+  review compares the assembled response.
   You can read completed sections as work continues. The analyst can surface
   a further decision if an answer exposes a new tradeoff. The Briefer uses
   the business profile when deciding which tradeoffs to surface. A choice
@@ -184,7 +186,7 @@ Bid Deck keeps separate settings, bids, responses and a work log in
   answer refreshes those sections. The final reviewer also checks whether
   the Writer introduced a condition in another section, such as a rate that
   assumes a particular start date. A new link requires a matching passage
-  in that section. If the impact is unknown the entire response
+  in its text or clerk notes. If the impact is unknown the entire response
   is checked again. Answers arriving during a check queue a follow-up pass.
   A section with another pending decision keeps its open count. A section
   awaiting a revised answer no longer counts as verified. **Stop** keeps
