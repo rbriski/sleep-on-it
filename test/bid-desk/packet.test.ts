@@ -630,3 +630,27 @@ test("changing the decision priority rebuilds the recommendation and retains its
     await it.close();
   }
 });
+
+test("the Briefer gets the actual destination and submission subject even when the Reader summarized them", async () => {
+  const line = 'Email one PDF to offers@example.org with "Library services" in the subject line.';
+  const it = await desk({
+    topics: () => ["requirements"],
+    claims: () => [
+      { text: "Submit one PDF by email using the required subject line.", quote: line },
+    ],
+    brief: (prompt) => ({
+      requirements: prompt.includes("offers@example.org")
+        ? [{ text: line, binds: "prime", when: "with the bid", claims: [1] }]
+        : [],
+    }),
+  });
+  try {
+    it.web.set(spec.url, pdf(body(line)));
+    const brief = await it.check([spec]);
+    assert.equal(brief.requirements[0]?.text, line);
+    const open = it.model.calls.find((c) => c.prompt.includes("Write only open."))?.prompt ?? "";
+    assert.match(open, /offers@example\.org/);
+  } finally {
+    await it.close();
+  }
+});

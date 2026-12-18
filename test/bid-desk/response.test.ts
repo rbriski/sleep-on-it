@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assess } from "../../apps/bid-desk/desk/analysis.ts";
+import { analysisActivities, assess, projected } from "../../apps/bid-desk/desk/analysis.ts";
+import { partOf } from "../../apps/bid-desk/desk/brief.ts";
 import { discoveryPrompt, rankLeads } from "../../apps/bid-desk/desk/discovery.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import { business, exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
@@ -174,5 +175,90 @@ test("service and product bids have a response plan without a construction site,
     } finally {
       db.close();
     }
+  }
+});
+
+test("an absent solicitation number is not presented as a project ID", () => {
+  const record = partOf(
+    "solicitation",
+    {
+      solicitation: {
+        district: "Downtown district",
+        title: "Public website",
+        number: "Not stated; the solicitation is identified as Website RFP.",
+        claims: [1],
+      },
+    },
+    [{ text: "District invites proposals.", claimIds: ["a"] }],
+  ).solicitation;
+  assert.equal(record?.number, "");
+  assert.equal(record?.title, "Public website");
+});
+test("decision references travel as links without raw numbers in the headline or tradeoffs", () => {
+  const input = {
+    stance: "Retain ownership [1, 2].",
+    opportunity: "Deliver both phases [2].",
+    risk: "Loss of rights [3]",
+    unknown: "License scope",
+    reverse: "The buyer accepts a license",
+    alternatives: ["Build a separate component [1]"],
+    sources: [1],
+  };
+  const r = assess(input, 3);
+  assert.ok(r);
+  assert.equal(r.stance, "Retain ownership.");
+  assert.equal(r.risk, "Loss of rights");
+  assert.deepEqual(r.alternatives, ["Build a separate component"]);
+  assert.deepEqual(r.sources, [1, 2, 3]);
+  assert.equal(assess({ ...input, stance: "Confirm [7]." }, 3), undefined);
+});
+
+test("the writer and verifier see the supporting passages without workflow charges, and a long gap list still reaches review", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "checking", j.draft.basis);
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Handoff", deadlineMs: 1000, createdMs: 100, version: 1 });
+    const missing = "Obtain the library board’s signed delivery acknowledgement. "
+      .repeat(24)
+      .trim();
+    const prompts: string[] = [];
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompts.push(r.prompt);
+          const result =
+            r.purpose === "verify"
+              ? { supported: true, complete: false, reason: "Confirm the missing form." }
+              : {
+                  label: "Delivery form",
+                  text: "Delivery date  [pending] [1, 2]",
+                  sources: [1],
+                  missing,
+                };
+          return { text: JSON.stringify(result), searches: 0, pages: [], costUsd: 0.3 };
+        },
+      },
+      () => 120,
+    );
+    for (const phase of ["inspect", "write", "verify"] as const)
+      await tasks.analyze({ runId: d.run, jobId: j.id, phase, section: "submission" });
+    assert.equal(prompts.length, 3);
+    for (const prompt of prompts) assert.doesNotMatch(prompt, /costUsd/);
+    assert.ok(
+      prompts[0].includes(db.claim(d.basis.evidence[0].claimIds[0])?.quote ?? "missing quote"),
+    );
+    const section = projected(db, j.id, d).sections.find((p) => p.id === "submission");
+    assert.equal(section?.status, "blocked");
+    assert.equal(section?.text, "Delivery date  [pending]");
+    assert.ok(section?.reason.includes(missing));
+    assert.deepEqual(section?.sources, [1, 2]);
+    assert.equal(db.step("checking:write:submission")?.costUsd, 0.3);
+  } finally {
+    db.close();
   }
 });
