@@ -335,6 +335,7 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
           }
           const unreadable = new Map(files.map((file) => [file.id, ledger.unreadable(file.id)]));
           const prompt = prompts.briefPrompt(section, {
+            business: profile.business,
             checked: files
               .filter((file) => file.status !== "unavailable")
               .map((file) => `- ${file.title}`)
