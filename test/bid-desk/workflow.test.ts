@@ -360,3 +360,39 @@ test("the replay identifies which specific obligation each active specialist is 
   assert.match(note("terms"), /Addendum 1/);
   assert.match(note("qualifications"), /site walk/i);
 });
+
+test("a single escalation shows distinct findings for the three highlighted specialists", () => {
+  const state = example(),
+    j = state.jobs[0];
+  const html = workflow(state, j);
+  const note = (id: string) => html.split(`data-id="${id}" aria-expanded`)[1].split("</button>")[0];
+  assert.match(note("scope"), /connections/i);
+  assert.match(note("terms"), /Addendum 1/);
+  assert.match(note("estimating"), /\$8,000/);
+  const draft = j.draft;
+  assert.ok(draft);
+  const real = {
+    ...j,
+    brief: j.brief && { ...j.brief, made: "current" },
+    draft: {
+      ...draft,
+      sections: draft.sections.map((p) =>
+        p.id === "pricing"
+          ? {
+              ...p,
+              findings: {
+                label: "Freight <pending>",
+                text: "Check freight",
+                missing: "",
+                sources: [1],
+              },
+            }
+          : p,
+      ),
+    },
+  };
+  const detail = workflow({ ...state, demo: false }, real);
+  const estimator = detail.split('data-id="estimating" aria-expanded')[1].split("</button>")[0];
+  assert.match(estimator, /Freight &lt;pending&gt;/);
+  assert.doesNotMatch(estimator, /\$8,000/);
+});
