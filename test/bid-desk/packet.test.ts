@@ -689,3 +689,67 @@ test("the Briefer gets the actual destination and submission subject even when t
     await it.close();
   }
 });
+
+test("a short schedule row missed by the model still reaches the date checker without inventing a day", async () => {
+  const it = await desk({
+    topics: () => [],
+    claims: () => [],
+    supported: (text) => !text.includes("interviews"),
+  });
+  try {
+    it.web.set(
+      spec.url,
+      pdf([
+        ...body("Procurement timeline"),
+        "Proposals due January 19, 2027",
+        "Finalist interviews February, 2027",
+        "Contract start March, 2027",
+        "Service start February 2027",
+        "Previous contract start June 2025",
+        "Contract end February 30, 2029",
+        "Questions due December 15, 2026 at noon",
+        "Replacement schedule subject to change.",
+      ]),
+    );
+    await it.check([spec]);
+    const rows = it.ledger.standing("S-1", "dates");
+    assert.deepEqual(
+      rows.map((x) => [x.event, x.when]),
+      [
+        ["Proposals due", "2027-01-19"],
+        ["Contract start", "2027-03"],
+        ["Service start", "2027-02"],
+      ],
+    );
+    assert.equal(rows[1].quote, "Contract start March, 2027");
+    assert.equal(it.ledger.totals("S-1").rejected, 1);
+    const events =
+      it.model.calls.find((c) => c.prompt.includes("Write only events."))?.prompt ?? "";
+    assert.match(events, /Contract start March, 2027/);
+    assert.doesNotMatch(events, /Finalist interviews February, 2027/);
+  } finally {
+    await it.close();
+  }
+});
+test("a schedule row already read on its page is not checked twice", async () => {
+  const line = "Contract start March, 2027";
+  const it = await desk({
+    topics: () => ["dates"],
+    claims: () => [
+      {
+        text: "The contract starts in March 2027.",
+        quote: line,
+        event: "Contract begins",
+        when: "2027-03",
+      },
+    ],
+  });
+  try {
+    it.web.set(spec.url, pdf(body(line)));
+    await it.check([spec]);
+    assert.equal(it.ledger.totals("S-1").claims, 1);
+    assert.equal(it.ledger.standing("S-1")[0].event, "Contract begins");
+  } finally {
+    await it.close();
+  }
+});
