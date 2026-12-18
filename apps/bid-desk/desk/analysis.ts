@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { searchPages } from "../../../kit/clerks/search.ts";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
 import { batchSize, type DecisionCase } from "./cases.ts";
-import { discoveryPrompt, findings, rankLeads, type Search } from "./discovery.ts";
+import { discoveryPrompt, rankLeads, type Search } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import { businessOf } from "./profile.ts";
 import {
@@ -345,19 +346,16 @@ Use plain text. Cite the evidence numbers relevant to this section. If blocked, 
         try {
           const result = await step(
             { runId, stepId: `${runId}:find`, kind: "find", label: "Finding public opportunities" },
-            async (client) => {
-              const r = await client.complete({
-                purpose: "find",
+            (client) =>
+              searchPages(client, {
                 system: "Search public procurement notices. Return only JSON with actual URLs.",
                 prompt: discoveryPrompt(p, date),
-                search: true,
-                outputSchema: z.toJSONSchema(findings),
-              });
-              return parseJson(r.text, findings);
-            },
+                size: "large",
+                limit: 12,
+              }),
           );
           const known = new Set(leads.map((l) => l.url));
-          leads = [...leads, ...rankLeads(p, result.links).filter((l) => !known.has(l.url))];
+          leads = [...leads, ...rankLeads(p, result.pages).filter((l) => !known.has(l.url))];
         } catch {
           errors.push("Web search failed. Check your connection and try again.");
         }

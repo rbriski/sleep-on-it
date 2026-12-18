@@ -57,7 +57,7 @@
     },
     "kit/clerks": {
       "files": ["kit/clerks/*"],
-      "owns": "What every app's reader, checker and proofreader share: a claim with its quote, whether the quote is on the page, and cutting written text into passages to check.",
+      "owns": "Shared web search results, quoted claims, passage checks and splitting text for proofreading.",
       "must_not": "Import from an app or hold a prompt."
     },
     "kit/files": {
