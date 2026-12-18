@@ -162,8 +162,9 @@ Tests are sorted the same way: `test/kit/`, `test/sleep-on-it/`,
 | bid-desk/desk | `apps/bid-desk/desk/activities.ts`, `apps/bid-desk/desk/analysis.ts`, `apps/bid-desk/desk/brief.ts`, `apps/bid-desk/desk/cases.ts`, `apps/bid-desk/desk/checklist.ts`, `apps/bid-desk/desk/decision.ts`, `apps/bid-desk/desk/desk.ts`, `apps/bid-desk/desk/discovery.ts`, `apps/bid-desk/desk/ledger.ts`, `apps/bid-desk/desk/policy.ts`, `apps/bid-desk/desk/portfolio.ts`, `apps/bid-desk/desk/profile.ts`, `apps/bid-desk/desk/prompts.ts`, `apps/bid-desk/desk/response.ts`, `apps/bid-desk/desk/types.ts`, `apps/bid-desk/desk/worker.ts`, `apps/bid-desk/desk/workflows.ts` | Business profiles, matching, packet evidence, specialist clerks, decision analysis, revisable responses, coverage checks and prior decisions. | Log in, pay, send a request or get round a gate. Let a model decide what counts as the same call, when a proposal opens or what a rule may do. Import from another app. |
 <!-- structure:layers:end -->
 
-Only `apps/sleep-on-it/shell/` and `kit/desktop/` import Electron. Everything else takes what it needs as
-arguments, so it runs under `node --test` with fakes.
+Electron imports belong in `apps/sleep-on-it/shell/`, `apps/bid-desk/shell/`
+and `kit/desktop/`. Everything else takes what it needs as arguments, so it
+runs under `node --test` with fakes.
 
 ## Rules of thumb
 

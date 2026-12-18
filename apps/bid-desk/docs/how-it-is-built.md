@@ -17,7 +17,10 @@ Choose **Try a sample bid**. The sample uses fictional information in an isolate
 in-memory database. It needs no account and clears when you quit.
 
 1. Open **Replay clerks**. Watch the Writer add supported sections as other
-   clerks investigate the packet. Select a clerk for its task, findings and handoff.
+   clerks investigate the packet. Select a clerk to pause and inspect its task,
+   findings and handoff. **Next** steps through the replay while paused.
+   **Resume** continues automatically. The replay starts paused when the
+   operating system requests reduced motion.
 2. Try **Site walk** first. Confirm attendance and check Qualifications and
    Submission. Two other decisions stay open.
 3. Confirm that the electrical subcontractor covers wiring. The sample subtotal
@@ -26,7 +29,29 @@ in-memory database. It needs no account and clears when you quit.
    The draft includes the $8,000 quote. Open Pricing for sources and earlier versions.
 5. Choose **Bids** to switch to Library media systems for one decision or
    Theater lighting retrofit for twelve. Try finding **Test records** and
-   following the links from a page to the decisions that affect it.
+   following the links from a page to the decisions that affect it. Choose
+   **Use district form** and check the new line in Scope and Submission.
+   Open a card to see the full text and supporting evidence.
+6. In Auditorium modernization, change the site walk answer to **The prime
+   missed the walk**. The recommendation calls for an eligible prime. A saved
+   choice to pursue the bid is flagged for another look.
+
+### Working through many decisions
+
+The highlighted clerks and outlined pages follow your selection. One open
+decision has no selector. With two or three, select a named button. Four or
+more get a searchable list grouped by impact. **Next decision** leaves the
+current item unanswered. The open count on a page shows the recommendation
+for each linked decision, with blocking decisions first.
+A single answer can affect several pages, and each page can depend on several
+answers. [Read the design review](decision-review.md).
+
+Expand a specialist in the clerk list to read the findings behind its handoff.
+For example, **Scope** can show how the work and the schedule fit together.
+The selected decision appears first among that clerk’s open items. A section
+shows the writer’s wording, the specialist’s findings and the cited passages
+separately. The analyst’s advice and the specialist’s working notes stay out of
+the proposal wording.
 
 ## Start a real bid
 
@@ -109,14 +134,16 @@ Bid Deck keeps separate settings, bids, responses and a work log in
 - A decision has one identity across all the sections it affects. A confirmed
   answer refreshes those sections. If the impact is unknown the entire response
   is checked again. Answers arriving during a check queue a follow-up pass.
-  A section with another pending decision keeps its open count.
+  A section with another pending decision keeps its open count. A section
+  awaiting a revised answer no longer counts as verified. **Stop** keeps
+  answers already recorded and stops the queued rewrite. Use **Refresh draft**
+  when ready. Export waits for the answers to be applied.
 - History provides context for advice. The analyst draws on up to five related
   prior bids, including saved choices and recent answers. Evidence still comes
   from the current packet. Changing a material answer flags the saved choice for
   review. Changed profile or document evidence causes a fresh analysis.
 - Clearance to bid, supplier commitments, outbound messages and submission
   always remain with the person using the app.
-
 
 ## Live case checks
 
