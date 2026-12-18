@@ -22,6 +22,8 @@ function insight(j: Item | undefined, c: Stage) {
     d = j.draft;
   if (!b) return "";
   const facts: Partial<Record<Stage["id"], string[]>> = {
+    find: [j.origin || "Public listing"],
+    match: b.scope.map((k) => k.work),
     collect: j.files.map((f) => `${f.title} · ${count(f.pages, "page")}`),
     screen: [`${j.totals.sorted} sorted, ${j.totals.readable} readable`],
     read: b.scope.map((k) => k.work),
@@ -38,12 +40,27 @@ function insight(j: Item | undefined, c: Stage) {
     audit: d?.audit,
     discuss: d?.comments.map((c) => c.question),
   };
-  return (facts[c.id] ?? [])
-    .slice(0, 4)
-    .map((t) => `<p class="result">${esc(t)}</p>`)
+  const affected = d?.sections.filter((p) => p.clerk === c.id);
+  const linked = pending(j).filter((k) => affected?.some((p) => k.sections.includes(p.id)));
+  const links = linked
+    .slice(0, 3)
+    .map((k) => btn(k.title, "focusCase", k.question, "link"))
     .join("");
+  return (
+    links +
+    (facts[c.id] ?? [])
+      .slice(0, c.id === "estimating" ? 5 : 3)
+      .map((t) => `<p class="result">${esc(t)}</p>`)
+      .join("")
+  );
 }
-function clerk(c: Stage, focus: string, j?: Item) {
+function clerk(c: Stage, focus: string, j?: Item, question = "") {
+  const selected = j && selectedDecision(j, question);
+  const connected =
+    c.status === "attention" &&
+    selected &&
+    j?.draft?.sections.some((p) => p.clerk === c.id && selected.sections.includes(p.id));
+  const note = connected ? selected.title : c.note;
   const expanded = c.id === focus;
   const glyph =
     c.status === "done" || c.status === "reused"
@@ -53,13 +70,13 @@ function clerk(c: Stage, focus: string, j?: Item) {
         : c.status === "skipped"
           ? "–"
           : "";
-  return `<div class="node ${c.status} ${expanded ? "expanded" : ""}"><button type="button" data-action="clerk" data-id="${c.id}" aria-expanded="${expanded}" title="${esc(c.note)}">
- <span class="orb" aria-hidden="true">${glyph}</span><span><b>${esc(c.name)}</b><small>${esc(c.note)}</small></span>${icon("next")}</button>
+  return `<div class="node ${c.status} ${connected ? "responding" : ""} ${expanded ? "expanded" : ""}"><button type="button" data-action="clerk" data-id="${c.id}" aria-expanded="${expanded}" title="${esc(note)}">
+ <span class="orb" aria-hidden="true">${glyph}</span><span><b>${esc(c.name)}</b><small>${esc(note)}</small></span>${icon("next")}</button>
  ${expanded ? `<div class="handoff"><strong>${labels[c.status]}</strong><p>${esc(c.task)}</p>${insight(j, c)}<p><b>Passes to</b><br>${esc(c.handoff)}</p></div>` : ""}</div>`;
 }
-function rail(list: Stage[], focus: string, j?: Item) {
+function rail(list: Stage[], focus: string, j?: Item, question = "") {
   const n = list.filter((c) => c.status === "running").length;
-  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j)).join("")}</aside>`;
+  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, question)).join("")}</aside>`;
 }
 function welcome(s: State) {
   const setup = !s.configured;
@@ -192,6 +209,6 @@ export function workflow(s: State, j?: Item, focus = "", decision = "", frame = 
         review(s, j);
   return (
     header(j, s) +
-    `<div class="layout">${rail(list, focus, j)}<div class="board">${contents}</div></div>`
+    `<div class="layout">${rail(list, focus, j, decision)}<div class="board">${contents}</div></div>`
   );
 }

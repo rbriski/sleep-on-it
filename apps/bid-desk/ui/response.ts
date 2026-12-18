@@ -21,6 +21,8 @@ function snippet(p: Part, j: Item, demo: boolean) {
     return `<span class="skeleton" aria-hidden="true"><i></i><i></i><i></i></span><span class="placeholder">${esc(p.reason)}</span>`;
   const text = `<span class="excerpt">${esc(p.text)}</span>`;
   if (p.manual) return text;
+  if (demo && j.id === "sample-2" && p.history.length)
+    return `<span class="excerpt">${esc(p.text.split("\n").at(-1))}</span>`;
   if (p.id === "pricing" && p.text.includes("  ")) {
     const items = p.text
       .split("\n")
@@ -34,7 +36,14 @@ function snippet(p: Part, j: Item, demo: boolean) {
   }
   if (demo && p.id === "qualifications")
     return (
-      row("AV installations", "14") + row("School projects", "8") + row("Lead technician", "CTS")
+      row("AV installations", "14") +
+      row("School projects", "8") +
+      row("Lead technician", "CTS") +
+      (p.text.includes("confirmed site walk")
+        ? row("Prime", "Attended")
+        : p.text.includes("eligible prime")
+          ? row("Prime", "Needed")
+          : "")
     );
   if (demo && p.id === "schedule")
     return (
@@ -43,7 +52,12 @@ function snippet(p: Part, j: Item, demo: boolean) {
         .map(
           (t, i) => `<span class="doc-row">${t}<span class="timeline t${i}"><i></i></span></span>`,
         )
-        .join("")
+        .join("") +
+      (p.text.includes("Crew available")
+        ? row("Crew", "Available")
+        : p.text.includes("Alternate dates")
+          ? row("Crew", "Reschedule")
+          : "")
     );
   if (demo && p.id === "submission")
     return (
@@ -113,7 +127,7 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
   if (!d)
     return j.pending || j.error
       ? ""
-      : `<div class="blank-draft"><h2>Response draft</h2><p>The writer can start with the evidence in this bid.</p>${btn("Prepare response", "draft", j.id, "primary")}</div>`;
+      : `<div class="blank-draft" id="draft"><h2>Response draft</h2><p>The writer can start with the evidence in this bid.</p>${btn("Prepare response", "draft", j.id, "primary")}</div>`;
   const ready = d.sections.filter(
     (p) => p.status === "checked" && !forSection(d, j.answers, p.id).length,
   ).length;

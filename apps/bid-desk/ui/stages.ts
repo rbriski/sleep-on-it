@@ -166,7 +166,8 @@ export function stages(state: State, j?: Item): Stage[] {
     const packet = ["collect", "screen", "read", "check", "compare", "brief"].includes(id);
     const active = packet ? j.pending : j.writing;
     const t = j.totals;
-    if (id === "find" || id === "match") return result("done", "From a posting");
+    if (id === "find") return result("done", state.demo ? "District posting" : "Public listing");
+    if (id === "match") return result("done", b?.scope[0]?.work || "Profile match");
     if (step?.running && active) return result("running", step.label || "In progress");
     if (step?.failed || (step?.running && !active)) return result("failed", "Interrupted");
     if (packet) {
@@ -195,6 +196,12 @@ export function stages(state: State, j?: Item): Stage[] {
       }
       if (j.error && id === "collect" && !j.steps) return result("failed", "Interrupted");
     } else if (evidenceDone) {
+      if (id === "estimating" && !j.writing && !open.some((q) => q.sections.includes("pricing"))) {
+        const subtotal = parts
+          .find((p) => p.id === "pricing")
+          ?.text.match(/^Subtotal +([$][0-9,]+)$/m);
+        if (subtotal) return result("done", `${subtotal[1]} subtotal`);
+      }
       if (id === "assess" && open.length)
         return result("attention", `${count(open.length, "decision")} open`);
       if (id === "assess" && j.draft?.cases.length && !j.writing)
@@ -223,6 +230,8 @@ export function stages(state: State, j?: Item): Stage[] {
             "attention",
             owned.find((p) => p.status === "blocked")?.reason || "Missing information",
           );
+        if (!j.writing && owned.every((p) => p.text) && id === "qualifications")
+          return result("done", "Eligibility and forms");
         if (!j.writing && owned.every((p) => p.text))
           return result("done", owned.map((p) => p.title).join(" · "));
       }

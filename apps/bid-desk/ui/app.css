@@ -62,7 +62,8 @@ small {
   color: var(--muted);
   font-size: 12.5px;
 }
-#root [hidden], [hidden] {
+#root [hidden],
+[hidden] {
   display: none;
 }
 button,
@@ -1315,5 +1316,46 @@ output:not(:empty) {
   * {
     animation: none;
     transition: none;
+  }
+}
+
+.node.responding > button:not(:hover) {
+  background: #fff2d5;
+}
+.node.responding small {
+  color: #815117;
+  font-weight: 550;
+}
+.node.responding > button > .icon {
+  opacity: 1;
+  color: #a66b17;
+}
+.handoff .link {
+  display: block;
+  margin: 5px 0;
+}
+@media (max-width: 980px) {
+  .issues .impact {
+    display: flex;
+    gap: 2px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .issues .impact[hidden] {
+    display: none;
+  }
+  .issues .impact strong {
+    margin: 0 5px;
+  }
+  .issues .pick {
+    max-width: 100%;
+  }
+}
+@media (max-width: 810px) {
+  .rail .toolbar {
+    display: none;
+  }
+  .node {
+    align-self: flex-start;
   }
 }

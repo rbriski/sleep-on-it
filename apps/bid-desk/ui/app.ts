@@ -277,6 +277,7 @@ async function click(el: HTMLButtonElement) {
       redraw(true);
       root.querySelector(".node.expanded")?.scrollIntoView({ block: "nearest" });
       return;
+    case "focusCase":
     case "case":
       return showDecision(id);
     case "nextCase": {

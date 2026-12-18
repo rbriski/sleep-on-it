@@ -76,7 +76,7 @@ function reasoning(o: Opinion) {
   return `<div class="tradeoffs">
   <p><b>Opportunity</b> · ${esc(o.opportunity)}</p>
   <p><b>Risk</b> · ${esc(o.risk)}</p>
-  <p><b>Change course if</b> · ${esc(o.reverse)}</p></div>`;
+  <p><b>Change course</b> · ${esc(o.reverse)}</p></div>`;
 }
 export function sourceIds(j: Item, sources: number[]) {
   return [...new Set(sources.flatMap((n) => j.draft?.basis.evidence[n - 1]?.claimIds ?? []))];
@@ -156,6 +156,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
  <div class="callout ${q ? "" : "clear"}">
  <div class="kicker">${esc(subtitle)}</div>
  <h2>${esc(title)}</h2><p>${esc(reason)}</p>
+ ${q && !q.opinion ? `<p><b>${esc(q.question)}</b></p>` : ""}
  ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
  ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
  ${deepDive(j, s, q, opinion)}

@@ -5,6 +5,7 @@ import { Policy, type Situation } from "../desk/policy.ts";
 import { type Job, pacific } from "../desk/portfolio.ts";
 import { exampleBusiness } from "../desk/profile.ts";
 import { beginDraft, contextFor, responseFor, revise } from "../desk/response.ts";
+import { lighting, lightingDecisions } from "./lighting.ts";
 import { answersFor, read } from "./view.ts";
 
 /** Fictional packets use an isolated, in-memory ledger. No network or account. */
@@ -31,6 +32,7 @@ export function seed(db: Ledger, now: number) {
       `Submit the bid by ${day(12 + n)} at 14:00. Acknowledge Addendum 1.`,
       `Addendum 1. Delete “Owner shall supply power to the ${equipment}.” Replace with “The Contractor shall furnish and install all electrical connections to the ${equipment}.”`,
     ];
+    if (n === 2) quotes.push(...lighting.map((x) => x.clause));
     db.addSolicitation(id, now);
     const { file } = db.addFile({
       key: "spec",
@@ -46,7 +48,8 @@ export function seed(db: Ledger, now: number) {
     });
     db.setCurrent(id, [file.id]);
     const ids = db.pages(file.id).map((p) => {
-      const topic = ["identity", "scope", "dates", "dates", "responsibility"][p.number - 1];
+      const topic =
+        ["identity", "scope", "dates", "dates", "responsibility"][p.number - 1] ?? "requirements";
       db.setTopics(p.id, [topic]);
       const [c] = db.addClaims(p, id, topic, [
         { text: p.text, quote: p.text, site, event: "", when: "" },
@@ -92,6 +95,14 @@ export function seed(db: Ledger, now: number) {
         { name: "Bid due", when: `${day(12 + n)} 14:00`, mandatory: true, claimIds: ids[3] },
       ],
       requirements: [
+        ...(n === 2
+          ? lighting.map((x, i) => ({
+              text: x.clause,
+              binds: "Supplier",
+              when: "With the bid",
+              claimIds: ids[5 + i],
+            }))
+          : []),
         { text: "Acknowledge Addendum 1", binds: "Prime", when: "With the bid", claimIds: ids[3] },
       ],
       changes: [{ text: change, claimIds: ids[4] }],
@@ -129,6 +140,7 @@ export function seed(db: Ledger, now: number) {
       id,
       title,
       owner: "Morgan",
+      origin: district,
       frequency: "once",
       last: now,
       success: now,
@@ -215,6 +227,7 @@ export function demoDraft(db: Ledger, id: string, now: number) {
         e.text.includes("Site walk for prime") ? [i + 1] : [],
       );
   }
+  if (id === "sample-2") draft.cases = [draft.cases[0], ...lightingDecisions(draft, words)];
   for (const p of draft.sections) {
     if (
       prior &&
@@ -238,11 +251,23 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       submission: ["Requirement", "Deadline"],
     };
     const sources = ctx.evidence.flatMap((e, i) =>
-      types[p.id].includes(e.text.split(" · ")[0]) ? [i + 1] : [],
+      draft.cases.some((c) => c.internal && c.opinion?.sources.includes(i + 1))
+        ? draft.cases.some((c) => c.sections.includes(p.id) && c.opinion?.sources.includes(i + 1))
+          ? [i + 1]
+          : []
+        : types[p.id].includes(e.text.split(" · ")[0])
+          ? [i + 1]
+          : [],
     );
     const unresolved = forSection(draft, answers, p.id);
     const pending =
       unresolved.length ||
+      draft.cases.some(
+        (c) =>
+          c.sections.includes(p.id) &&
+          answers[c.question] &&
+          !c.options.some((o) => o.answer === answers[c.question]),
+      ) ||
       (!known && ["scope", "terms", "pricing"].includes(p.id)) ||
       (first &&
         ((!available && crew.sections.includes(p.id)) ||
@@ -294,10 +319,16 @@ export function demoDraft(db: Ledger, id: string, now: number) {
           : b.recommendation.action,
     opportunity: out
       ? "Keep the offer competitive without charging twice."
-      : "Keep preparing the rest of the response while you confirm the split.",
-    risk: notice,
+      : inside
+        ? "A complete installation price gives the prime one point of contact."
+        : "Keep preparing the rest of the response while you confirm the split.",
+    risk: out
+      ? "Get the exclusion accepted in writing so the cost cannot fall back to us."
+      : notice,
     unknown: known
-      ? "Confirm crew availability for the installation window."
+      ? first && available
+        ? "The prime still has to accept our scope."
+        : "Confirm crew availability for the installation window."
       : "The addendum names the prime, but doesn’t name the trade.",
     reverse: out
       ? "Include the cost if the prime rejects the exclusion."
@@ -310,9 +341,15 @@ export function demoDraft(db: Ledger, id: string, now: number) {
   draft.cases[0].opinion = draft.opinion;
   draft.audit = [
     ...pendingCases(draft, answers).map((c) => c.question),
-    ...(!known && answer ? ["Review the wiring exception."] : []),
+    ...draft.cases
+      .filter(
+        (c) => answers[c.question] && !c.options.some((o) => o.answer === answers[c.question]),
+      )
+      .map((c) => `Review the exception for ${c.title.toLowerCase()}.`),
     ...(first && capacity && !available ? ["Recheck dates and labor costs."] : []),
     ...(first && visit && !attended ? ["Verify the prime is eligible before quoting."] : []),
+    ...(inside ? ["Confirm the electrical quote and its expiration."] : []),
+    ...(!first ? ["Obtain supplier pricing and confirm attendance at the site walk."] : []),
     "Verify the acknowledgement of Addendum 1.",
     "Sign the bid form before submission.",
   ];
