@@ -229,6 +229,17 @@ export function stages(state: State, j?: Item): Stage[] {
           compare: count(b?.changes.length ?? 0, "change"),
           brief: "Recommendation",
         };
+        // Pages are processed in batches. A quiet clerk may still have work upstream.
+        if (
+          j.pending &&
+          !activity.compare &&
+          !activity.brief &&
+          ((["screen", "read", "check"].includes(id) &&
+            (t.sorted < t.readable || activity.screen?.running)) ||
+            (id === "check" && (activity.read?.running || t.supported + t.rejected < t.claims)))
+        ) {
+          return result("waiting", `${label[id]} so far`);
+        }
         if (evidenceDone && !step && !state.demo) {
           if (id === "compare" && activity.brief) return result("skipped", "No overlap");
           if (!activity.screen && t.readable === 0 && id !== "brief")

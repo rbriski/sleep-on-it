@@ -206,6 +206,14 @@ function row(s: State, lead: Lead, j?: Item) {
     ${s.demo ? (start ? btn("Watch the walkthrough", "play", j.id, "link") : "") : btn("Open posting", "posting", lead.url, "link")}
   </div></article>`;
 }
+function listings(s: State, leads: Lead[], linked: Map<string, Item>) {
+  if (!leads.length) return "<p>No public listings found. Try another source or add a bid.</p>";
+  const render = (l: Lead) => row(s, l, linked.get(l.url));
+  const visible = (l: Lead) => l.match === "Likely" || linked.has(l.url);
+  const rest = leads.filter((l) => !visible(l));
+  if (s.demo || rest.length <= 5 || rest.length === leads.length) return leads.map(render).join("");
+  return `${leads.filter(visible).map(render).join("")}<details class="sources"><summary>${rest.length} other listings for review</summary>${rest.map(render).join("")}</details>`;
+}
 export function discover(s: State) {
   const result = s.search;
   const linked = new Map<string, Item>();
@@ -229,7 +237,7 @@ export function discover(s: State) {
     ${
       result && !result.running
         ? `<div class="toolbar"><h2>Opportunities</h2><small>${s.demo ? "Sample results" : time(result.at)}</small></div>
-      ${result.leads.map((l) => row(s, l, linked.get(l.url))).join("") || "<p>No public listings found. Try another source or add a bid.</p>"}`
+      ${listings(s, result.leads, linked)}`
         : ""
     }
   </section>`;

@@ -30,7 +30,8 @@ export function listingSource(j: Item) {
   if (!lead) return `<p class="result">${esc(j.origin)}</p>`;
   const kind = /\.pdf(?:[?#]|$)/i.test(lead.url) ? "Bid PDF" : "Posting";
   return `<dl class="origin"><div><dt>${lead.origin === "Web search" ? "Search" : "Public listing page"}</dt><dd>${esc(lead.origin)}</dd></div>
-  <div><dt>${kind}</dt><dd>${esc(lead.url)}</dd></div></dl>`;
+  <div><dt>${kind}</dt><dd>${esc(lead.url)}</dd></div>
+  ${(lead.attachments ?? []).map((file) => `<div><dt>Related PDF</dt><dd>${esc(file.url)}</dd></div>`).join("")}</dl>`;
 }
 
 function assignment(j: Item, c: Stage) {

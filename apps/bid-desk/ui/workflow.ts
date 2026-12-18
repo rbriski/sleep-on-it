@@ -17,7 +17,15 @@ function clerk(c: Stage, focus: string, j?: Item, selected?: DecisionCase) {
   const note =
     connected && selected
       ? (selected.primary ? linked.findings?.label : undefined) || selected.title
-      : c.note;
+      : c.status === "running" && j?.pending
+        ? ((
+            {
+              screen: `${j.totals.sorted} of ${j.totals.readable} sorted`,
+              read: count(j.totals.claims, "claim"),
+              check: `${j.totals.supported} verified`,
+            } as Partial<Record<Stage["id"], string>>
+          )[c.id] ?? c.note)
+        : c.note;
   const expanded = c.id === focus;
   const glyph =
     c.status === "done" || c.status === "reused"
@@ -51,7 +59,18 @@ function welcome(s: State) {
 function underway(j: Item, list: Stage[]) {
   const running = list.filter((c) => c.status === "running");
   const next = running.at(-1)?.handoff;
-  return `<section class="progress"><div class="kicker">Document check</div><h2>${j.error ? "Check interrupted" : running.length ? `${count(running.length, "clerk")} working` : "Preparing the documents"}</h2>
+  const t = j.totals;
+  const counts =
+    j.pending && t.readable
+      ? [
+          `${t.sorted} of ${t.readable} pages sorted`,
+          t.claims && `${t.supported + t.rejected} of ${t.claims} claims checked`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
+  return `<section class="progress"><div class="kicker">Document check</div><h2>${j.error ? "Check interrupted" : running.length ? `${count(running.length, "clerk")} working` : counts ? "Checking the documents" : "Preparing the documents"}</h2>
+ ${counts ? `<small>${counts}</small>` : ""}
  ${running.map((c) => `<div class="running-task">${icon("flow")}<b>${esc(c.name)}</b><span>${esc(c.note)}</span></div>`).join("")}
  <p>${j.error ? esc(j.error) : next ? `Next → ${esc(next)}. Keep Bid Deck open while the clerks work.` : "Keep Bid Deck open. As the evidence is checked, the writer will start your response."}</p>
  <div class="buttons">${j.pending ? btn("Stop check", "stop", j.id) : btn("Retry", "check", j.id)}</div></section>`;
