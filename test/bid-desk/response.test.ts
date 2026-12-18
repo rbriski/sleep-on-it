@@ -505,3 +505,62 @@ test("the estimator retains internal inputs but the buyer sees only the offered 
     db.close();
   }
 });
+
+test("withholding a monthly quote also keeps the derived subtotal out of the writer and export", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const basis = {
+      ...j.draft.basis,
+      business: { ...j.draft.basis.business, pricing: "Hosting estimate $640 per month." },
+      answers: {
+        Service: "Use a confirmed fictional quote of $640 for hosting and $180/month for alerts.",
+        Build: "Offer $88,000 for the build.",
+      },
+    };
+    const d = beginDraft(j.title, "subscription", basis);
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Pricing", createdMs: 100, deadlineMs: 1000, version: 1 });
+    let writer = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          if (r.purpose === "write") writer = r.prompt;
+          const content =
+            r.purpose === "verify"
+              ? { complete: true, supported: true, reason: "Approved" }
+              : {
+                  text:
+                    r.purpose === "write"
+                      ? "Build  $88,000\nHosting  [pending]/month for 24 months ($15,360)\nAlerts  USD 180 per month for 24 months ($4,320)\nDeposit  $500"
+                      : "Build  $88,000\nHosting  $640/month for 24 months ($15,360)\nAlerts  $180/month ($4,320).",
+                  sources: [1],
+                  missing: "",
+                };
+          return { text: JSON.stringify(content), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => 120,
+    );
+    for (const phase of ["inspect", "write", "verify"] as const)
+      await tasks.analyze({ runId: d.run, jobId: j.id, section: "pricing", phase });
+    const out = projected(db, j.id, d);
+    const pricing = out.sections.find((p) => p.id === "pricing");
+    assert.match(pricing?.findings?.text ?? "", /\$15,360/);
+    assert.equal(pricing?.status, "blocked");
+    for (const copy of [
+      writer,
+      pricing?.text ?? "",
+      exportResponse(out).split("INTERNAL REVIEW")[0],
+    ]) {
+      assert.match(copy, /\$88,000/);
+      assert.doesNotMatch(copy, /(?:USD |\$)(?:640|180|15,360|4,320)\b/);
+    }
+    assert.match(pricing?.text ?? "", /\$500/);
+  } finally {
+    db.close();
+  }
+});
