@@ -442,3 +442,43 @@ test("automatic checks keep paired PDFs together within the three-file limit", a
     db.close();
   }
 });
+
+test("a multi-file check shows real progress without declaring intermediate batches finished", () => {
+  const s = { ...example(), demo: false },
+    j = s.jobs[0];
+  j.pending = "long";
+  j.brief = undefined;
+  j.activity = {
+    screen: { running: 0, done: 26, failed: 0, label: "" },
+    read: { running: 5, done: 44, failed: 0, label: "Reading the qualifications on page 9" },
+    check: { running: 0, done: 72, failed: 0, label: "" },
+  };
+  j.totals = { pages: 29, readable: 29, sorted: 13, claims: 163, supported: 54, rejected: 18 };
+  const html = workflow(s, j);
+  assert.match(html, /13 of 29 pages sorted/);
+  assert.match(html, /72 of 163 claims checked/);
+  assert.match(html, /Reading the qualifications on page 9/);
+  assert.doesNotMatch(html, /node done[^>]*><button[^>]*data-id="(?:screen|check)"/);
+});
+
+test("a busy board keeps matched packets visible and groups the remaining leads for review", () => {
+  const s = { ...example(), demo: false };
+  assert.ok(s.search);
+  const lead = s.search.leads[0];
+  const others = Array.from({ length: 9 }, (_, n) => ({
+    ...lead,
+    url: `https://buyer.example/${n}.pdf`,
+    title: `Other opportunity ${n}`,
+    match: "Review" as const,
+  }));
+  const page = discover({
+    ...s,
+    search: { ...s.search, leads: [{ ...lead, match: "Likely" }, ...others] },
+  });
+  assert.match(page, /9 other listings for review/);
+  assert.ok(page.indexOf(lead.title) < page.indexOf("9 other listings for review"));
+  assert.ok(page.indexOf("9 other listings for review") < page.indexOf(others[8].title));
+  const undecided = discover({ ...s, search: { ...s.search, leads: others } });
+  assert.doesNotMatch(undecided, /other listings for review/);
+  assert.ok(undecided.includes(others[8].title));
+});
