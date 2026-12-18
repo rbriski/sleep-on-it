@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { quoteOnPage } from "../../../kit/clerks/quotes.ts";
 import { searchPages } from "../../../kit/clerks/search.ts";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
@@ -108,7 +109,12 @@ const draft = z.object({
   missing: z.string().max(9000),
 });
 const proof = z.object({ supported: z.boolean(), complete: z.boolean(), reason: prose });
-const audit = z.object({ issues: z.array(prose).max(100) });
+const audit = z.object({
+  issues: z.array(prose).max(100),
+  links: z
+    .array(z.object({ decision: z.number().int().positive(), section: line, quote: prose }))
+    .catch([]),
+});
 // A follow-up can discuss several sections. Keep the shorter field cap for cards.
 const answer = z.object({ answer: z.string().trim().min(1).max(9000), sources: indexes.min(1) });
 const system =
@@ -180,7 +186,16 @@ export function projected(db: Ledger, jobId: string, base: ResponseDraft): Respo
     if (result) out.cases.splice(start, result.items.length, ...result.items);
   }
   const result = read<z.infer<typeof audit>>(db, { ...job, phase: "audit" });
-  if (result) out.audit = result.issues;
+  if (result) {
+    out.audit = result.issues;
+    // The writer may introduce new dependencies after the initial analysis.
+    // Preserve earlier links, including those to pages that are still empty.
+    for (const { decision, section } of result.links ?? []) {
+      const c = out.cases[decision - 1];
+      if (c && !c.sections.includes(section))
+        out.cases[decision - 1] = { ...c, sections: [...c.sections, section] };
+    }
+  }
   const reply = read<z.infer<typeof answer>>(db, { ...job, phase: "discuss" });
   if (reply)
     out.comments = out.comments.map((m, i) =>
@@ -345,11 +360,18 @@ Advise on the bid overall. Weigh all confirmed answers together. A new constrain
           }
           if (phase === "audit") {
             const written = projected(ledger, jobId, base);
-            return ask(
-              `Independently review the entire draft against each requirement, deadlines, equipment, service levels, pricing arithmetic, omissions, unverified credentials, missing attachments, conflict between sections or replies, and unresolved terms. Report only consequential unresolved issues in priority order. Group related actions. Name the requirement in plain language without internal evidence numbers. Omit invented requirements and routine boilerplate. Do not repeat the list of decisions. One concise sentence per issue. No automatic signoff. {"issues":["..."]}
-Sections: ${JSON.stringify(written.sections.map((s) => ({ section: s.title, text: s.text, status: s.status })))}`,
+            const review = await ask(
+              `Independently review the entire draft against each requirement, deadlines, equipment, service levels, pricing arithmetic, omissions, unverified credentials, missing attachments, conflict between sections or replies, and unresolved terms. Report only consequential unresolved issues in priority order. Group related actions. Name the requirement in plain language without internal evidence numbers. Omit invented requirements and routine boilerplate. Do not repeat the list of decisions. One concise sentence per issue. No automatic signoff.
+Check each numbered decision against every section of the actual draft, including answered decisions. If a different answer would change a condition, price, commitment or other wording in a section not already linked, return that additional link with at least four consecutive words copied from that section. Include conditional rates and exceptions. Do not link unrelated references. Use decision numbers and exact section IDs. {"issues":["..."],"links":[{"decision":1,"section":"pricing","quote":"..."}]}
+Decisions: ${JSON.stringify(written.cases.map((c, i) => ({ decision: i + 1, question: c.question, linked: c.sections })))}
+Sections: ${JSON.stringify(written.sections.map((s) => ({ id: s.id, section: s.title, text: s.text, status: s.status })))}`,
               audit,
             );
+            review.links = review.links.filter(({ decision, section, quote }) => {
+              const page = written.sections.find((p) => p.id === section);
+              return written.cases[decision - 1] && page && quoteOnPage(quote, page.text);
+            });
+            return review;
           }
           if (phase === "discuss") {
             const question = base.comments.at(-1)?.question ?? "";

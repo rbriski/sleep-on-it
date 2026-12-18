@@ -132,7 +132,8 @@ price in a separate sentence. For example, use “Our supplier cost is $8.
 The approved delivered rate is $12.” Bid Deck screens the Writer's
 instructions, specialist handoff and generated wording for copied amounts
 marked private or illustrative. It replaces them with `[pending]` and can
-also withhold a subtotal on the same line. Other clerks still see the inputs. This check uses dollar amounts written with `$` or `USD`. It can
+also withhold a subtotal on the same line. Other clerks still see the inputs.
+This check uses dollar amounts written with `$` or `USD`. It can
 miss paraphrases, derived prices or other currencies. It preserves manual
 edits. Check every section, including wording you entered, before sharing.
 The exported working file still includes your answers under **Internal review**.
@@ -175,9 +176,15 @@ Bid Deck keeps separate settings, bids, responses and a work log in
   scope, qualifications, costs and terms. Each relevant section goes to a writer
   and an independent checker. A final review compares the assembled response.
   You can read completed sections as work continues. The analyst can surface
-  a further decision if an answer exposes a new tradeoff.
+  a further decision if an answer exposes a new tradeoff. The Briefer uses
+  the business profile when deciding which tradeoffs to surface. A choice
+  already settled for this bid can stay in the background. If it conflicts
+  with a requirement, the clerks should flag that conflict.
 - A decision has one identity across all the sections it affects. A confirmed
-  answer refreshes those sections. If the impact is unknown the entire response
+  answer refreshes those sections. The final reviewer also checks whether
+  the Writer introduced a condition in another section, such as a rate that
+  assumes a particular start date. A new link requires a matching passage
+  in that section. If the impact is unknown the entire response
   is checked again. Answers arriving during a check queue a follow-up pass.
   A section with another pending decision keeps its open count. A section
   awaiting a revised answer no longer counts as verified. **Stop** keeps
