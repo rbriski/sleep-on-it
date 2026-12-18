@@ -39,7 +39,7 @@ export type Copy = {
   references: string[];
 };
 export interface Part extends Plan, Copy {
-  findings?: { text: string; missing: string; sources: number[] };
+  findings?: { label?: string; text: string; missing: string; sources: number[] };
   proposal?: Copy;
   history: Copy[];
 }

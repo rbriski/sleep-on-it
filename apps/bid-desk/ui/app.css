@@ -546,6 +546,12 @@ summary {
 .no-results {
   font-size: 13px;
 }
+#response-update:not(:empty) {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--green);
+  margin: -4px 0 10px;
+}
 .pages {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

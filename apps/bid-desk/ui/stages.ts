@@ -127,6 +127,7 @@ export type Stage = Role & {
     | "failed"
     | "attention";
   note: string;
+  verified?: string[];
 };
 export const count = (n: number, word: string, plural = `${word}s`) =>
   `${n} ${n === 1 ? word : plural}`;
@@ -159,7 +160,15 @@ export function stages(state: State, j?: Item): Stage[] {
   });
   return ordered.map((c): Stage => {
     const id = c.id;
-    const result = (status: Stage["status"], note: string): Stage => ({ ...c, status, note });
+    const result = (status: Stage["status"], note: string): Stage => ({
+      ...c,
+      status,
+      note,
+      verified:
+        id === "verify"
+          ? parts.filter((p) => checks?.verified.has(p.id)).map((p) => p.title)
+          : undefined,
+    });
     if (!j) {
       const preview: Partial<Record<StepKind, string>> = {
         find: "Public opportunities",
@@ -256,10 +265,14 @@ export function stages(state: State, j?: Item): Stage[] {
             "attention",
             owned.find((p) => p.status === "blocked")?.reason || "Missing information",
           );
-        if (!j.writing && owned.every((p) => p.text) && id === "qualifications")
-          return result("done", "Eligibility and forms");
         if (!j.writing && owned.every((p) => p.text))
-          return result("done", owned.map((p) => p.title).join(" · "));
+          return result(
+            "done",
+            owned[0].findings?.label ??
+              (id === "qualifications"
+                ? "Eligibility and forms"
+                : owned.map((p) => p.title).join(" · ")),
+          );
       }
       if (
         parts.length &&

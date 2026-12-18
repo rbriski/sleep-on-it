@@ -304,7 +304,30 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       terms: b.changes[0].text,
       submission: "The prime must acknowledge Addendum 1 and attend the site walk.",
     };
+    const labels: Record<string, string> = {
+      qualifications: attended
+        ? "Attendance confirmed"
+        : missed
+          ? "Find another prime"
+          : "Prime’s site walk",
+      scope: out ? "Connections excluded" : inside ? "Connections included" : "Final connections",
+      schedule: conflict
+        ? "Crew dates conflict"
+        : available
+          ? "Crew available"
+          : "Installation dates",
+      pricing: first
+        ? out
+          ? "$76,000 subtotal"
+          : inside
+            ? "$84,000 subtotal"
+            : "$8,000 at stake"
+        : "Quote needed",
+      terms: "Addendum 1 · page 5",
+      submission: "Signature and forms",
+    };
     p.findings = {
+      label: labels[p.id],
       text: findings[p.id],
       missing: unresolved.length
         ? `Confirm ${unresolved.map((c) => c.title.toLowerCase()).join(" and ")}.`

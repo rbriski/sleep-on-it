@@ -127,6 +127,7 @@ function stopPlayback() {
   frame = -1;
 }
 function go(to: Screen = "workflow", id = selected) {
+  notice.hidden = true;
   stopPlayback();
   tab = "decide";
   screen = to;
@@ -219,9 +220,15 @@ async function send(c: Command) {
           last?.sections.flatMap(
             (id) => chosen?.draft?.sections.find((p) => p.id === id)?.title ?? [],
           ) ?? [];
-        message(
-          `Answer saved.${changes.length ? ` ${state.demo ? "Revised" : "Rechecking"} ${changes.join(", ")}.` : ""}`,
-        );
+        const updated = root.querySelector("#response-update");
+        if (updated) {
+          const label = state.demo
+            ? "Revised"
+            : current()?.draftError
+              ? "Awaiting a recheck"
+              : "Rechecking";
+          updated.textContent = `Answer saved${changes.length ? ` · ${label} · ${changes.join(" · ")}` : ""}`;
+        } else message("Answer saved.");
         break;
       }
       case "edit":
@@ -299,6 +306,8 @@ async function click(el: HTMLButtonElement) {
       root.querySelector(".node.expanded")?.scrollIntoView({ block: "nearest" });
       return;
     case "allCases":
+      decision = "";
+      redraw();
       showDecision(decision);
       root.querySelector("#decisions")?.scrollIntoView();
       return;

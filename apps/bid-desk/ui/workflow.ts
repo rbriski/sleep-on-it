@@ -17,8 +17,12 @@ const labels = {
   skipped: "Skipped",
 };
 function insight(j: Item | undefined, c: Stage) {
-  if (!j || j.pending || c.status === "waiting" || c.status === "running" || c.status === "skipped")
-    return "";
+  if (!j || c.status === "waiting" || c.status === "skipped") return "";
+  if (j.pending || c.status === "running") {
+    const a = j.activity[c.id];
+    if (!a) return "";
+    return `<p class="result">${a.done} finished · ${a.running} in progress${a.failed ? ` · ${a.failed} interrupted` : ""}</p>`;
+  }
   const b = j.brief,
     d = j.draft;
   if (!b) return "";
@@ -37,7 +41,7 @@ function insight(j: Item | undefined, c: Stage) {
     estimating: d?.sections.find((p) => p.id === "pricing")?.text.split("\n"),
     assess: d?.opinion ? [d.opinion.stance] : [],
     write: d?.sections.filter((p) => p.text).map((p) => p.title),
-    verify: d?.sections.filter((p) => p.status === "checked").map((p) => p.title),
+    verify: c.verified,
     audit: d?.audit,
     discuss: d?.comments.map((c) => c.question),
   };
@@ -72,11 +76,15 @@ function insight(j: Item | undefined, c: Stage) {
 }
 function clerk(c: Stage, focus: string, j?: Item, question = "") {
   const selected = j && selectedDecision(j, question);
-  const connected =
-    c.status === "attention" &&
-    selected &&
-    j?.draft?.sections.some((p) => p.clerk === c.id && selected.sections.includes(p.id));
-  const note = connected ? selected.title : c.note;
+  const linked =
+    c.status === "attention" && selected
+      ? j?.draft?.sections.find((p) => p.clerk === c.id && selected.sections.includes(p.id))
+      : undefined;
+  const connected = !!linked && c.note !== "Recheck needed";
+  const note =
+    connected && selected
+      ? (selected.primary ? linked.findings?.label : undefined) || selected.title
+      : c.note;
   const expanded = c.id === focus;
   const glyph =
     c.status === "done" || c.status === "reused"

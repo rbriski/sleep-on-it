@@ -65,6 +65,7 @@ function assessed(base: ResponseDraft, q: DecisionCase, r: z.infer<typeof issue>
 }
 
 const draft = z.object({
+  label: z.string().trim().min(1).max(54).optional().catch(undefined),
   text: z.string().max(9000),
   sources: indexes,
   missing: z.string().max(1200),
@@ -134,8 +135,8 @@ export function projected(db: Ledger, jobId: string, base: ResponseDraft): Respo
   out.sections = base.sections.map((part) => {
     const notes = read<z.infer<typeof draft>>(db, { ...job, section: part.id, phase: "inspect" });
     if (!notes) return part;
-    const { text, missing, sources } = notes;
-    return { ...part, findings: { text, missing, sources } };
+    const { label, text, missing, sources } = notes;
+    return { ...part, findings: { label, text, missing, sources } };
   });
   for (const part of out.sections) {
     const key = { ...job, section: part.id };
@@ -333,7 +334,7 @@ Cited passages: ${JSON.stringify(word.sources.flatMap((n) => b.evidence[n - 1].c
           return valid(
             await ask(
               `${phase === "inspect" ? `As the ${kind} clerk, analyze` : "Draft customer-facing response copy in our voice for"} ${instruction}
-${phase === "write" ? `Specialist findings: ${JSON.stringify(findings)}. Write only supported statements, separate internal gaps in missing. Follow buyer formatting. When the buyer allows, use one short label and value per line separated by two spaces for itemized pricing, schedules, qualifications and checklists. Keep units and dates. For submission produce an internal checklist, not a certification.` : "Identify every applicable obligation, exception and omission."}
+${phase === "write" ? `Specialist findings: ${JSON.stringify(findings)}. Write only supported statements, separate internal gaps in missing. Follow buyer formatting. When the buyer allows, use one short label and value per line separated by two spaces for itemized pricing, schedules, qualifications and checklists. Keep units and dates. For submission produce an internal checklist, not a certification.` : "Identify every applicable obligation, exception and omission. Include a label field of at most five words naming your main concrete finding or missing input for the clerk list. Use sentence case and no internal codes."}
 Use plain text. Cite the evidence numbers relevant to this section. If blocked, leave unsupported content out, cite relevant context and explain the missing input. Never transfer another project's prices. Use [pending] for unknown items.
 {"text":"...","sources":[1],"missing":"... or empty string"}`,
               draft,

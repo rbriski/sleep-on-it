@@ -143,6 +143,7 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
   const ready = checks.verified.size;
   const writing = j.writing ? ` · ${j.refreshDraft ? "Answer queued" : "In progress"}` : "";
   return `<section id="draft"><div class="toolbar"><h2>Response draft</h2><span>${ready} of ${d.sections.length} sections verified${writing}</span></div>
+ <div id="response-update" role="status"></div>
  <div class="pages">${d.sections.map((p, n) => page(j, p, n, s, checks.stale.has(p.id), q)).join("")}</div>
  <div class="toolbar draft-actions"><div class="buttons">${btn("Read full draft", "full") + (j.writing ? btn("Stop", "stop", j.id) : s.demo ? "" : btn("Refresh draft", "draft", j.id, "link"))}</div>
  ${!j.writing && !j.error && !j.draftError && !checks.stale.size ? btn("Export draft", "exportDraft", j.id, "link") : ""}</div></section>`;
