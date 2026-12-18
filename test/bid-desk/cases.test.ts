@@ -177,3 +177,30 @@ test("the twelve-decision walkthrough has sources and every answer changes its l
     db.close();
   }
 });
+
+test("citations reused by sample decisions remain visible on the original sections", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 20);
+    const state = snapshot(db, true, false, false, false, 20);
+    const j = state.jobs[0];
+    assert.ok(j.draft);
+    for (const [id, pages] of [
+      ["scope", [2, 5]],
+      ["schedule", [3, 4]],
+      ["pricing", [2, 5]],
+    ] as const) {
+      const p = j.draft.sections.find((p) => p.id === id);
+      assert.ok(p);
+      for (const page of pages)
+        assert.ok(p.references.includes(`Cedar High · page ${page}`), id + " missing page " + page);
+    }
+    const lighting = state.jobs[2].draft;
+    assert.ok(lighting);
+    const schedule = lighting.sections.find((p) => p.id === "schedule");
+    assert.ok(schedule?.references.includes("Bayview Arts Academy · page 7"));
+    assert.ok(!schedule.references.includes("Bayview Arts Academy · page 16"));
+  } finally {
+    db.close();
+  }
+});
