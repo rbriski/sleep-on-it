@@ -176,3 +176,24 @@ test("long legacy questions remain legible without expanding evidence", () => {
   const html = workflow(s, { ...j, brief, draft: undefined }, "", question);
   assert.ok(html.split('<div class="callout')[1].split("<details")[0].includes(question));
 });
+
+test("the sample replay shows handoffs in order without sending a completed clerk back to waiting", () => {
+  const s = example();
+  const j = s.jobs.find((j) => j.id === "sample-2");
+  assert.ok(j);
+  const finished = new Set<string>();
+  for (let frame = 0; frame < 6; frame++) {
+    const html = workflow(s, j, "", "", frame);
+    assert.match(html, /Fictional replay/);
+    assert.match(html, /Pause/);
+    assert.doesNotMatch(html, /stage rigging/i);
+    const statuses = [...html.matchAll(/class="node (\w+) [^>]+><button [^>]+data-id="([^"]+)"/g)];
+    assert.ok(statuses.length >= 10);
+    for (const [, status, id] of statuses) {
+      if (finished.has(id)) assert.ok(!["waiting", "running"].includes(status), id);
+      if (!["waiting", "running"].includes(status)) finished.add(id);
+    }
+    if (frame === 0) assert.match(html, /Matching clerk/);
+    if (frame === 3) assert.ok(statuses.filter(([, s]) => s === "running").length > 1);
+  }
+});
