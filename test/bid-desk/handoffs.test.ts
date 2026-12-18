@@ -317,3 +317,49 @@ test("an open section tracks the writer until it becomes editable", () => {
   assert.doesNotMatch(finished, /data-updating=/);
   assert.match(finished, /data-action="edit"/);
 });
+
+test("live decisions stay preliminary while the analyst works and draft actions wait for copy", () => {
+  const s = { ...example(), demo: false, connected: true };
+  const j = s.jobs[0];
+  assert.ok(j.draft && j.brief && j.listing);
+  j.brief.solicitation.number = "Not stated; the solicitation is identified as Website RFP.";
+  j.brief.sites = [];
+  j.listing.match = "Review";
+  j.writing = "active";
+  j.draft.comments = [];
+  j.draft.sections = j.draft.sections.map((p) => ({ ...p, text: "", status: "waiting" }));
+  const loading = workflow(s, j);
+  assert.doesNotMatch(loading, /Not stated;|Read full draft|Ask the analyst|Export draft/);
+  assert.match(loading, /Fit uncertain/);
+  assert.match(loading, /Preliminary recommendation/);
+  assert.match(loading, /Clerks are still checking/);
+  j.draft.sections[0].text = "Initial wording.";
+  assert.match(workflow(s, j), /Read full draft/);
+  j.writing = undefined;
+  assert.doesNotMatch(workflow(s, j), /Preliminary recommendation/);
+  assert.match(workflow(s, j), /Ask a follow-up/);
+});
+test("a non-answer is never offered as a one-click confirmation", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const c = j.draft.cases[0];
+  const answer = c.options[0].answer;
+  c.options.unshift(
+    { answer: "Requirements remain unverified", effect: "Verify later." },
+    { answer: "Not sure yet", effect: "Check." },
+  );
+  const contents = workflow(s, j, "", c.question);
+  assert.doesNotMatch(contents, /Requirements remain unverified|Not sure yet/);
+  assert.ok(contents.includes(answer));
+  assert.match(contents, /Next decision/);
+});
+test("while the Reader works the progress message names the next clerk", () => {
+  const s = { ...example(), demo: false },
+    j = s.jobs[0];
+  j.pending = "reading";
+  j.activity = { read: { running: 1, done: 0, failed: 0, label: "Opening page 2" } };
+  const contents = workflow(s, j);
+  assert.match(contents, /Opening page 2/);
+  assert.match(contents, /Next[^<]*Checker/);
+});
