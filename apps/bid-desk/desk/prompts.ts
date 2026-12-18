@@ -41,7 +41,7 @@ For each claim give:
 - "quote": the passage from the page that says so, copied word for word, 6 to 60 words, from one place on the page. Include the adjoining sentence when it names the subject of a deadline or condition. For table rows quote the column headings too when contiguous. Do not join separate passages and do not tidy the wording.
 - "site": the location, delivery point, school site or service area it applies to, copied exactly as it is written somewhere on this page (a title block counts), or "" when it applies to all sites or the page names none.
 - "event": for a dated event only, a short name for it ("job walk", "questions due", "bid due", "bid opening", "prequalification due", "document issued"); otherwise "".
-- "when": for a dated event only, the date and local time as YYYY-MM-DD HH:MM (24-hour; leave the time off when none is stated); otherwise "".
+- "when": for a dated event only, the date and local time as YYYY-MM-DD HH:MM (24-hour; leave the time off when none is stated; use YYYY-MM when the source gives only a month and year); otherwise "".
 
 If the page says nothing on the question, give no claims.
 

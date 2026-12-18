@@ -45,6 +45,38 @@ const named = (site: string, page: string) =>
 const LEAST_TEXT = 200;
 const MOST_CLAIMS = 10;
 
+/** Plain PDF schedule rows can be shorter than the Reader's preferred
+ * quotation. Keep each recognizable row verbatim for the same Checker.
+ * Leave qualifications, date ranges and clock times to the Reader. */
+function scheduleRows(page: string) {
+  const months =
+    "january february march april may june july august september october november december".split(
+      " ",
+    );
+  const label =
+    /^(?:(?:anticipated |estimated )?(?:contract|services?|work|project|performance) (?:start|commencement|end|completion)(?: date)?|(?:bids?|proposals?|applications?|responses?|questions?) (?:due|deadline)|(?:finalist|vendor|bidder) interviews?|(?:rfp|rfq|ifb) (?:issued|released))$/i;
+  const rows = [];
+  for (const line of page.split("\n")) {
+    const quote = line.trim();
+    const hit = quote
+      .replace(/\s+/g, " ")
+      .match(/^([a-z ]{3,65}?)[ :–-]+([a-z]+)(?: +(\d{1,2}))?,? +(20\d\d)\.?$/i);
+    if (!hit || !label.test(hit[1]) || !quoteOnPage(quote, page)) continue;
+    const [, event, name, day, year] = hit;
+    const month = months.indexOf(name.toLowerCase()) + 1;
+    if (!month) continue;
+    let when = `${year}-${String(month).padStart(2, "0")}`;
+    if (day) {
+      const date = new Date(Date.UTC(Number(year), month - 1, Number(day)));
+      if (date.getUTCMonth() !== month - 1) continue;
+      when = date.toISOString().slice(0, 10);
+    }
+    rows.push({ text: quote, quote, event, when, site: "" });
+    if (rows.length >= MOST_CLAIMS) break;
+  }
+  return rows;
+}
+
 /** How this desk reads and writes: the reading, the checklist's rounds and the briefing. */
 const MADE = `r${READING}.s${rounds.length}.b${BRIEFING}`;
 
@@ -176,7 +208,12 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
         const asked = inRound(args.round);
         const prompt = prompts.screenPrompt(page.text, asked, trades);
         const reply = parseJson(await ask(client, "screen", "small", prompt), screenReply);
-        const topics = asked.map((topic) => topic.id).filter((id) => reply.topics.includes(id));
+        const topics = asked
+          .map((topic) => topic.id)
+          .filter(
+            (id) =>
+              reply.topics.includes(id) || (id === "dates" && scheduleRows(page.text).length > 0),
+          );
         // Another round's topics stay as they were sorted.
         const others = (ledger.page(page.id)?.topics ?? []).filter(
           (id) => !asked.some((topic) => topic.id === id),
@@ -218,6 +255,12 @@ export function createActivities({ ledger, model, fetch, now = Date.now }: DeskD
             event: text(claim.event),
             when: text(claim.when),
           }));
+        if (topic.id === "dates") {
+          for (const row of scheduleRows(page.text)) {
+            if (!found.some((c) => c.when === row.when && quoteOnPage(row.quote, c.quote)))
+              found.push(row);
+          }
+        }
         const claims = ledger.addClaims(page, file.solicitationId, topic.id, found);
         return { claimIds: claims.map((claim) => claim.id) };
       });

@@ -42,7 +42,7 @@ export const checklist: Topic[] = [
     covers:
       "dated events: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening, award, milestones, delivery, start and end of service. Include and the date an addendum, notice or answer to questions was itself issued",
     question:
-      'What dated events does this page set: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening, award, delivery, milestones and service periods? Give one claim for each event with its date, its local time when stated, where it happens, and whether it is mandatory. If this page shows the date this document itself was issued (an addendum, a notice, answers to questions), give that too, as the event "document issued".',
+      'What dated events does this page set: job walks, prequalification, questions, substitution requests, quotes, submission, bid opening, award, delivery, milestones and service periods? Read every schedule row, including interviews, service starts and contract starts stated only as a month and year. Keep conflicting dates visible. Give one claim for each event with its date, its local time when stated, where it happens, and whether it is mandatory. If this page shows the date this document itself was issued (an addendum, a notice, answers to questions), give that too, as the event "document issued".',
   },
   {
     id: "requirements",
