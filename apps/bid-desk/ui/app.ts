@@ -2,13 +2,22 @@ import { exampleBusiness } from "../desk/profile.ts";
 import type { Command, State } from "../host/protocol.ts";
 import { detail, isTab, type Tab } from "./brief.ts";
 import { answerHistory, decisions, pending } from "./decision.ts";
-import { answer, ask, choice, editForm, modal, packet, preview, setup, submit } from "./forms.ts";
-import { esc } from "./html.ts";
+import {
+  answer,
+  ask,
+  choice,
+  editForm,
+  modal,
+  packet,
+  preview,
+  settings,
+  setup,
+  submit,
+} from "./forms.ts";
 import { fullDraft, related, section } from "./response.ts";
 import { openQuestions, requestText } from "./review.ts";
-import { clerkName } from "./stages.ts";
 import { workflow } from "./workflow.ts";
-import { bids, discover, firstJob, profile, type Screen, top } from "./workspace.ts";
+import { bids, discover, firstJob, type Screen, top } from "./workspace.ts";
 
 declare global {
   interface Window {
@@ -65,11 +74,20 @@ function redraw(keep = false) {
   const before = document.activeElement;
   const active =
     before instanceof HTMLInputElement && before.type === "search" ? before : undefined;
-  const positions = [...root.querySelectorAll<HTMLElement>(".issues,.rail")].map((el) => [
-    el.scrollTop,
-    el.scrollLeft,
-  ]);
-  const open = [...root.querySelectorAll("details")].map((d) => d.open);
+  const positions = [".issues", ".rail", "#clerk-report"].map((selector) => {
+    const el = root.querySelector(selector);
+    return { selector, top: el?.scrollTop, left: el?.scrollLeft };
+  });
+  const sections = [
+    ".board details",
+    ".support details",
+    ".workspace details",
+    "#clerk-report details",
+  ];
+  const disclosures = sections.map((selector) => ({
+    selector,
+    open: [...root.querySelectorAll<HTMLDetailsElement>(selector)].map((d) => d.open),
+  }));
   const checks = [...root.querySelectorAll<HTMLInputElement>('[type="checkbox"]')].map(
     (b) => b.checked,
   );
@@ -78,18 +96,25 @@ function redraw(keep = false) {
   const content =
     screen === "bids"
       ? bids(state)
-      : screen === "profile"
-        ? profile(state)
-        : screen === "find"
-          ? discover(state)
-          : j && tab !== "decide"
-            ? `<div class="support">${detail(j, state, "Workflow", tab, index, false)}</div>`
-            : workflow(state, j, clerk, decision, frame, paused);
+      : screen === "find"
+        ? discover(state)
+        : j && tab !== "decide"
+          ? `<div class="support">${detail(j, state, "Workflow", tab, index, false)}</div>`
+          : workflow(state, j, clerk, decision, frame, paused);
   root.innerHTML = `${top(state, screen)}<main>${content}</main>`;
-  if (keep) {
-    root.querySelectorAll("details").forEach((d, i) => {
-      if (open[i]) d.open = true;
+  const panel = root.querySelector<HTMLDialogElement>("#clerk-report");
+  if (panel) {
+    panel.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeReport();
     });
+    panel.showModal();
+  }
+  if (keep) {
+    for (const { selector, open } of disclosures)
+      root.querySelectorAll<HTMLDetailsElement>(selector).forEach((d, i) => {
+        if (open[i] != null) d.open = open[i];
+      });
     root.querySelectorAll<HTMLInputElement>('[type="checkbox"]').forEach((b, i) => {
       b.checked = checks[i] ?? b.checked;
     });
@@ -114,12 +139,22 @@ function redraw(keep = false) {
         )
         ?.focus({ preventScroll: true });
   }
-  root.querySelectorAll<HTMLElement>(".issues,.rail").forEach((el, i) => {
-    if (positions[i]) {
-      el.scrollTop = positions[i][0];
-      el.scrollLeft = positions[i][1];
+  for (const { selector, top, left } of positions) {
+    const el = root.querySelector(selector);
+    if (el && top != null && left != null) {
+      el.scrollTop = top;
+      el.scrollLeft = left;
     }
-  });
+  }
+}
+function closeReport() {
+  const id = clerk;
+  clerk = "";
+  root.querySelector<HTMLDialogElement>("#clerk-report")?.close();
+  redraw(true);
+  root
+    .querySelector<HTMLElement>(`.node button[data-id="${CSS.escape(id)}"]`)
+    ?.focus({ preventScroll: true });
 }
 function stopPlayback() {
   clearTimeout(timer);
@@ -147,6 +182,7 @@ function advance() {
   if (frame >= 0 && !paused) timer = window.setTimeout(advance, 4200);
 }
 function showDecision(question: string) {
+  clerk = "";
   if (dialog.open) dialog.close();
   stopPlayback();
   tab = "decide";
@@ -195,6 +231,8 @@ async function send(c: Command) {
     await refresh(true);
     switch (c.type) {
       case "demo":
+        go("find", firstJob(state)?.id ?? "");
+        break;
       case "company":
         go("workflow", firstJob(state)?.id ?? "");
         break;
@@ -277,8 +315,8 @@ async function click(el: HTMLButtonElement) {
       }
       return;
     case "play":
-      stopPlayback();
-      clerk = "";
+      if (!state.demo || !state.jobs.some((j) => j.id === id)) return;
+      go("workflow", id);
       paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       advance();
       return;
@@ -297,18 +335,25 @@ async function click(el: HTMLButtonElement) {
       index = Number(id);
       return redraw();
     case "clerk":
+      if (dialog.open) dialog.close();
       if (frame >= 0) {
         clearTimeout(timer);
         paused = true;
       }
-      clerk = clerk === id ? "" : id;
+      clerk = id;
       redraw(true);
-      root.querySelector(".node.expanded")?.scrollIntoView({ block: "nearest" });
       return;
+    case "closeClerk":
+      return closeReport();
+    case "locate": {
+      closeReport();
+      const page = root.querySelector<HTMLElement>(`.sheet[data-id="${CSS.escape(id)}"]`);
+      page?.focus({ preventScroll: true });
+      page?.scrollIntoView({ block: "center" });
+      return;
+    }
     case "allCases":
-      decision = "";
-      redraw();
-      showDecision(decision);
+      showDecision("");
       root.querySelector("#decisions")?.scrollIntoView();
       return;
     case "focusCase":
@@ -342,17 +387,8 @@ async function click(el: HTMLButtonElement) {
       if (j && part) return modal(dialog, `${part.title} decisions`, related(j, id));
       return;
     }
-    case "handoff": {
-      const parts = j?.draft?.sections.filter((p) => p.clerk === id && p.findings);
-      if (j && parts?.length)
-        return modal(
-          dialog,
-          `${clerkName(parts[0].clerk)} handoff`,
-          parts.map((p) => `<h3>${esc(p.title)}</h3>${section(state, j, p)}`).join(""),
-        );
-      return;
-    }
     case "section": {
+      if (clerk) closeReport();
       const p = j?.draft?.sections.find((p) => p.id === id);
       if (p && j) return modal(dialog, p.title, section(state, j, p));
       return;
@@ -399,6 +435,8 @@ async function click(el: HTMLButtonElement) {
     }
     case "close":
       return dialog.close();
+    case "settings":
+      return settings(dialog, state);
     case "setup":
       return setup(dialog, state);
     case "choose": {
@@ -410,7 +448,9 @@ async function click(el: HTMLButtonElement) {
       await window.deck.copy(JSON.stringify(exampleBusiness, null, 2));
       return message("Example profile copied. Replace the sample details with your own.");
     case "discover": {
-      const web = root.querySelector<HTMLInputElement>("#web")?.checked ?? false;
+      const web =
+        root.querySelector<HTMLInputElement>("#web")?.checked ??
+        !state.settings.business?.sources.length;
       if (!web && !state.settings.business?.sources.length)
         return message("Select web search or add a listing page to your profile.");
       return send({
@@ -422,7 +462,7 @@ async function click(el: HTMLButtonElement) {
     case "lead":
     case "packet":
       if (!state.configured) return setup(dialog, state);
-      if (!state.connected) return go("profile");
+      if (!state.connected) return settings(dialog, state);
       return packet(dialog, state, a === "packet" && id ? j : undefined, a === "lead" ? id : "");
     case "posting":
     case "unwatch":

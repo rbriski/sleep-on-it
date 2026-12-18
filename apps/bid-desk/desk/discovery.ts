@@ -51,6 +51,7 @@ export function rankLeads(profile: Business, links: Link[], origin = "Web search
       url: url.href,
       title: entry.title.trim() || url.hostname,
       origin,
+      assessed: false,
       match: offer ? "Likely" : "Review",
       why: offer
         ? `The listing mentions ${offer}. Verify the requirements in the packet.`

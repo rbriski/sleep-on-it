@@ -1,7 +1,8 @@
 import { type DecisionCase, forSection } from "../desk/cases.ts";
 import type { Part } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
-import { bidChoices, evidence, sourceIds } from "./decision.ts";
+import { bidChoices, evidence, pending, sourceIds } from "./decision.ts";
+import { findings } from "./handoff.ts";
 import { btn, esc, tag, time } from "./html.ts";
 import { dateLabel, displayLabel } from "./review.ts";
 import { clerkName, count, pageChecks } from "./stages.ts";
@@ -17,8 +18,6 @@ const labels = {
 const row = (label: string, value: string) =>
   `<span class="doc-row"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
 function snippet(p: Part, j: Item, demo: boolean) {
-  if (!p.text && p.findings?.text)
-    return `<span class="note-label">${esc(clerkName(p.clerk))} findings</span><span class="excerpt">${esc(p.findings.text)}</span>`;
   if (!p.text)
     return `<span class="skeleton" aria-hidden="true"><i></i><i></i><i></i></span><span class="placeholder">${esc(p.reason)}</span>`;
   if (demo && !p.manual && p.history.length) {
@@ -153,18 +152,18 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
 }
 export function review(s: State, j: Item) {
   const d = j.draft;
-  const issues = d?.audit ?? [];
+  const questions = new Set(pending(j).map((c) => c.question));
+  const issues = d?.audit?.filter((t) => !questions.has(t)) ?? [];
   return `<section class="final"><div class="toolbar"><h2>Final review</h2><small>${j.choice ? esc(j.choice.action) + (j.choice.review ? " · Review again" : " · Recorded") : "You decide"}</small></div>
  ${
    issues.length
      ? `<div class="audit">${issues
          .slice(0, 3)
          .map((item) => `<p>${esc(item)}</p>`)
-         .join(
-           "",
-         )}${issues.length > 3 ? btn(`See all ${issues.length} findings`, "full", "", "link") : ""}</div>`
+         .join("")}</div>`
      : `<p>${d?.audit ? "No additional issues flagged. Verify the final price and signature." : "The final reviewer checks the complete draft. You can record your intent at any time."}</p>`
  }
+ ${d?.audit?.length ? btn("See the final reviewer’s findings", "clerk", "audit", "link") : ""}
  ${j.choice ? `<p><b>${j.choice.review ? "Review your choice" : "Your decision"}</b> · ${esc(j.choice.why)}</p>` : ""}
  ${!j.error ? bidChoices(j) : ""}<small>These choices stay in Bid Deck. Nothing is submitted.</small></section>
  ${!s.demo && d ? discussion(j, s) : ""}`;
@@ -190,19 +189,30 @@ export function related(j: Item, id: string) {
 }
 export function section(s: State, j: Item, p: Part) {
   const canEdit = !j.pending && !j.writing;
+  const stale = pageChecks(s, j).stale.has(p.id);
+  const open = j.draft ? forSection(j.draft, j.answers, p.id).length : 0;
+  const clerk = clerkName(p.clerk);
+  // Before the writer finishes, this section opens on the current handoff.
+  // Earlier copy can remain available without presenting it as today's draft.
+  if (j.writing && !stale && p.findings && (p.status === "waiting" || p.status === "writing"))
+    return `<article class="section-detail"><div class="kicker">${esc(clerk)} → Response writer</div>
+    <p>Waiting for new wording.</p>${findings(j, p, s.demo)}
+    ${p.text ? `<details><summary>Earlier wording</summary><div class="prose">${esc(p.text)}</div></details>` : ""}</article>`;
+  const clerkSources = new Set(p.findings?.sources);
+  const unique = [...p.sources, ...(p.proposal?.sources ?? [])].filter(
+    (id) => !clerkSources.has(id),
+  );
+  const reference =
+    p.references.length || unique.length
+      ? `<details><summary>Draft sources</summary>${p.references.map((t) => `<p>${esc(t)}</p>`).join("")}${evidence(j, sourceIds(j, unique), s.demo)}</details>`
+      : "";
   return `<article class="section-detail">
- <p class="note">${pageChecks(s, j).stale.has(p.id) ? "Earlier wording. Recheck this section before using it." : esc(p.reason)}</p>${related(j, p.id)}
+ <p class="status-line">${stale ? "Earlier wording. Recheck this section before using it." : open ? btn(count(open, "open decision"), "related", p.id, "link") : esc(p.reason)}</p>
  <div class="prose">${esc(p.text || "Waiting for the writer.")}</div>
- ${canEdit ? btn("Edit section", "edit", p.id) : ""}
+ <div class="buttons">${canEdit ? btn("Edit section", "edit", p.id) : ""}
+ ${p.findings && !stale ? btn(`See ${clerk} findings`, "clerk", p.clerk, "link") : ""}</div>
  ${p.proposal ? `<h3>Suggested revision</h3><div class="prose">${esc(p.proposal.text)}</div><p>${esc(p.proposal.reason)}</p>${canEdit ? btn("Use this revision", "accept", p.id, "primary") : ""}` : ""}
- ${
-   p.findings
-     ? `<div class="specialist"><div class="kicker">${esc(clerkName(p.clerk))} findings</div>
- <p>${esc(p.findings.text)}</p>${p.findings.missing ? `<p class="need">${esc(p.findings.missing)}</p>` : ""}</div>`
-     : ""
- }
- <h3>Sources</h3>${p.references.map((t) => `<p>${esc(t)}</p>`).join("")}
- ${evidence(j, sourceIds(j, [...p.sources, ...(p.findings?.sources ?? []), ...(p.proposal?.sources ?? [])]), s.demo)}
+ ${reference}
  ${
    p.history.length
      ? `<details><summary>Earlier versions · ${p.history.length}</summary>${[...p.history]

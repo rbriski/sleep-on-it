@@ -1,84 +1,13 @@
 import type { DecisionCase } from "../desk/cases.ts";
 import type { Item, State } from "../host/protocol.ts";
-import { decisionPanel, pending, selectedDecision } from "./decision.ts";
+import { decisionPanel, selectedDecision } from "./decision.ts";
+import { handoff } from "./handoff.ts";
 import { btn, esc, tag } from "./html.ts";
 import { icon } from "./icons.ts";
 import { draftPages, review } from "./response.ts";
 import { bidDeadline, dateLabel, displayLabel, incomplete } from "./review.ts";
 import { count, type Stage, stages } from "./stages.ts";
 
-const labels = {
-  preview: "Preview",
-  done: "Finished",
-  reused: "Reused",
-  attention: "Review",
-  running: "Working",
-  waiting: "Waiting",
-  failed: "Interrupted",
-  skipped: "Skipped",
-};
-function insight(j: Item | undefined, c: Stage, selected?: DecisionCase) {
-  if (!j || c.status === "waiting" || c.status === "skipped") return "";
-  if (j.pending || c.status === "running") {
-    const a = j.activity[c.id];
-    if (!a) return "";
-    return `<p class="result">${a.done} finished · ${a.running} in progress${a.failed ? ` · ${a.failed} interrupted` : ""}</p>`;
-  }
-  const b = j.brief,
-    d = j.draft;
-  if (!b) return "";
-  const facts: Partial<Record<Stage["id"], string[]>> = {
-    find: [j.origin || "Public listing"],
-    match: b.scope.map((k) => k.work),
-    collect: j.files.map((f) => `${f.title} · ${count(f.pages, "page")}`),
-    screen: [`${j.totals.sorted} sorted, ${j.totals.readable} readable`],
-    read: b.scope.map((k) => k.work),
-    check: [`${j.totals.supported} supported · ${j.totals.rejected} rejected`],
-    compare: b.changes.map((k) => k.text),
-    brief: [b.recommendation.reason],
-    scope: b.scope.map((k) => k.work),
-    qualifications: b.requirements.map((k) => k.text),
-    terms: b.changes.map((k) => k.text),
-    estimating: d?.sections.find((p) => p.id === "pricing")?.text.split("\n"),
-    assess: d?.opinion ? [d.opinion.stance] : [],
-    write: d?.sections.filter((p) => p.text).map((p) => p.title),
-    verify: c.verified,
-    audit: d?.audit,
-    discuss: d?.comments.map((c) => c.question),
-  };
-  const affected = d?.sections.filter((p) => p.clerk === c.id);
-  const linked = pending(j).filter((k) => affected?.some((p) => k.sections.includes(p.id)));
-  const decisions = c.id === "assess" ? pending(j) : linked;
-  const links = decisions
-    .sort(
-      (a, b) =>
-        Number(b.question === selected?.question) - Number(a.question === selected?.question),
-    )
-    .slice(0, 3)
-    .map((k) => btn(k.title, "focusCase", k.question, "link"))
-    .join("");
-  const sent = affected?.filter((p) => p.findings) ?? [];
-  const notes =
-    sent
-      .map(
-        (p) => `<div class="clerk-note">
-    ${sent.length > 1 ? `<b>${esc(p.title)}</b>` : btn(p.title, "section", p.id, "link")}
-    <p>${esc(p.findings?.text)}</p>${p.findings?.missing ? `<p class="need">${esc(p.findings.missing)}</p>` : ""}</div>`,
-      )
-      .join("") +
-    (sent.length > 1 ? btn(`View ${count(sent.length, "section")}`, "handoff", c.id, "link") : "");
-  const answers = links
-    ? `<div class="clerk-questions"><b>${count(decisions.length, "open decision")}</b>${links}${decisions.length > 3 ? btn("All decisions", "allCases", "", "link") : ""}</div>`
-    : "";
-  if (notes || (answers && c.id === "assess")) return notes + answers;
-  return (
-    answers +
-    (facts[c.id] ?? [])
-      .slice(0, c.id === "estimating" ? 5 : 3)
-      .map((t) => `<p class="result">${esc(t)}</p>`)
-      .join("")
-  );
-}
 function clerk(c: Stage, focus: string, j?: Item, selected?: DecisionCase) {
   const linked =
     c.status === "attention" && selected
@@ -98,23 +27,24 @@ function clerk(c: Stage, focus: string, j?: Item, selected?: DecisionCase) {
         : c.status === "skipped"
           ? "–"
           : "";
-  return `<div class="node ${c.status} ${connected ? "responding" : ""} ${expanded ? "expanded" : ""}"><button type="button" data-action="clerk" data-id="${c.id}" aria-expanded="${expanded}" title="${esc(note)}">
+  return `<div class="node ${c.status} ${connected ? "responding" : ""} ${expanded ? "expanded" : ""}"><button type="button" data-action="clerk" data-id="${c.id}" aria-expanded="${expanded}" aria-haspopup="dialog" title="${esc(note)}">
  <span class="orb" aria-hidden="true">${glyph}</span><span><b>${esc(c.name)}</b><small>${esc(note)}</small></span>${icon("next")}</button>
- ${expanded ? `<div class="handoff"><strong>${labels[c.status]}</strong><p>${esc(c.task)}</p>${insight(j, c, selected)}<p><b>Passes to</b><br>${esc(c.handoff)}</p></div>` : ""}</div>`;
+</div>`;
 }
-function rail(list: Stage[], focus: string, j?: Item, question = "") {
+function rail(s: State, list: Stage[], focus: string, j?: Item, question = "") {
   const selected = j && selectedDecision(j, question);
+  const chosen = list.find((c) => c.id === focus);
   const n = list.filter((c) => c.status === "running").length;
-  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, selected)).join("")}</aside>`;
+  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, selected)).join("")}${chosen ? handoff(s, chosen, j, selected) : ""}</aside>`;
 }
 function welcome(s: State) {
   const setup = !s.configured;
   return `<div class="welcome">
  <div class="kicker">Bid Deck &nbsp; / &nbsp; Your workflow</div>
- <h1>${setup ? "Start with your business." : `Find work for ${esc(s.settings.business?.name || "your business")}.`}</h1>
- <p>${setup ? "Load a business profile so the clerks know what you offer, where you work and what could rule out a bid." : "The clerks can look for public opportunities or get started with a bid you already have."}</p>
+ <h1>${setup ? "Find bids for your business." : `Find work for ${esc(s.settings.business?.name || "your business")}.`}</h1>
+ <p>${setup ? "Load a prepared profile. The Bid finder reads public listing pages, the Matching clerk checks for a fit, and the Collector opens the PDFs you choose." : "The clerks can look for public opportunities or get started with a bid you already have."}</p>
  <div class="buttons">${setup ? btn("Load business profile", "setup", "", "primary") : s.connected ? btn("Find bids", "nav", "find", "primary") + btn("Add bid", "packet") : btn("Connect ChatGPT", "connect", "", "primary")}</div>
- <div class="sample-intro"><div class="kicker">Fictional walkthrough · No account needed</div><h2>Who pays for the wiring?</h2><p>Watch the clerks find an $8,000 decision in an addendum, then see your answer change three parts of the response.</p>
+ <div class="sample-intro"><div class="kicker">Fictional walkthrough · No account needed</div><h2>Who pays for the wiring?</h2><p>Follow a school bid from the district’s listing page to an $8,000 decision. See how your answer changes three sections of the draft.</p>
  <div class="mini"><div><b>Scope clerk</b><small>Page 5 · Addendum 1</small></div>${icon("right")}<div><b>Estimator</b><small>$8,000 at stake</small></div>${icon("right")}<div><b>Writer</b><small>6 response sections</small></div></div>
  ${btn("Try a sample bid", "demo")}</div></div>`;
 }
@@ -125,7 +55,7 @@ function underway(j: Item, list: Stage[]) {
  <p>${j.error ? esc(j.error) : "Keep Bid Deck open. As the evidence is checked, the writer will start your response."}</p>
  <div class="buttons">${btn("Check documents", "tab", "files") + (j.pending ? btn("Stop check", "stop", j.id) : btn("Retry", "check", j.id))}</div></section>`;
 }
-function header(j: Item, s: State) {
+function header(j: Item) {
   const due = bidDeadline(j.brief?.events ?? []);
   const who = [
     displayLabel(j.brief?.solicitation.district),
@@ -134,7 +64,7 @@ function header(j: Item, s: State) {
   const event = due ?? j.event;
   return `<header class="project"><div><small>${esc(who.join("  /  ") || "Bid documents")}</small>
  <h1>${esc(j.title)}</h1>${event ? `<small>${due ? "Bid due" : esc(event.name)} · ${esc(dateLabel(event.when))} PT</small>` : ""}</div>
- <div class="buttons">${s.demo ? btn("Replay clerks", "play", "", "link") : ""}${j.brief && !j.pending ? btn("Bid details", "tab", "overview") : ""}${btn("Documents", "tab", "files")}</div></header>`;
+ <div class="buttons"> ${j.brief && !j.pending ? btn("Bid details", "tab", "overview") : ""}${btn("Documents", "tab", "files")}</div></header>`;
 }
 function alerts(s: State, j: Item) {
   const stale = !s.demo && (j.profileVersion ?? 0) !== (s.settings.revision ?? 0);
@@ -162,7 +92,7 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
     [
       "Matching clerk",
       "Find the work",
-      `The Bid finder found the district posting. Matching identified ${j.brief?.scope[0]?.work.toLowerCase() ?? "a service"} in the company's profile.`,
+      `The Bid finder read the public listings from ${j.brief?.solicitation.district || "the buyer"}. The Matching clerk flagged ${j.brief?.scope[0]?.work.toLowerCase() ?? "a service"} and passed the PDF to the Collector.`,
       0,
     ],
     [
@@ -198,7 +128,7 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
   ] as const;
   const [name, title, body, n] = steps[frame];
   const active: Partial<Record<Stage["id"], string>>[] = [
-    { find: "District posting", match: j.brief?.scope[0]?.work || "Matching services" },
+    { find: "Reading public bid pages", match: j.brief?.scope[0]?.work || "Matching services" },
     {
       collect: "Reading the PDF",
       screen: "Sorting by topic",
@@ -249,7 +179,7 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
         }
       : undefined,
   };
-  return `<div class="layout replay">${rail(visible, focus, preview)}<div class="board">
+  return `<div class="layout replay">${rail(s, visible, focus, preview)}<div class="board">
  <div class="callout clear"><div class="kicker">Fictional replay · ${frame + 1} of 6 · ${name}</div><h2>${title}</h2><p>${esc(body)}</p>
  <div class="buttons">${btn("Next", "advance", "", "primary") + btn(paused ? "Resume" : "Pause", "pause") + btn("Skip to decisions", "finish", "", "link")}</div></div>
  <div inert>${draftPages(s, preview)}</div></div></div>`;
@@ -263,9 +193,9 @@ export function workflow(
   paused = false,
 ) {
   const list = stages(s, j);
-  if (!j) return `<div class="layout intro">${rail(list, focus)}${welcome(s)}</div>`;
+  if (!j) return `<div class="layout intro">${rail(s, list, focus)}${welcome(s)}</div>`;
   if (s.demo && frame >= 0 && frame < 6)
-    return header(j, s) + playback(s, j, list, frame, focus, paused);
+    return header(j) + playback(s, j, list, frame, focus, paused);
   const contents =
     !j.brief || j.pending || j.error
       ? underway(j, list)
@@ -274,7 +204,7 @@ export function workflow(
         draftPages(s, j, selectedDecision(j, decision)) +
         review(s, j);
   return (
-    header(j, s) +
-    `<div class="layout">${rail(list, focus, j, decision)}<div class="board">${contents}</div></div>`
+    header(j) +
+    `<div class="layout">${rail(s, list, focus, j, decision)}<div class="board">${contents}</div></div>`
   );
 }

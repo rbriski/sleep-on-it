@@ -156,7 +156,7 @@ export function stages(state: State, j?: Item): Stage[] {
   const checks = j && pageChecks(state, j);
   const ordered = clerks.filter((c) => {
     if (c.id === "discuss") return !!j?.draft?.comments.length;
-    if (c.id === "find" || c.id === "match") return !j || !!j.origin;
+    if (c.id === "find" || c.id === "match") return !j || !!j.listing || !!j.origin;
     return true;
   });
   return ordered.map((c): Stage => {
@@ -195,8 +195,24 @@ export function stages(state: State, j?: Item): Stage[] {
     const packet = ["collect", "screen", "read", "check", "compare", "brief"].includes(id);
     const active = packet ? j.pending : j.writing;
     const t = j.totals;
-    if (id === "find") return result("done", state.demo ? "District posting" : "Public listing");
-    if (id === "match") return result("done", b?.scope[0]?.work || "Profile match");
+    if (id === "find")
+      return result(
+        "done",
+        j.listing?.origin === "Web search"
+          ? "Web search"
+          : state.demo
+            ? "District bid page"
+            : "Public bid page",
+      );
+    if (id === "match")
+      return result(
+        "done",
+        j.listing?.match === "Review"
+          ? "Needs review"
+          : j.listing?.assessed === false
+            ? "Title match"
+            : b?.scope[0]?.work || "Profile match",
+      );
     if (step?.running && active) return result("running", step.label || "In progress");
     if (step?.failed || (step?.running && !active)) return result("failed", "Interrupted");
     if (packet) {

@@ -44,7 +44,7 @@ export function setup(dialog: HTMLDialogElement, s: State) {
     `<p>Choose a JSON file with a business name and a list of products or services. Check your profile before saving.</p>
  <div class="buttons">${btn("Choose JSON file", "choose", "", "primary")}${btn("Copy example", "template", "", "link")}</div>
  <div id="profile-preview"></div>
- <details ${s.configured ? "open" : ""}><summary>Paste or edit JSON</summary><textarea aria-label="Business profile JSON" name="profile" spellcheck="false" rows="9">${esc(value)}</textarea></details>
+ <details><summary>Paste or edit JSON</summary><textarea aria-label="Business profile JSON" name="profile" spellcheck="false" rows="9">${esc(value)}</textarea></details>
  <details><summary>Review settings</summary><label>Focus the recommendation on<select name="priority">${options(priorities, s.settings.priority)}</select></label><label>Minutes per check<input name="budget" type="number" min="5" max="720" value="${s.settings.budget}" required></label></details>
  <small>Keep passwords and private links out of this file. The clerks use the profile when reviewing bids. Public web searches use only offers and region.</small>`,
     "business",
@@ -206,4 +206,19 @@ export function submit(form: HTMLFormElement, attach: boolean, s: State, j?: Ite
       evidence: JSON.parse(data.evidence),
     };
   return { type, id, ...data, ...(type === "choice" ? { owner } : {}) } as Command;
+}
+
+export function settings(dialog: HTMLDialogElement, s: State) {
+  const active = s.settings.business?.name || "Prepared business profile";
+  modal(
+    dialog,
+    "Settings",
+    `
+    <section class="setting"><div><h3>${esc(active)}</h3><p>${s.configured ? "The clerks use this file to match listings and prepare your response." : "Choose a prepared JSON file to start finding bids."}</p></div>
+    ${btn(s.configured ? "Replace file" : "Load file", "setup")}</section>
+    <section class="setting"><div><h3>ChatGPT · ${s.connected ? "Connected" : "Disconnected"}</h3><p>Analysis uses your bid documents, profile and relevant past decisions. Public web searches use your offers and region.</p></div>
+    ${s.connected ? btn("Disconnect", "disconnect") : btn("Connect ChatGPT", "connect")}</section>
+    ${s.boards.length ? `<h3>Watched pages</h3>${s.boards.map((b) => `<div class="setting"><div><b>${esc(b.title)}</b><small>${esc(b.url)}</small></div>${btn("Stop watching", "unwatch", b.url)}</div>`).join("")}` : ""}
+    <div class="buttons">${btn("Try a sample bid", "demo", "", "link")}</div>`,
+  );
 }

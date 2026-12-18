@@ -1,4 +1,4 @@
-import { businessOf } from "../desk/profile.ts";
+import type { Lead, Search } from "../desk/discovery.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { pending } from "./decision.ts";
 import { btn, esc, tag, time } from "./html.ts";
@@ -6,16 +6,15 @@ import { icon, logo } from "./icons.ts";
 import { dateLabel, displayLabel, guidance, inbox } from "./review.ts";
 import { count } from "./stages.ts";
 
-export type Screen = "workflow" | "bids" | "find" | "profile";
+export type Screen = "workflow" | "bids" | "find";
 export function top(s: State, screen: Screen) {
-  const name = s.settings.business?.name || "Business profile";
-  const link = (a: Screen, title: string, glyph: "book" | "flow" | "search" | "profile") =>
-    `<button type="button" data-action="nav" data-id="${a}" ${a === screen ? 'aria-current="page"' : ""}>${icon(glyph)}<span>${esc(title)}</span></button>`;
-  return `<div class="top"><nav><button class="brand" type="button" data-action="nav" data-id="workflow">${logo}Bid Deck</button>
- ${link("workflow", "Workflow", "flow")}${link("bids", "Bids", "book")}${!s.demo ? link("find", "Find bids", "search") : ""}
- <div class="spacer"></div>${s.demo ? `<div class="demo-tag">Fictional bid</div>${btn("Exit sample", "company", "", "link")}` : ""}
- ${link("profile", name, "profile")}</nav></div>`;
+  const link = (a: Screen, title: string, glyph: "book" | "flow" | "search") =>
+    `<button type="button" data-action="nav" data-id="${a}" ${a === screen ? 'aria-current="page"' : ""}>${icon(glyph)}<span>${title}</span></button>`;
+  return `<div class="top"><nav aria-label="Main"><button class="brand" type="button" data-action="nav" data-id="workflow">${logo}Bid Deck</button>
+ ${link("find", "Find bids", "search")}${link("workflow", "Workflow", "flow")}${link("bids", "Bids", "book")}
+ <div class="spacer"></div>${s.demo ? `<div class="demo-tag">Fictional sample</div>${btn("Exit sample", "company", "", "link")}` : `<button type="button" data-action="settings">${icon("settings")}<span>Settings</span></button>`}</nav></div>`;
 }
+
 export function firstJob(s: State) {
   return inbox(s.jobs)[0] ?? s.jobs.find((j) => !j.stopped);
 }
@@ -31,7 +30,8 @@ function listEntry(j: Item) {
           ? "Review again"
           : j.writing
             ? "Drafting"
-            : j.choice?.action || "Reviewed";
+            : j.choice?.action || (open.length ? "" : "Reviewed");
+  const summary = open.length ? count(open.length, "open decision") : "";
   const detail = j.event ? `${j.event.name} · ${dateLabel(j.event.when)}` : "";
   const note =
     j.error ||
@@ -42,7 +42,7 @@ function listEntry(j: Item) {
     guidance(j).title;
   return `<button class="record" type="button" data-action="job" data-id="${esc(j.id)}">
  <span><small>${esc(displayLabel(j.brief?.solicitation.district) || "Bid documents")}</small><strong>${esc(j.title)}</strong><small>${esc(detail)}</small></span>
- <span>${esc(note)}</span><span>${tag(status, j.choice?.review || j.error ? "amber" : "")}<small>${open.length ? count(open.length, "open decision") : ""}</small></span>${icon("next")}</button>`;
+ <span>${esc(note)}</span><span>${tag(status || summary, j.choice?.review || j.error || open.length ? "amber" : "")}<small>${status && summary}</small></span>${icon("next")}</button>`;
 }
 export function bids(s: State) {
   const live = s.jobs.filter((j) => !j.stopped);
@@ -56,69 +56,114 @@ export function bids(s: State) {
      : `<p>No bids yet. The clerks can find opportunities and check the documents for you.</p>${btn("Find bids", "nav", "find")}`
  }</section>`;
 }
-export function profile(s: State) {
-  const b = s.configured ? businessOf(s.settings) : undefined;
-  const fields = b
-    ? [
-        ["Products and services", b.offers.join(" · ")],
-        ["Region", b.region],
-        ["Role", b.role],
-        ["Good fit", b.preferences],
-        ["Qualifications", b.qualifications],
-        ["Capacity", b.capacity],
-        ["Pricing", b.pricing],
-        ["Risk", b.risk],
-        ["Experience", b.references],
-        ["Public listing pages", b.sources.join("\n")],
-      ]
-    : [];
-  return `<section class="workspace"><header class="project"><div><small>${s.demo ? "Example business profile" : "Business profile"}</small><h1>${esc(b?.name || "Tell the clerks where to start")}</h1></div>
- ${s.demo ? "" : btn(b ? "Update profile" : "Load business profile", "setup", "", "primary")}</header>
- ${
-   b
-     ? `<div class="profile-list">${fields
-         .filter(([, v]) => v)
-         .map(([title, v]) => `<div><b>${esc(title)}</b><p>${esc(v)}</p></div>`)
-         .join("")}</div>`
-     : "<p>Import a prebuilt JSON file. The profile guides matching, the decision analyst and the response writer.</p>"
- }
- <div class="buttons tools">${btn("Copy example profile", "template")}${s.demo ? btn("Exit sample", "company") : b ? btn("Find bids", "nav", "find", "primary") : btn("Try a sample bid", "demo")}</div>
- ${s.demo ? "" : `<section class="final"><h2>ChatGPT</h2><p>${s.connected ? "Connected." : "Connect to run the AI clerks."} Bid documents, profile information and relevant past decisions are shared with the model for analysis. Public search queries use your offers and region.</p>${s.connected ? btn("Disconnect", "disconnect") : btn("Connect ChatGPT", "connect")}</section>`}
- ${s.boards.length ? `<h2>Watched pages</h2>${s.boards.map((b) => `<div class="line"><b>${esc(b.title)}</b><small>${esc(b.url)}</small>${btn("Stop watching", "unwatch", b.url)}</div>`).join("")}` : ""}</section>`;
+function controls(s: State, result?: Search) {
+  if (s.demo) return "";
+  if (!s.configured)
+    return `<p>Load a prepared business profile with your services and public listing pages.</p>${btn("Load business profile", "setup", "", "primary")}`;
+  if (!s.connected)
+    return `<p>Connect ChatGPT to compare public listings with your offers.</p>${btn("Connect ChatGPT", "connect", "", "primary")}`;
+  if (result?.running) return "";
+  const sources = s.settings.business?.sources.length ?? 0;
+  return `<section class="search-setup">
+    <div><b>${esc(s.settings.trades.join(" · "))}</b><small>${esc(s.settings.territory || "Any region")} · ${esc(s.settings.role)}</small>
+    ${
+      sources
+        ? `<label class="check"><input id="web" type="checkbox" ${result?.web === false ? "" : "checked"}>Also search the public web using your offers and region</label>
+      <label class="check"><input id="auto" type="checkbox">Automatically check up to three matching PDFs on your listed sites</label>`
+        : "<p>Search the public web using your offers and region.</p>"
+    }
+    </div>${btn(result ? "Search again" : "Search for bids", "discover", "", "primary")}</section>`;
+}
+
+function sources(s: State, result?: Search) {
+  const rows =
+    result?.sources ??
+    (result
+      ? []
+      : (s.settings.business?.sources.map((url) => ({ url, status: "queued", added: 0 })) ?? []));
+  const reading = result?.running && result.phase === "pages";
+  const names = rows
+    .map((r) => {
+      const url = new URL(r.url);
+      const state =
+        r.status === "read"
+          ? count(r.added, "listing")
+          : r.status === "failed"
+            ? "Could not read"
+            : result && !result.running
+              ? "Interrupted"
+              : r.status === "reading"
+                ? "Reading…"
+                : result
+                  ? "Queued"
+                  : "Ready";
+      return `<li class="${r.status}"><span>${esc(url.hostname + url.pathname)}</span><b>${state}</b></li>`;
+    })
+    .join("");
+  if (!names && !result?.web) return "";
+  const web = result?.web
+    ? `<li><span>Public web</span><b>${result.running && result.phase !== "match" ? (reading ? "Queued" : "Searching…") : count(result.leads.filter((l) => l.origin === "Web search").length, "listing")}</b></li>`
+    : "";
+  const label = rows.length ? count(rows.length, "public listing page") : "";
+  return `<details class="sources" ${reading || (s.demo && rows.length <= 3) ? "open" : ""}><summary>${[label, result?.web && "Public web"].filter(Boolean).join(" · ")}</summary><ul>${names}${web}</ul></details>`;
+}
+function pipeline(result: Search | undefined, linked: Map<string, Item>) {
+  const find = result?.running && result.phase !== "match";
+  const match = result?.running && !find;
+  const n = result?.leads.filter((l) => l.match === "Likely").length ?? 0;
+  const jobs = [...new Set(linked.values())];
+  const checked = jobs.filter((j) => j.brief && !j.error && !j.pending).length;
+  const checking = jobs.filter((j) => j.pending).length;
+  const step = (name: string, title: string, detail: string, live = false) =>
+    `<li class="${live ? "active" : ""}"><span>${name}</span><strong>${esc(title)}</strong><small>${esc(detail)}</small></li>`;
+  return `<ol class="pipeline" aria-label="How bids reach the workflow" aria-live="polite">
+  ${step("Bid finder", find ? (result?.phase === "web" ? "Searching the web…" : "Reading listings…") : result ? count(result.leads.length, "listing") : "Find postings", !result ? "Read public pages and collect bid links." : find ? `${count(result.leads.length, "listing")} collected` : "Read public pages for bid links.", find)}
+  ${step("Matching clerk", match ? "Comparing listings…" : find ? "Waiting" : result ? count(n, "likely match", "likely matches") : "Check fit", result && !result.running ? `By work, region and role · ${result.leads.length - n} for review` : "Compare the work, region and your role.", match)}
+  ${step("Collector", checking ? `${count(checking, "bid")} in progress` : checked ? `${count(checked, "bid")} checked` : "Get documents", checking ? `${count(checked, "bid")} checked` : checked ? "Passed the PDFs to the Sorter." : "Open selected PDFs for the Sorter.", !!checking)}
+  </ol>`;
+}
+function row(s: State, lead: Lead, j?: Item) {
+  const pdf = /\.pdf(?:[?#]|$)/i.test(lead.url);
+  const open = j && pending(j).length;
+  const label = open ? `Review ${count(open, "decision")}` : "View workflow";
+  const title = s.demo && j?.brief ? j.brief.solicitation.district : new URL(lead.url).hostname;
+  const start = s.demo && j?.id === "sample-0";
+  const ready = !s.demo && s.connected && s.configured;
+  const check = ready ? btn(pdf ? "Check PDF" : "Add documents", "lead", lead.url) : "";
+  return `<article class="lead-row"><div>
+    ${tag(lead.match === "Likely" ? "Likely match" : "Needs review", lead.match === "Likely" ? "green" : "")}
+    <small>${esc(title)} · ${pdf ? "PDF" : "Posting"}${lead.assessed === false ? " · Title only" : ""}</small>
+    <h3>${esc(lead.title)}</h3><p>${esc(lead.why)}</p>
+  </div><div class="lead-actions">
+    ${j ? btn(label, "job", j.id, start ? "primary" : "") : check}
+    ${s.demo ? (start ? btn("Watch the walkthrough", "play", j.id, "link") : "") : btn("Open posting", "posting", lead.url, "link")}
+  </div></article>`;
 }
 export function discover(s: State) {
   const result = s.search;
-  const has = s.settings.business?.sources.length;
-  const ready = s.configured && s.connected;
-  const n = result?.leads.filter((l) => l.match === "Likely").length ?? 0;
-  return `<section class="workspace find"><header class="project"><div><small>Bid finder &nbsp; → &nbsp; Matching clerk</small><h1>Find bids</h1></div>${ready ? btn("Add a bid", "packet") : ""}</header>
- <section class="search-setup">
- ${s.configured ? `<h2>${esc(s.settings.trades.join(" · "))}</h2><p>${esc(s.settings.territory || "Any region")} · ${esc(s.settings.role)} · ${count(has ?? 0, "listing page")}</p>` : "<p>Load your business profile to tell the finder what to look for.</p>"}
- ${
-   !s.configured
-     ? btn("Load business profile", "setup", "", "primary")
-     : !s.connected
-       ? btn("Connect ChatGPT", "connect", "", "primary")
-       : result?.running
-         ? `<p role="status">Checking public listings and matching them to your business…</p>`
-         : `<label class="check"><input id="web" type="checkbox" checked>Search the public web using your offers and region</label>
- ${has ? `<label class="check"><input id="auto" type="checkbox">Automatically check up to three matching PDFs hosted on your listed sites</label>` : ""}
- <div class="buttons tools">${btn(result ? "Search again" : "Search for bids", "discover", "", "primary")}${btn("Review profile", "nav", "profile", "link")}</div>`
- }</section>
- ${
-   result
-     ? `<div class="toolbar"><h2>${n} likely matches</h2><small>${time(result.at)} · ${result.leads.length} listings</small></div>
- ${result.errors.map((t) => `<p class="alert">${esc(t)}</p>`).join("")}
- ${
-   result.leads
-     .map((l) => {
-       const j = s.jobs.find((j) => j.documents.some((d) => d.url === l.url));
-       return `<div class="lead-row"><div>${tag(l.match, l.match === "Likely" ? "green" : "")} <small>${esc(new URL(l.url).hostname)}</small><h3>${esc(l.title)}</h3><p>${esc(l.why)}</p></div>
- <div class="buttons">${btn("Open posting", "posting", l.url, "link") + (j ? btn("View workflow", "job", j.id) : btn(/\.pdf(?:[?#]|$)/i.test(l.url) ? "Check PDF" : "Add documents", "lead", l.url))}</div></div>`;
-     })
-     .join("") ||
-   (!result.running ? "<p>No leads found. Try a different source or attach a PDF.</p>" : "")
- }`
-     : ""
- }</section>`;
+  const linked = new Map<string, Item>();
+  const links = new Set(result?.leads.map((l) => l.url));
+  for (const j of s.jobs) {
+    for (const url of [j.listing?.url, ...j.documents.map((d) => d.url), ...(j.references ?? [])]) {
+      if (url && links.has(url) && !linked.has(url)) linked.set(url, j);
+    }
+  }
+  const name = s.settings.business?.name;
+  const subtitle = [s.demo ? "Fictional search" : "", name].filter(Boolean).join(" · ");
+  const stale =
+    result?.profileVersion != null && result.profileVersion !== (s.settings.revision ?? 0);
+  return `<section class="workspace find">
+    <header class="project"><div><small>${esc(subtitle)}</small><h1>Find bids</h1></div>
+    ${!s.demo && s.configured && s.connected ? btn("Add a bid", "packet") : ""}</header>
+    ${s.demo ? '<p class="tour-note">Start with the auditorium bid or watch how the clerks found an $8,000 wiring decision. The walkthrough uses saved examples and leaves your answers alone.</p>' : controls(s, result)}
+    ${pipeline(result, linked)}${sources(s, result)}
+    ${stale ? '<p class="alert">These results used an earlier profile. Search again to check the fit.</p>' : ""}
+    ${result?.errors.map((t) => `<p class="alert">${esc(t)}</p>`).join("") ?? ""}
+    ${
+      result && !result.running
+        ? `<div class="toolbar"><h2>Opportunities</h2><small>${s.demo ? "Sample results" : time(result.at)}</small></div>
+      ${result.leads.map((l) => row(s, l, linked.get(l.url))).join("") || "<p>No public listings found. Try another source or add a bid.</p>"}`
+        : ""
+    }
+  </section>`;
 }

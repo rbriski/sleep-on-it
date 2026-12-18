@@ -102,7 +102,7 @@ function deepDive(j: Item, s: State, q: DecisionCase | undefined, o: Opinion | u
     ),
   ];
   return `<details class="analysis"><summary>Evidence and alternatives${places.length ? ` · ${count(places.length, "citation")}` : ""}</summary>
- ${q ? `<p><b>${esc(q.question)}</b></p><p>${esc(q.why)}</p>` : ""}
+ ${q?.primary ? `<p>${esc(q.why)}</p>` : ""}
  ${o ? `<p><b>Still unknown</b> · ${esc(o.unknown)}</p>${o.alternatives.map((a) => `<p>${esc(a)}</p>`).join("")}` : ""}
  ${q?.options.map((a) => `<p><b>${esc(a.answer)}</b> · ${esc(a.effect)}</p>`).join("") ?? ""}
  ${j.draft?.basis.precedents.length ? `<details class="evidence"><summary>Related bids · Historical context</summary>${j.draft.basis.precedents.map((p) => `<p>${esc(p)}</p>`).join("")}</details>` : ""}
@@ -111,7 +111,7 @@ function deepDive(j: Item, s: State, q: DecisionCase | undefined, o: Opinion | u
 }
 function paths(j: Item, q: DecisionCase, open: DecisionCase[]) {
   if (j.error || j.pending) return "";
-  return `<div class="buttons choices">${q.options.map((p, i) => `<button type="button" data-action="branch" title="${esc(p.effect)}" data-question="${esc(q.question)}" data-id="${i}" class="${i === 0 ? "primary" : ""}">${esc(p.answer)}</button>`).join("")}
+  return `<div class="buttons choices">${q.options.map((p, i) => `<button type="button" data-action="branch" title="${esc(p.effect)}" data-question="${esc(q.question)}" data-id="${i}" class="fact">${esc(p.answer)}</button>`).join("")}
  ${btn(q.options.length ? "Other answer" : "Record answer", "answer", q.question, q.options.length ? "" : "primary")}
  ${open.length > 1 ? btn("Next decision →", "nextCase", q.question, "link") : ""}</div>`;
 }
@@ -151,7 +151,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
     : "Bid recommendation";
   const context =
     q && !primary
-      ? `<div class="recommendation"><b>${esc(overall?.stance || headline(advice.action))}</b> · ${esc(overall?.reason || advice.reason)}</div>`
+      ? `<div class="recommendation">Bid recommendation · <b>${esc(overall?.stance || headline(advice.action))}</b></div>`
       : "";
   const actions = q ? paths(j, q, open) : "";
   const attached =
@@ -168,6 +168,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
  ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
  ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
  ${deepDive(j, s, q, opinion)}
+ ${q && opinion ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
  ${actions}
  </div></div></section>`;
 }
