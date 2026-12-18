@@ -262,3 +262,61 @@ test("the writer and verifier see the supporting passages without workflow charg
     db.close();
   }
 });
+
+test("the analyst can distinguish current draft wording from a replaced estimate on follow-up", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "follow", j.draft.basis);
+    const price = d.sections.find((p) => p.id === "pricing");
+    assert.ok(price);
+    price.text = "Provisional fixed fee $88,000 inclusive of hosting.";
+    price.history.push({
+      status: "review",
+      reason: "",
+      references: [],
+      sources: [],
+      text: "Superseded price 61099",
+      at: 100,
+    });
+    d.comments = [{ question: "Is this figure firm?", answer: "", sources: [] }];
+    d.audit = ["Check the hosting allowance."];
+    db.put("response", j.id, d);
+    db.createRun({
+      id: d.run,
+      question: "Follow-up",
+      createdMs: 100,
+      deadlineMs: 1000,
+      version: 1,
+    });
+    let prompt = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompt = r.prompt;
+          return {
+            text: JSON.stringify({ answer: "Verify hosting [1, 2].", sources: [1] }),
+            searches: 0,
+            pages: [],
+            costUsd: 0,
+          };
+        },
+      },
+      () => 120,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "discuss" });
+    assert.ok(prompt.includes(price.text));
+    assert.ok(prompt.includes(d.audit[0]));
+    assert.doesNotMatch(prompt, /Superseded price|61099/);
+    const out = projected(db, j.id, d);
+    assert.equal(out.comments[0].answer, "Verify hosting.");
+    assert.deepEqual(out.comments[0].sources, [1, 2]);
+    assert.deepEqual(out.sections, d.sections);
+    assert.deepEqual(out.basis.answers, d.basis.answers);
+  } finally {
+    db.close();
+  }
+});
