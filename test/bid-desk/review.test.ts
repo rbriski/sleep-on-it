@@ -174,3 +174,18 @@ test("the workflow distinguishes expired response deadlines from other dates on 
     db.close();
   }
 });
+
+test("two labels for the same submission time are consistent, different times stay unresolved", () => {
+  const event = sample()[0].brief?.events[1];
+  assert.ok(event);
+  const first = { ...event, name: "Applications due" },
+    second = { ...first, name: "RFP responses due" };
+  assert.equal(bidDeadline([first]), first);
+  assert.equal(bidDeadline([first, second])?.when, first.when);
+  assert.equal(bidDeadline([first, { ...second, zone: "ET" }]), undefined);
+  assert.equal(bidDeadline([first, { ...second, when: "2027-01-08" }]), undefined);
+  assert.equal(
+    bidDeadline([{ ...first, name: "Applications for prequalification due" }]),
+    undefined,
+  );
+});

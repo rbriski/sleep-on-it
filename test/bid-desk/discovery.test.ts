@@ -136,3 +136,12 @@ test("a buyer's directory and council agenda do not crowd out unlabeled proposal
     files.slice(3),
   );
 });
+
+test("numbered download labels get the work name from the public PDF without query strings", () => {
+  const url =
+    "https://district.example/RFP%202027-GA-01%20Snow%20Plowing%20Services.pdf?ref=private";
+  const [result] = boardLinks(board, [{ title: "Download Solicitation No. 2027-GA-01", url }]);
+  assert.match(result.title, /Snow Plowing Services/);
+  assert.match(result.title, /2027-GA-01/);
+  assert.doesNotMatch(result.title, /private|%20/);
+});
