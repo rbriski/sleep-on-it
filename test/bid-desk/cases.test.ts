@@ -46,3 +46,91 @@ test("three independent decisions can be answered out of order and change only t
     db.close();
   }
 });
+
+import { analysisActivities, projected } from "../../apps/bid-desk/desk/analysis.ts";
+import { batchSize, forSection } from "../../apps/bid-desk/desk/cases.ts";
+import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
+import { beginDraft, contextFor, exportResponse } from "../../apps/bid-desk/desk/response.ts";
+
+test("a large packet gets a cited stance per decision, including later batches, and unresolved prices stay open", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 50);
+    const j = snapshot(db, true, false, false, false, 50).jobs[0];
+    assert.ok(j.brief);
+    const example = j.brief.open[0];
+    const b = {
+      ...j.brief,
+      open: Array.from({ length: 30 }, (_, n) => ({
+        ...example,
+        question: `Who is responsible for line ${n + 1}?`,
+      })),
+    };
+    const basis = contextFor(db, j.id, b, exampleBusiness, {});
+    const base = beginDraft(j.title, "decisions", basis);
+    db.put("response", j.id, base);
+    db.createRun({
+      id: base.run,
+      question: "decision batches",
+      deadlineMs: 50000,
+      createdMs: 50,
+      version: 1,
+    });
+    const sources = basis.evidence.flatMap((e, i) => (e.text.startsWith("Change") ? [i + 1] : []));
+    let invalid = false;
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(request) {
+          const ids = JSON.parse(
+            request.prompt.split("Decision IDs: ")[1].split("\n")[0],
+          ) as number[];
+          return {
+            text: JSON.stringify({
+              items: ids.reverse().map((index) => ({
+                index,
+                title: `Line ${index}`,
+                sections: invalid ? ["bogus"] : ["pricing", "scope"],
+                level: index === 30 ? "blocking" : "important",
+                options: [{ answer: "Buyer carries it", effect: "Exclude from price" }],
+                stance: `Keep line ${index} separate`,
+                opportunity: "Avoid double pricing",
+                risk: "Missing work",
+                unknown: "Who pays?",
+                reverse: "Include if assigned",
+                alternatives: ["Decline scope"],
+                sources,
+              })),
+            }),
+            costUsd: 0,
+            searches: 0,
+            pages: [],
+          };
+        },
+      },
+      () => 55,
+    );
+    const task = (i: number) =>
+      tasks.analyze({ runId: base.run, jobId: j.id, phase: "assess", section: `batch-${i}` });
+    invalid = true;
+    await assert.rejects(task(0), /section/i);
+    invalid = false;
+    for (let i = Math.ceil(30 / batchSize) - 1; i >= 0; i--) await task(i);
+    const d = projected(db, j.id, base);
+    const open = pendingCases(d, {});
+    assert.equal(open.length, 30);
+    assert.equal(open[0].title, "Line 30");
+    assert.equal(open[1].opinion?.stance, "Keep line 1 separate");
+    assert.ok(open.every((c) => c.opinion?.risk && c.options.length));
+    const answers = { [open[0].question]: "Buyer carries it" };
+    assert.equal(forSection(d, answers, "pricing").length, 29);
+    assert.equal(forSection(d, answers, "schedule").length, 0);
+    assert.deepEqual(affected(d, answers), ["pricing", "scope"]);
+    const after = beginDraft(j.title, "next", { ...basis, answers }, d);
+    assert.equal(after.cases[0].title, "Line 1");
+    assert.match(exportResponse(after), /Who is responsible for line 29/);
+    assert.doesNotMatch(exportResponse(after), /Open.+Who is responsible for line 30/);
+  } finally {
+    db.close();
+  }
+});
