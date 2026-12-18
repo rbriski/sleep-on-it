@@ -3,7 +3,7 @@ import { searchPages } from "../../../kit/clerks/search.ts";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
 import { batchSize, type DecisionCase } from "./cases.ts";
-import { discoveryPrompt, rankLeads, type Search } from "./discovery.ts";
+import { discoveryPrompt, documentsFor, rankLeads, type Search } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import { businessOf } from "./profile.ts";
 import {
@@ -415,7 +415,7 @@ Use plain text. Aim for fewer than 180 words. Put evidence numbers only in sourc
                 limit: 12,
               }),
           );
-          const known = new Set(leads.map((l) => l.url));
+          const known = new Set(leads.flatMap(documentsFor).map((l) => l.url));
           leads = [...leads, ...rankLeads(p, result.pages).filter((l) => !known.has(l.url))];
         } catch {
           errors.push("Web search failed. Check your connection and try again.");

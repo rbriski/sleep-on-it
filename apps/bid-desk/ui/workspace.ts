@@ -189,11 +189,18 @@ function row(s: State, lead: Lead, j?: Item) {
     : undefined;
   const start = s.demo && j?.id === "sample-0";
   const ready = !s.demo && s.connected && s.configured;
-  const check = ready ? btn(pdf ? "Check PDF" : "Add documents", "lead", lead.url) : "";
+  const attached = lead.attachments ?? [];
+  const check = ready
+    ? btn(
+        attached.length ? `Check ${1 + attached.length} PDFs` : pdf ? "Check PDF" : "Add documents",
+        "lead",
+        lead.url,
+      )
+    : "";
   return `<article class="lead-row"><div>
     ${tag(lead.match === "Likely" ? "Likely match" : "Needs review", lead.match === "Likely" ? "green" : "")}
     <small>${esc(title || new URL(lead.url).hostname)} · ${pdf ? "PDF" : "Posting"}${lead.assessed === false ? " · Title only" : ""}</small>
-    <h3>${esc(lead.title)}</h3><p>${esc(lead.why)}</p>
+    <h3>${esc(lead.title)}</h3>${attached.length ? `<small>Bid documents · ${attached.map((l) => esc(l.title.split(/\s+[-–—·|]\s+/).at(-1))).join(" · ")}</small>` : ""}<p>${esc(lead.why)}</p>
   </div><div class="lead-actions">
     ${j ? btn(label, "job", j.id, start ? "primary" : "") : check}
     ${s.demo ? (start ? btn("Watch the walkthrough", "play", j.id, "link") : "") : btn("Open posting", "posting", lead.url, "link")}

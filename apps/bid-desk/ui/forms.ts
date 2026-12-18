@@ -77,6 +77,7 @@ function parseProfile(text: string) {
 export function packet(dialog: HTMLDialogElement, s: State, j?: Item, url = "") {
   const lead = s.search?.leads.find((l) => l.url === url);
   const pdf = /\.pdf(?:[?#]|$)/i.test(url);
+  const pdfs = [url, ...(lead?.attachments ?? []).map((l) => l.url)].join("\n");
   const refs = j?.references?.join("\n") || (!pdf ? url : "");
   modal(
     dialog,
@@ -85,7 +86,7 @@ export function packet(dialog: HTMLDialogElement, s: State, j?: Item, url = "") 
       (j
         ? `<p>Keeping ${count(j.documents.length, "existing document")}. Add any revisions below.</p>`
         : "") +
-      area("Public PDF links · one per line", "urls", pdf ? url : "", 15000, false) +
+      area("Public PDF links · one per line", "urls", pdf ? pdfs : "", 15000, false) +
       `<label>Check for revisions<select name="frequency">${["once", "nightly", "four hours"].map((key, i) => `<option value="${key}" ${key === j?.frequency ? "selected" : ""}>${["Just this once", "Nightly", "Every four hours"][i]}</option>`).join("")}</select></label>
  <details ${refs ? "open" : ""}><summary>Posting links for reference</summary>${area("These pages are saved separately. Attach the documents to check them.", "references", refs, 15000, false)}</details>
  <p>ChatGPT will analyze the bid documents, profile and relevant prior decisions. Keep Bid Deck open while the clerks work.</p>

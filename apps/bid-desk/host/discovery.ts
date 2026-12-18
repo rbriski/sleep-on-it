@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Stack } from "../../../kit/stack/stack.ts";
-import { type Link, rankLeads, type Search } from "../desk/discovery.ts";
+import { documentsFor, type Link, rankLeads, type Search } from "../desk/discovery.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import { type Job, keyFor, pacific } from "../desk/portfolio.ts";
 import { businessOf } from "../desk/profile.ts";
@@ -60,8 +60,11 @@ export function finder(
         store(seed);
         try {
           const rows = rankLeads(profile, await links(url), url);
-          const known = new Set(seed.leads.map((l) => l.url));
+          const known = new Set(seed.leads.flatMap(documentsFor).map((l) => l.url));
           const added = rows.filter((l) => !known.has(l.url)).slice(0, 100);
+          for (const lead of added)
+            if (lead.attachments)
+              lead.attachments = lead.attachments.filter((file) => !known.has(file.url));
           seed.leads.push(...added);
           source.status = "read";
           source.added = added.length;
@@ -87,28 +90,33 @@ export function finder(
       store({ ...result, running: false });
       if (!auto) return;
       // Only a matching PDF on a user-selected board's own origin may start automatically.
-      const queue = result.leads
-        .filter(
-          (l) =>
-            l.match === "Likely" &&
-            profile.sources.includes(l.origin) &&
-            new URL(l.url).origin === new URL(l.origin).origin &&
-            new URL(l.url).protocol === "https:" &&
-            /\.pdf$/i.test(new URL(l.url).pathname) &&
-            !db.get("job", keyFor(l.url)),
+      let remaining = 3;
+      for (const lead of result.leads) {
+        if (closed() || remaining === 0) return;
+        if (lead.match !== "Likely" || !profile.sources.includes(lead.origin)) continue;
+        const files = documentsFor(lead);
+        if (
+          files.length > remaining ||
+          !files.every((file) => {
+            const url = new URL(file.url);
+            return (
+              url.protocol === "https:" &&
+              url.origin === new URL(lead.origin).origin &&
+              /\.pdf$/i.test(url.pathname) &&
+              !db.get("job", keyFor(file.url))
+            );
+          })
         )
-        .slice(0, 3);
-      for (const lead of queue) {
-        if (closed()) return;
+          continue;
+        remaining -= files.length;
         const key = keyFor(lead.url);
-        if (db.get("job", key)) continue;
         const job: Job = {
           id: key,
           listing: lead,
           title: lead.title,
           owner: "You",
           frequency: "once",
-          documents: [{ key, url: lead.url, title: lead.title }],
+          documents: files.map((file) => ({ ...file, key: keyFor(file.url) })),
         };
         db.put("job", key, job);
         void start(job);
