@@ -275,11 +275,13 @@ export function stages(state: State, j?: Item): Stage[] {
       if (id === "discuss" && j.draft?.comments.at(-1)?.answer) return result("done", "Answered");
       if (id === "write" || id === "verify") {
         const finished = parts.filter((p) =>
-          id === "write" ? p.text : checks?.verified.has(p.id),
+          id === "write"
+            ? p.text.trim() && p.status !== "waiting" && p.status !== "writing"
+            : checks?.verified.has(p.id),
         );
-        if (parts.length && !j.writing)
+        if (parts.length)
           return result(
-            id === "verify" && finished.length < parts.length ? "attention" : "done",
+            finished.length === parts.length ? "done" : j.writing ? "waiting" : "attention",
             `${finished.length} of ${parts.length} ${id === "write" ? "written" : "checked"}`,
           );
       } else if (parts.length && ["scope", "qualifications", "estimating", "terms"].includes(id)) {

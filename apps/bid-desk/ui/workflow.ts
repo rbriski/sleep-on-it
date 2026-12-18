@@ -88,7 +88,8 @@ function header(j: Item) {
 }
 function alerts(s: State, j: Item) {
   const stale = !s.demo && (j.profileVersion ?? 0) !== (s.settings.revision ?? 0);
-  const gap = j.error || j.brief?.gaps[0]?.problem || j.brief?.missing[0]?.document;
+  const missing = j.brief?.missing[0]?.document;
+  const gap = j.error || j.brief?.gaps[0]?.problem || (missing && `Could not verify “${missing}”.`);
   return [
     !s.demo && !s.connected
       ? `Reconnect to continue AI checks. ${btn("Connect ChatGPT", "connect", "", "link")}`
