@@ -17,7 +17,7 @@ function example() {
     db.close();
   }
 }
-test("a reminder contact is optional and is never needed to start a check", () => {
+test("a profile never requires or keeps a backup owner", () => {
   const profile = {
     type: "profile",
     owner: "Lee",
@@ -29,7 +29,7 @@ test("a reminder contact is optional and is never needed to start a check", () =
     credentials: "",
   };
   assert.equal(command.safeParse(profile).success, true);
-  assert.equal(command.safeParse({ ...profile, backup: "" }).success, true);
+  assert.equal("backup" in command.parse({ ...profile, backup: "Pat" }), false);
   assert.equal(command.safeParse({ ...profile, owner: " " }).success, false);
 });
 test("before sign-in the clerk sequence can be inspected without simulating completed work", () => {
@@ -105,8 +105,8 @@ test("the pricing escalation leads back to the estimator and preserves the recom
   assert.ok(j.brief?.tree);
   const first = workflow(s, j);
   assert.ok(first.indexOf("Sorter") < first.indexOf(j.brief.recommendation.action));
-  assert.match(first, /Electrical lead/);
-  assert.match(first, /Morgan/);
+  assert.match(first, /Scope/);
+  assert.match(first, /Risk/);
   assert.match(first, /data-action="branch"/);
   assert.ok(first.split("<details")[0].includes(j.brief.recommendation.reason));
   const next = workflow(s, {
@@ -114,7 +114,7 @@ test("the pricing escalation leads back to the estimator and preserves the recom
     answers: { [j.brief.open[0].question]: j.brief.tree.paths[0].answer },
   });
   assert.match(next, /Prepare an estimate/);
-  assert.match(next, /Add a review/);
+  assert.match(next, /Response draft/);
   assert.match(next, /Pursue bid/);
   assert.doesNotMatch(next, /data-action="reply"/);
 });

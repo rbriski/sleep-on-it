@@ -63,39 +63,14 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     assert.equal(routed.length, 1);
     assert.equal(routed[0].jobId, "sample-2");
     assert.deepEqual(routed[0].open, ["Which subcontractor carries power?"]);
-    const request = {
-      type: "review",
-      id: "sample-0",
-      run: "sample-0-first",
-      topic: "Contract",
-      to: "Contracts lead",
-      question: "Can we exclude wiring?",
-    };
-    await assert.rejects(host.handle({ ...request, run: "wrong" }), /changed/);
-    await host.handle(request);
-    await assert.rejects(host.handle(request), /already/);
-    const waiting = host.state().jobs[0];
-    assert.equal(waiting.reviews[0]?.to, request.to);
-    assert.equal(waiting.choice, undefined);
-    const reply = {
-      type: "reply",
-      id: request.id,
-      run: request.run,
-      reviewId: waiting.reviews[0].id,
-      reply: "Check the exclusion with the prime.",
-    };
-    await host.handle(reply);
-    await assert.rejects(host.handle(reply), /open/);
-    assert.equal(host.state().jobs[0].reviews[0].reply, reply.reply);
-    await host.handle({ ...request, topic: "Pricing", to: "Estimator" });
-    const follow = host.state().jobs[0].reviews[1];
+    const first = host.state().jobs[0];
+    assert.ok(first.brief?.tree);
     await host.handle({
-      type: "cancelReview",
-      id: request.id,
-      run: request.run,
-      reviewId: follow.id,
+      type: "answer",
+      id: first.id,
+      question: first.brief.open[0].question,
+      answer: first.brief.tree.paths[0].answer,
     });
-    assert.equal(host.state().jobs[0].reviews[1].cancelled, true);
     assert.equal(host.state().jobs[0].choice, undefined);
     assert.equal(host.state().rules.length, 1);
     await host.handle({ type: "company" });
@@ -142,7 +117,7 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     assert.ok(job.activity.check?.done);
     assert.equal(job.totals.pages, 1);
     assert.ok(job.totals.supported);
-    assert.deepEqual(job.reviews, []);
+    assert.equal("backup" in host.state().settings, false);
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
