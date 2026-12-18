@@ -50,9 +50,10 @@ function welcome(s: State) {
 }
 function underway(j: Item, list: Stage[]) {
   const running = list.filter((c) => c.status === "running");
+  const next = running.at(-1)?.handoff;
   return `<section class="progress"><div class="kicker">Document check</div><h2>${j.error ? "Check interrupted" : running.length ? `${count(running.length, "clerk")} working` : "Preparing the documents"}</h2>
  ${running.map((c) => `<div class="running-task">${icon("flow")}<b>${esc(c.name)}</b><span>${esc(c.note)}</span></div>`).join("")}
- <p>${j.error ? esc(j.error) : "Keep Bid Deck open. As the evidence is checked, the writer will start your response."}</p>
+ <p>${j.error ? esc(j.error) : next ? `Next → ${esc(next)}. Keep Bid Deck open while the clerks work.` : "Keep Bid Deck open. As the evidence is checked, the writer will start your response."}</p>
  <div class="buttons">${j.pending ? btn("Stop check", "stop", j.id) : btn("Retry", "check", j.id)}</div></section>`;
 }
 function header(j: Item) {

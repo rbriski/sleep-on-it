@@ -208,7 +208,7 @@ export function stages(state: State, j?: Item): Stage[] {
       return result(
         "done",
         j.listing?.match === "Review"
-          ? "Needs review"
+          ? "Fit uncertain"
           : j.listing?.assessed === false
             ? "Title match"
             : b?.scope[0]?.work || "Profile match",

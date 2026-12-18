@@ -154,12 +154,13 @@ export function draftPages(s: State, j: Item, q?: DecisionCase) {
       : `<div class="blank-draft" id="draft"><h2>Response draft</h2><p>The writer can start with the evidence in this bid.</p>${btn("Prepare response", "draft", j.id, "primary")}</div>`;
   const checks = pageChecks(s, j);
   const ready = checks.verified.size;
+  const hasCopy = d.sections.some((p) => p.text.trim());
   const writing = j.writing ? ` · ${j.refreshDraft ? "Answer queued" : "In progress"}` : "";
   return `<section id="draft"><div class="toolbar"><h2>Response draft</h2><span>${ready} of ${d.sections.length} sections verified${writing}</span></div>
  <div id="response-update" role="status"></div>
  <div class="pages">${d.sections.map((p, n) => page(j, p, n, s, checks.stale.has(p.id), q)).join("")}</div>
- <div class="toolbar draft-actions"><div class="buttons">${btn("Read full draft", "full") + (j.writing ? btn("Stop", "stop", j.id) : s.demo ? "" : btn("Refresh draft", "draft", j.id, "link"))}</div>
- ${!j.writing && !j.error && !j.draftError && !checks.stale.size ? btn("Export draft", "exportDraft", j.id, "link") : ""}</div></section>`;
+ <div class="toolbar draft-actions"><div class="buttons">${(hasCopy ? btn("Read full draft", "full") : "") + (j.writing ? btn("Stop", "stop", j.id) : s.demo ? "" : btn("Refresh draft", "draft", j.id, "link"))}</div>
+ ${hasCopy && !j.writing && !j.error && !j.draftError && !checks.stale.size ? btn("Export draft", "exportDraft", j.id, "link") : ""}</div></section>`;
 }
 export function review(s: State, j: Item) {
   const d = j.draft;
@@ -181,6 +182,7 @@ export function review(s: State, j: Item) {
 function discussion(j: Item, s: State) {
   const enabled = s.connected && !j.writing && !j.draftError && !pageChecks(s, j).stale.size;
   const comments = j.draft?.comments ?? [];
+  if (!enabled && !comments.length) return "";
   return `<section class="discussion"><div class="toolbar"><h2>Ask the analyst</h2>${enabled ? btn("Ask a follow-up", "discuss") : ""}</div>
  ${comments.length ? comments.map((c) => `<div class="line">${c.earlier ? "<small>Earlier packet or business profile</small>" : ""}<b>${esc(c.question)}</b><p>${esc(c.answer || (j.writing ? "Revisiting the evidence…" : "No response received."))}</p>${evidence(j, sourceIds(j, c.sources), false)}</div>`).join("") : "<p>Challenge a recommendation or ask what would change it.</p>"}</section>`;
 }

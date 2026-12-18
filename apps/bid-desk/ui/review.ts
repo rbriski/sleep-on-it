@@ -44,7 +44,12 @@ export function guidance(j: Item) {
   };
 }
 /** Strip model bookkeeping from labels. Source quotes stay verbatim. */
-export const displayLabel = (s?: string) => s?.replace(/\s*\(claims? [\d, ]+\)$/i, "").trim();
+export const displayLabel = (s?: string) =>
+  /^\s*(?:not (?:stated|provided|specified|given|shown|listed|identified)|none|unknown|n\/?a)\b/i.test(
+    s ?? "",
+  )
+    ? ""
+    : s?.replace(/\s*\(claims? [\d, ]+\)$/i, "").trim();
 export function requestText(j: Item, q: Brief["open"][number]) {
   const b = j.brief;
   const project = [

@@ -50,12 +50,23 @@ export function decisionReason(j: Item, action: string) {
   ).slice(0, 500);
 }
 
+// A deferral must leave the question open. The same list supplies both
+// the button labels and the lookup when the user chooses one.
+function choices(c: DecisionCase) {
+  const options = c.options.filter(
+    (o) =>
+      !/^(?:(?:i(?: am|'m)? )?(?:unsure|not sure|don['’]t know)|unknown|tbd|pending|decide later|skip|(?:.* (?:remains?|is|are) )?(?:unconfirmed|unverified|not yet verified|undecided|unresolved))(?: yet)?[.!]?$/i.test(
+        o.answer.trim(),
+      ),
+  );
+  return options.length === c.options.length ? c : { ...c, options };
+}
 export function decisions(j: Item) {
-  return j.draft?.cases ?? (j.brief ? enumerate(j.brief) : []);
+  return (j.draft?.cases ?? (j.brief ? enumerate(j.brief) : [])).map(choices);
 }
 export function pending(j: Item) {
   return j.draft
-    ? pendingCases(j.draft, j.answers)
+    ? pendingCases(j.draft, j.answers).map(choices)
     : decisions(j).filter((c) => !Object.hasOwn(j.answers, c.question));
 }
 export function selectedDecision(j: Item, focus: string) {
@@ -149,10 +160,16 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   const subtitle = q
     ? `${byline(j, q)} · ${q.title === q.question ? "Decision needed" : q.title}`
     : "Bid recommendation";
+  const checking = j.writing && !s.demo;
+  const preliminary = checking
+    ? "Preliminary recommendation · Clerks are still checking this bid."
+    : "";
   const context =
     q && !primary
-      ? `<div class="recommendation">Bid recommendation · <b>${esc(overall?.stance || headline(advice.action))}</b></div>`
-      : "";
+      ? `<div class="recommendation">${preliminary || "Bid recommendation"} · <b>${esc(overall?.stance || headline(advice.action))}</b></div>`
+      : preliminary
+        ? `<div class="recommendation">${preliminary}</div>`
+        : "";
   const actions = q ? paths(j, q, open) : "";
   const attached =
     q?.sections.flatMap((id) => j.draft?.sections.find((p) => p.id === id)?.title ?? []) ?? [];
