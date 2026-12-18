@@ -226,3 +226,52 @@ test("the response retains independent citations even when the specialist has a 
   assert.doesNotMatch(view, /Delete “Owner/);
   assert.match(workflow(s, j, "estimating"), /Delete “Owner/);
 });
+
+test("the walkthrough reveals results in order and keeps its sample decisions out of unfinished pages", () => {
+  const s = example(),
+    j = s.jobs[0];
+  const start = workflow(s, j, "", "", 0);
+  assert.match(start, /cedarvalley\.example\/purchasing\/bids/);
+  assert.match(start, /Bid PDF/);
+  for (let frame = 0; frame < 6; frame++) {
+    const preview = workflow(s, j, "", "", frame);
+    assert.doesNotMatch(preview, /data-action="related"|data-action="branch"/);
+  }
+  const preview = workflow(s, j, "scope", "", 3);
+  assert.doesNotMatch(preview, /data-action="focusCase"/);
+  assert.match(workflow(s, j), /data-action="related"/);
+  const active = workflow(s, { ...j, pending: "checking" });
+  assert.equal(active.match(/data-id="files"/g)?.length, 1);
+  assert.match(active, /Stop check/);
+});
+
+test("a long handoff emphasizes the selected decision and avoids listing the same confirmations twice", () => {
+  const s = example(),
+    j = s.jobs.find((j) => j.id === "sample-2");
+  const q = j?.draft?.cases.at(-1);
+  assert.ok(j && q);
+  const view = workflow(s, j, "scope", q.question);
+  const dialog = view.match(/<dialog id="clerk-report"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(dialog);
+  assert.doesNotMatch(dialog, /and controls compatibility and lift access/);
+  assert.equal(dialog.match(/>Test records</g)?.length, 1);
+  assert.match(dialog, /9 open decisions/);
+  assert.match(dialog, /All decisions/);
+});
+
+test("title-only matches and interrupted searches never claim a completed profile comparison", () => {
+  const s = example();
+  assert.ok(s.search);
+  const search = { ...s.search, leads: [{ ...s.search.leads[0], assessed: false }] };
+  const page = discover({ ...s, demo: false, connected: true, search });
+  assert.doesNotMatch(page, /By work, region and role/);
+  const interrupted = {
+    ...search,
+    phase: "pages" as const,
+    errors: ["Search interrupted. Run it again."],
+    sources: [{ url: "https://district.example/bids", status: "reading" as const, added: 0 }],
+  };
+  const saved = discover({ ...s, demo: false, connected: true, search: interrupted });
+  assert.doesNotMatch(saved, /Reading listings…|Comparing listings…|By work, region and role/);
+  assert.match(saved, /Interrupted/i);
+});
