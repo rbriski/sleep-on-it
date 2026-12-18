@@ -403,7 +403,7 @@ test("the selected decision stays first in the relevant clerk handoff even late 
   const issue = j?.draft?.cases.at(-1);
   assert.ok(j && issue);
   for (const clerk of ["scope", "qualifications", "assess"]) {
-    const rail = workflow(state, j, clerk, issue.question).split("</aside>")[0];
+    const rail: string = workflow(state, j, clerk, issue.question).split("</aside>")[0];
     const links = [...rail.matchAll(/data-action="focusCase" data-id="([^"]+)"/g)];
     assert.equal(links[0]?.[1], issue.question);
     assert.ok(links.length <= 3);

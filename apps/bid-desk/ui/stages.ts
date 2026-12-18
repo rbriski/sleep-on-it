@@ -128,6 +128,7 @@ export type Stage = Role & {
     | "attention";
   note: string;
   verified?: string[];
+  stale?: boolean;
 };
 export const count = (n: number, word: string, plural = `${word}s`) =>
   `${n} ${n === 1 ? word : plural}`;
@@ -225,13 +226,16 @@ export function stages(state: State, j?: Item): Stage[] {
       if (j.error && id === "collect" && !j.steps) return result("failed", "Interrupted");
     } else if (evidenceDone) {
       if (parts.some((p) => p.clerk === id && checks?.stale.has(p.id)))
-        return result(
-          j.writing ? "waiting" : "attention",
-          j.writing ? "Update queued" : "Recheck needed",
-        );
+        return {
+          ...result(
+            j.writing ? "waiting" : "attention",
+            j.writing ? "Update queued" : "Recheck needed",
+          ),
+          stale: true,
+        };
       if (id === "estimating" && !j.writing && !open.some((q) => q.sections.includes("pricing"))) {
         const subtotal = parts
-          .find((p) => p.id === "pricing")
+          .find((p) => p.id === "pricing" && p.status !== "blocked")
           ?.text.match(/^Subtotal +([$][0-9,]+)$/m);
         if (subtotal) return result("done", `${subtotal[1]} subtotal`);
       }
@@ -260,10 +264,11 @@ export function stages(state: State, j?: Item): Stage[] {
             "attention",
             unresolved[0].title + (unresolved.length > 1 ? ` +${unresolved.length - 1}` : ""),
           );
-        if (!j.writing && owned.some((p) => p.status === "blocked"))
+        const blocked = owned.find((p) => p.status === "blocked");
+        if (!j.writing && blocked)
           return result(
             "attention",
-            owned.find((p) => p.status === "blocked")?.reason || "Missing information",
+            blocked.findings?.label || blocked.reason || "Missing information",
           );
         if (!j.writing && owned.every((p) => p.text))
           return result(

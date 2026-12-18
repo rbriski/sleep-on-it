@@ -1405,8 +1405,8 @@ output:not(:empty) {
   border-left: 3px solid var(--blue);
   margin: 16px 0;
   padding: 11px 15px;
-  white-space: pre-line;
 }
 .specialist p {
+  white-space: pre-line;
   font-size: 14px;
 }

@@ -161,7 +161,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   return `<section id="decisions">${score}${context}
  <div class="selection ${open.length > 3 ? "many" : ""}">
  ${q ? caseList(open, q) : ""}
- <div class="callout ${q ? "" : "clear"}">
+ <div class="callout ${q || overall?.recommend === "Watch" || j.choice?.review || j.draftError ? "" : "clear"}">
  <div class="kicker">${esc(subtitle)}</div>
  <h2>${esc(title)}</h2><p>${esc(reason)}</p>
  ${q && !q.opinion ? `<p><b>${esc(q.question)}</b></p>` : ""}

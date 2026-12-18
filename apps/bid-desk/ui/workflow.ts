@@ -1,3 +1,4 @@
+import type { DecisionCase } from "../desk/cases.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { decisionPanel, pending, selectedDecision } from "./decision.ts";
 import { btn, esc, tag } from "./html.ts";
@@ -16,7 +17,7 @@ const labels = {
   failed: "Interrupted",
   skipped: "Skipped",
 };
-function insight(j: Item | undefined, c: Stage) {
+function insight(j: Item | undefined, c: Stage, selected?: DecisionCase) {
   if (!j || c.status === "waiting" || c.status === "skipped") return "";
   if (j.pending || c.status === "running") {
     const a = j.activity[c.id];
@@ -49,6 +50,10 @@ function insight(j: Item | undefined, c: Stage) {
   const linked = pending(j).filter((k) => affected?.some((p) => k.sections.includes(p.id)));
   const decisions = c.id === "assess" ? pending(j) : linked;
   const links = decisions
+    .sort(
+      (a, b) =>
+        Number(b.question === selected?.question) - Number(a.question === selected?.question),
+    )
     .slice(0, 3)
     .map((k) => btn(k.title, "focusCase", k.question, "link"))
     .join("");
@@ -74,13 +79,12 @@ function insight(j: Item | undefined, c: Stage) {
       .join("")
   );
 }
-function clerk(c: Stage, focus: string, j?: Item, question = "") {
-  const selected = j && selectedDecision(j, question);
+function clerk(c: Stage, focus: string, j?: Item, selected?: DecisionCase) {
   const linked =
     c.status === "attention" && selected
       ? j?.draft?.sections.find((p) => p.clerk === c.id && selected.sections.includes(p.id))
       : undefined;
-  const connected = !!linked && c.note !== "Recheck needed";
+  const connected = !!linked && !c.stale;
   const note =
     connected && selected
       ? (selected.primary ? linked.findings?.label : undefined) || selected.title
@@ -96,11 +100,12 @@ function clerk(c: Stage, focus: string, j?: Item, question = "") {
           : "";
   return `<div class="node ${c.status} ${connected ? "responding" : ""} ${expanded ? "expanded" : ""}"><button type="button" data-action="clerk" data-id="${c.id}" aria-expanded="${expanded}" title="${esc(note)}">
  <span class="orb" aria-hidden="true">${glyph}</span><span><b>${esc(c.name)}</b><small>${esc(note)}</small></span>${icon("next")}</button>
- ${expanded ? `<div class="handoff"><strong>${labels[c.status]}</strong><p>${esc(c.task)}</p>${insight(j, c)}<p><b>Passes to</b><br>${esc(c.handoff)}</p></div>` : ""}</div>`;
+ ${expanded ? `<div class="handoff"><strong>${labels[c.status]}</strong><p>${esc(c.task)}</p>${insight(j, c, selected)}<p><b>Passes to</b><br>${esc(c.handoff)}</p></div>` : ""}</div>`;
 }
 function rail(list: Stage[], focus: string, j?: Item, question = "") {
+  const selected = j && selectedDecision(j, question);
   const n = list.filter((c) => c.status === "running").length;
-  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, question)).join("")}</aside>`;
+  return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, selected)).join("")}</aside>`;
 }
 function welcome(s: State) {
   const setup = !s.configured;

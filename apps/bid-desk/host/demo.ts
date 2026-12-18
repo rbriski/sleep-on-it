@@ -316,13 +316,15 @@ export function demoDraft(db: Ledger, id: string, now: number) {
         : available
           ? "Crew available"
           : "Installation dates",
-      pricing: first
-        ? out
-          ? "$76,000 subtotal"
-          : inside
-            ? "$84,000 subtotal"
-            : "$8,000 at stake"
-        : "Quote needed",
+      pricing: conflict
+        ? "Requote labor"
+        : first
+          ? out
+            ? "$76,000 subtotal"
+            : inside
+              ? "$84,000 subtotal"
+              : "$8,000 at stake"
+          : "Quote needed",
       terms: "Addendum 1 · page 5",
       submission: "Signature and forms",
     };
@@ -393,6 +395,8 @@ export function demoDraft(db: Ledger, id: string, now: number) {
       opportunity:
         "A different prime that attended the walk could use the same scope and pricing work.",
       unknown: "We need an attendance record or a written exception from the district.",
+      reverse:
+        "Reconsider this prime if the district accepts a make-up visit or grants a written exception.",
     };
   else if (conflict && crew.opinion)
     draft.opinion = {
