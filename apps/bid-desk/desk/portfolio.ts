@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Brief } from "./brief.ts";
+import type { Lead } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import type { DocumentRef } from "./types.ts";
 
@@ -22,6 +23,7 @@ export interface Job {
   draftError?: string;
   profileVersion?: number;
   origin?: string;
+  listing?: Lead;
   error?: string;
   changed?: boolean;
   stopped?: boolean;

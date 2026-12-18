@@ -24,10 +24,27 @@ export function finder(
     });
   return async (web: boolean, auto: boolean) => {
     if (latest()?.running) throw Error("Already searching.");
-    const profile = businessOf(db.profile());
+    const settings = db.profile();
+    const profile = businessOf(settings);
     const id = randomUUID(),
       at = Date.now();
-    const seed: Search = { id, at, running: true, leads: [], errors: [] };
+    const sources: NonNullable<Search["sources"]> = [...new Set(profile.sources)].map((url) => ({
+      url,
+      status: "queued",
+      added: 0,
+    }));
+    const seed: Search = {
+      id,
+      at,
+      running: true,
+      leads: [],
+      errors: [],
+      sources,
+      phase: "pages",
+      web,
+      auto,
+      profileVersion: settings.revision ?? 0,
+    };
     store(seed);
     db.createRun({
       id,
@@ -37,18 +54,26 @@ export function finder(
       version: 1,
     });
     try {
-      for (const url of profile.sources) {
+      for (const source of sources) {
+        const { url } = source;
+        source.status = "reading";
+        store(seed);
         try {
           const rows = rankLeads(profile, await links(url), url);
           const known = new Set(seed.leads.map((l) => l.url));
-          seed.leads.push(...rows.filter((l) => !known.has(l.url)).slice(0, 100));
+          const added = rows.filter((l) => !known.has(l.url)).slice(0, 100);
+          seed.leads.push(...added);
+          source.status = "read";
+          source.added = added.length;
           if (!rows.length) seed.errors.push(`No public links found on ${new URL(url).hostname}.`);
         } catch {
+          source.status = "failed";
           seed.errors.push(`Could not read ${new URL(url).hostname}. Check the original posting.`);
         }
         if (closed()) return;
-        store(seed);
       }
+      seed.phase = web ? "web" : "match";
+      store(seed);
       const handle = await stack.engine.client.workflow.start("discoverBids", {
         taskQueue: TASK_QUEUE,
         workflowId: id,
@@ -79,7 +104,7 @@ export function finder(
         if (db.get("job", key)) continue;
         const job: Job = {
           id: key,
-          origin: lead.origin,
+          listing: lead,
           title: lead.title,
           owner: "You",
           frequency: "once",
@@ -92,7 +117,9 @@ export function finder(
       if (closed()) return;
       const error = "Search stopped. You can still check a public PDF or attach a file.";
       db.setRunStatus(id, "failed", Date.now(), error);
-      store({ ...seed, running: false, errors: [...seed.errors, error] });
+      const result = latest();
+      if (result?.id === id)
+        store({ ...result, running: false, errors: [...result.errors, error] });
     }
   };
 }

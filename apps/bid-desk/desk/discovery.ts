@@ -10,12 +10,23 @@ export interface Lead extends Link {
   match: "Likely" | "Review";
   why: string;
   origin: string;
+  assessed?: boolean;
 }
 export interface Search {
   id: string;
   at: number;
   running: boolean;
   leads: Lead[];
+  // Searches saved before source tracking have only the final leads and errors.
+  sources?: {
+    url: string;
+    status: "queued" | "reading" | "read" | "failed";
+    added: number;
+  }[];
+  phase?: "pages" | "web" | "match";
+  web?: boolean;
+  auto?: boolean;
+  profileVersion?: number;
   errors: string[];
 }
 export function discoveryPrompt(p: Business, date: string) {

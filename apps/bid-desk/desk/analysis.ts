@@ -375,6 +375,12 @@ Use plain text. Cite the evidence numbers relevant to this section. If blocked, 
           errors.push("Web search failed. Check your connection and try again.");
         }
       }
+      const current = () => {
+        const s = ledger.get<Search>("search", "latest");
+        return s?.id === runId && s.running;
+      };
+      if (!current()) return;
+      if (web) ledger.put<Search>("search", "latest", { ...search, phase: "match", leads, errors });
       if (leads.length) {
         try {
           const result = await step(
@@ -413,6 +419,7 @@ ${leads
           for (const { index, strong, why } of result.matches) {
             const lead = leads[index - 1];
             if (lead && index <= 60) {
+              lead.assessed = true;
               lead.match = strong ? "Likely" : "Review";
               lead.why = why;
             }
@@ -421,9 +428,10 @@ ${leads
           errors.push("AI matching was unavailable. Showing title matches only.");
         }
       }
-      if (ledger.get<Search>("search", "latest")?.id === runId)
-        ledger.put("search", "latest", {
+      if (current())
+        ledger.put<Search>("search", "latest", {
           ...search,
+          phase: "match",
           leads: leads.sort((a, b) => a.match.localeCompare(b.match)),
           errors,
         });

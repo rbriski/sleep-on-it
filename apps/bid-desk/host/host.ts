@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
 import { questionSet, unapplied } from "../desk/cases.ts";
+import type { Search } from "../desk/discovery.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
 import type { Choice } from "../desk/portfolio.ts";
@@ -429,8 +430,14 @@ export async function start(deps: StackDeps, shell: Shell) {
         for (const doc of [...links, ...attached])
           if (!docs.some((d) => d.key === doc.key)) docs.push(doc);
         if (!docs.length) throw Error("Add a document.");
+        const search = real.get<Search>("search", "latest");
+        const listing =
+          !old && !search?.running
+            ? search?.leads.find((lead) => [...c.urls, ...c.references].includes(lead.url))
+            : old?.listing;
         const job: Job = {
           ...old,
+          listing,
           id,
           title: c.title,
           owner: c.owner,

@@ -1,5 +1,6 @@
 import type { Brief } from "../desk/brief.ts";
 import { type DecisionCase, forSection, pendingCases } from "../desk/cases.ts";
+import type { Lead, Search } from "../desk/discovery.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Job, pacific } from "../desk/portfolio.ts";
@@ -11,6 +12,7 @@ import { answersFor, read } from "./view.ts";
 /** Fictional packets use an isolated, in-memory ledger. No network or account. */
 export function seed(db: Ledger, now: number) {
   const policy = new Policy(db, () => now);
+  const leads: Lead[] = [];
   for (const [n, title] of [
     "Auditorium modernization",
     "Library media systems",
@@ -21,6 +23,20 @@ export function seed(db: Ledger, now: number) {
     const district = ["Cedar Valley Schools", "North Ridge Unified", "Bayview Public Schools"][n];
     const site = ["Cedar High", "Ridge Middle", "Bayview Arts Academy"][n];
     const trade = ["Stage rigging and pipe grid", "AV equipment", "Lighting controls"][n];
+    const domain = ["cedarvalley", "northridge", "bayview"][n];
+    const listing: Lead = {
+      origin: `https://${domain}.example/purchasing/bids`,
+      url: `https://${domain}.example/bids/${id}.pdf`,
+      title,
+      match: "Likely",
+      assessed: true,
+      why: [
+        "The district needs stage rigging for a school auditorium. Northline has completed eight school projects.",
+        "The school needs audiovisual equipment, one of Northline’s specialties.",
+        "The theater needs lighting controls. Northline can supply them, but the district has extra testing requirements.",
+      ][n],
+    };
+    leads.push(listing);
     const day = (days: number) => pacific(now + days * 86400000).slice(0, 10);
     const equipment = ["stage rigging motors", "AV equipment", "lighting controls"][n];
     const question = `Should we include the electrical connections for the ${equipment} in our price, or will the electrical subcontractor cover them?`;
@@ -28,7 +44,7 @@ export function seed(db: Ledger, now: number) {
     const quotes = [
       `${district} requests proposals for ${title} at ${site}.`,
       `Base bid includes ${trade} at ${site}.`,
-      `Attendance at the site walk on ${day(n * 3 + 1)} at 09:00 is mandatory for prime bidders.`,
+      `Attendance at the site walk on ${day(n - 3)} at 09:00 is mandatory for prime bidders.`,
       `Submit the bid by ${day(12 + n)} at 14:00. Acknowledge Addendum 1.`,
       `Addendum 1. Delete “Owner shall supply power to the ${equipment}.” Replace with “The Contractor shall furnish and install all electrical connections to the ${equipment}.”`,
     ];
@@ -88,7 +104,7 @@ export function seed(db: Ledger, now: number) {
       events: [
         {
           name: "Site walk for prime bidders",
-          when: `${day(n * 3 + 1)} 09:00`,
+          when: `${day(n - 3)} 09:00`,
           mandatory: true,
           claimIds: ids[2],
         },
@@ -143,7 +159,7 @@ export function seed(db: Ledger, now: number) {
       id,
       title,
       owner: "Morgan",
-      origin: district,
+      listing,
       frequency: "once",
       last: now,
       success: now,
@@ -153,6 +169,28 @@ export function seed(db: Ledger, now: number) {
     });
     demoDraft(db, id, now);
   }
+  leads.push({
+    origin: leads[0].origin,
+    url: "https://cedarvalley.example/bids/summer-work",
+    title: "Summer facilities upgrades",
+    match: "Review",
+    assessed: true,
+    why: "The posting lists several buildings but gives no equipment details. Check the scope before requesting documents.",
+  });
+  db.put<Search>("search", "latest", {
+    id: "sample",
+    at: now,
+    running: false,
+    web: false,
+    auto: true,
+    leads,
+    errors: [],
+    sources: [...new Set(leads.map((l) => l.origin))].map((url) => ({
+      url,
+      status: "read",
+      added: leads.filter((l) => l.origin === url).length,
+    })),
+  });
 }
 
 /** The sample follows both paths using fictional prices. No remote model runs in the demo. */
