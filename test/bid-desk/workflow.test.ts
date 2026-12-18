@@ -267,3 +267,64 @@ test("answering a late decision preserves the detail in both cards, including th
     db.close();
   }
 });
+
+test("the cards and compliance clerk agree while a changed answer waits to reach the writer", () => {
+  const state = example(),
+    j = state.jobs[0];
+  assert.ok(j.draft);
+  const [wire, crew, walk] = j.draft.cases;
+  const answers = Object.fromEntries(
+    [wire, crew, walk].map((c) => [c.question, c.options[0].answer]),
+  );
+  const draft = {
+    ...j.draft,
+    basis: { ...j.draft.basis, answers },
+    sections: j.draft.sections.map((p) => ({ ...p, status: "checked" as const })),
+  };
+  const job = { ...j, draft, answers: { ...answers, [crew.question]: crew.options[1].answer } };
+  const paused = workflow(state, job, "verify");
+  assert.match(paused, /4 of 6 sections verified/);
+  assert.match(paused, /4 of 6 checked/);
+  assert.match(paused, /Open Pricing · Recheck/);
+  assert.match(paused, /Open Schedule · Recheck/);
+  assert.match(paused, /Open Qualifications · Verified/);
+  assert.doesNotMatch(paused, /data-action="exportDraft"/);
+  const queued = workflow(state, { ...job, writing: "r", refreshDraft: true });
+  assert.match(queued, /4 of 6 sections verified/);
+  assert.match(queued, /Open Pricing · Updating/);
+  assert.doesNotMatch(queued, /Open Pricing · Verified/);
+  const stopped = workflow(state, { ...job, error: "Could not open the new packet." });
+  assert.doesNotMatch(stopped, /sections verified|data-action="branch"/);
+});
+
+test("after a scope decision the final recommendation responds to a missed walk and conflicting dates", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, now);
+    const read = () => snapshot(db, true, false, false, false, now);
+    const job = read().jobs[0];
+    assert.ok(job.draft);
+    const [wire, crew, walk] = job.draft.cases;
+    function confirm(c: typeof wire, option: number) {
+      db.put("answer", answerKey(job.id, c.question), {
+        claims: c.claimIds,
+        answer: c.options[option].answer,
+      });
+      demoDraft(db, job.id, now);
+    }
+    confirm(wire, 0);
+    confirm(crew, 1);
+    confirm(walk, 1);
+    const advice = () =>
+      workflow(read(), read().jobs[0]).split('<div class="callout')[1].split("<details")[0];
+    assert.match(advice(), /eligible prime/i);
+    assert.doesNotMatch(advice(), /Prepare an estimate/);
+    confirm(walk, 0);
+    assert.match(advice(), /crew|reschedule/i);
+    assert.doesNotMatch(advice(), /Prepare an estimate/);
+    confirm(crew, 0);
+    assert.match(advice(), /Prepare an estimate/);
+  } finally {
+    db.close();
+  }
+});

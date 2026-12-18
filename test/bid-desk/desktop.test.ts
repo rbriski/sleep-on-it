@@ -237,6 +237,25 @@ test("the packaged workflow handles profile-driven escalations and overlapping a
     assert.equal(job().activity.write?.done, 1);
     assert.equal(job().choice?.action, "Watch");
     assert.equal(job().draft?.cases.length, 3);
+
+    // A second answer must survive Stop without automatically starting another writer.
+    await send(crew.question, "No crew until May");
+    await send(area.question, "No");
+    assert.ok(job().refreshDraft);
+    const stopped = job().writing;
+    assert.ok(stopped);
+    await host.handle({ type: "stop", id });
+    await until(done);
+    assert.equal(job().draft?.run, stopped);
+    assert.ok(job().draftError);
+    assert.ok(!job().refreshDraft);
+    assert.equal(job().answers[area.question], "No");
+    await assert.rejects(host.handle({ type: "exportDraft", id }), /Update the draft/);
+    await assert.rejects(host.handle({ type: "discuss", id, question: "Why?" }), /draft/i);
+    await host.handle({ type: "draft", id });
+    await until(done);
+    assert.equal(job().draftError, undefined);
+    assert.equal(job().draft?.basis.answers[area.question], "No");
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
