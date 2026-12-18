@@ -519,3 +519,21 @@ test("a future service milestone does not hide a passed application deadline in 
   assert.match(html, /Deadline passed · Aug 14, 2026, 3:00 PM EST/);
   assert.doesNotMatch(html, /Remove snow stakes/);
 });
+
+test("a posting deadline stays on the listing without displacing the project name and progress", () => {
+  const s = { ...example(), demo: false },
+    j = s.jobs[0];
+  assert.ok(j.listing && s.search);
+  const name = "2027 Lighting and stage equipment supply contract";
+  const title = `BIDS ACCEPTED UNTIL 11 AM ON 12/22/26 for ${name}`;
+  j.title = title;
+  j.listing = { ...j.listing, title };
+  j.pending = "r";
+  const view = workflow(s, j);
+  assert.match(view, /<h1>2027 Lighting and stage equipment supply contract<\/h1>/);
+  const listing = discover({ ...s, search: { ...s.search, leads: [j.listing] } });
+  assert.ok(listing.includes(title));
+  assert.doesNotMatch(listing, /0 bids checked/);
+  j.title = "Our school bid";
+  assert.match(workflow(s, j), /<h1>Our school bid<\/h1>/);
+});
