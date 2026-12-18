@@ -129,9 +129,10 @@ importing historical proposals are deferred.
 
 Label supplier costs and internal estimates explicitly. Give the customer
 price in a separate sentence. For example, use “Our supplier cost is $8.
-The approved delivered rate is $12.” The Writer screens generated wording for
-copied amounts marked private or illustrative. It can replace them with
-`[pending]`. This check uses dollar amounts written with `$` or `USD`. It can
+The approved delivered rate is $12.” Bid Deck screens the Writer's
+instructions, specialist handoff and generated wording for copied amounts
+marked private or illustrative. It replaces them with `[pending]` and can
+also withhold a subtotal on the same line. Other clerks still see the inputs. This check uses dollar amounts written with `$` or `USD`. It can
 miss paraphrases, derived prices or other currencies. It preserves manual
 edits. Check every section, including wording you entered, before sharing.
 The exported working file still includes your answers under **Internal review**.

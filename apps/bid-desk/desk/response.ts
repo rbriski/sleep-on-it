@@ -333,9 +333,29 @@ export function customerCopy(b: Basis, text: string) {
         collect(clause);
     }
   }
-  return text.replace(money, (original, n: string) =>
-    withheld.has(value(n)) ? "[pending]" : original,
-  );
+  if (!withheld.size) return text;
+  // A price line can include both an unapproved monthly rate and its
+  // extension. Masking just the rate still discloses it through division.
+  // Preserve independently supplied figures such as a buyer's bid security.
+  const supplied = new Set<number>();
+  for (const s of [
+    b.business.pricing,
+    ...Object.values(b.answers),
+    ...b.evidence.map((e) => e.text),
+  ])
+    for (const [, n] of s.matchAll(money)) supplied.add(value(n));
+  return text
+    .split("\n")
+    .map((line) => {
+      const pending =
+        /\[pending\]/i.test(line) ||
+        [...line.matchAll(money)].some(([, n]) => withheld.has(value(n)));
+      if (!pending) return line;
+      return line.replace(money, (original, n: string) =>
+        withheld.has(value(n)) || !supplied.has(value(n)) ? "[pending]" : original,
+      );
+    })
+    .join("\n");
 }
 
 export function exportResponse(d: ResponseDraft) {
