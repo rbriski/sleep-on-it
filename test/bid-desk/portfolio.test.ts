@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Brief, partOf } from "../../apps/bid-desk/desk/brief.ts";
+import { eventTime, zoneFrom } from "../../apps/bid-desk/desk/deadlines.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import {
   decide,
@@ -10,6 +11,7 @@ import {
   nextEvent,
   reconcile,
 } from "../../apps/bid-desk/desk/portfolio.ts";
+import { dateLabel } from "../../apps/bid-desk/ui/review.ts";
 
 const first = {
   events: [
@@ -90,4 +92,73 @@ test("an uncertain location stays a cited question outside the confirmed school 
   assert.deepEqual(part.open, [
     { question: "Is the nursery separate?", why: "The count excludes it.", claimIds: ["b"] },
   ]);
+});
+
+test("a stated local deadline keeps its time zone through display and reminders", () => {
+  const source = "The proposal deadline is December 31, 2026, at 4:00 p.m. ET.";
+  const events = partOf(
+    "events",
+    { events: [{ name: "Proposals due", when: "2026-12-31 16:00", mandatory: true, claims: [1] }] },
+    [{ text: "Proposals due December 31 at 4.", quote: source, claimIds: ["deadline"] }],
+  ).events;
+  assert.ok(events);
+  const due = events[0];
+  assert.equal(due.zone, "ET");
+  assert.equal(dateLabel(due.when, due.zone), "Dec 31, 2026, 4:00 PM ET");
+  const b = { ...first, events };
+  assert.equal(nextEvent(b, "2026-12-31 12:59"), due);
+  assert.equal(nextEvent(b, "2026-12-31 13:01"), undefined);
+  const db = new Ledger(":memory:");
+  try {
+    assert.deepEqual(dueReminders(db, "late", b, Date.parse("2026-12-31T21:01Z"), 1), []);
+    assert.deepEqual(dueReminders(db, "on-time", b, Date.parse("2026-12-31T20:59Z"), 1), [due]);
+  } finally {
+    db.close();
+  }
+});
+
+test("a time without a verified zone asks for a check, and a date alone stays a date", () => {
+  const events = partOf(
+    "events",
+    {
+      events: [
+        { name: "Bid due", when: "2027-01-12 11:00", zone: "PT", claims: [1] },
+        { name: "Meeting", when: "2027-01-12", claims: [2] },
+        { name: "Another event", when: "2027-01-12 10:00", claims: [2] },
+        { name: "Conflicting times", when: "2027-01-12 11:00", claims: [2, 3] },
+      ],
+    },
+    [
+      { text: "Bid due at 11am", quote: "Deliver by 11:00 a.m. local time.", claimIds: ["a"] },
+      { text: "Meeting", quote: "Meet at 11 a.m. Central Time.", claimIds: ["b"] },
+      { text: "Another event", quote: "Bids due 11:00 AM PST", claimIds: ["c"] },
+    ],
+  ).events;
+  assert.deepEqual(
+    events?.map((e) => e.zone),
+    [undefined, undefined, undefined, undefined],
+  );
+  assert.match(dateLabel("2027-01-12 11:00"), /Verify time zone/);
+  assert.equal(dateLabel("2027-01-12"), "Jan 12, 2027");
+});
+
+test("deadlines with different zones sort by instant and follow summer and winter time", () => {
+  const zone = (when: string, quote: string) => zoneFrom(when, [quote]);
+  assert.equal(zone("2027-01-12 11:00", "Meeting starts at 11 a.m. Central Time."), "CT");
+  assert.equal(zone("2027-01-12 15:30", "Closes at 15:30 UTC."), "UTC");
+  assert.equal(
+    zone("2027-06-17 08:30", "The opening starts at 8:30 a.m. Pacific Daylight Time."),
+    "PDT",
+  );
+  assert.equal(zone("2027-01-12 11:00", "The CT office receives bids by 11:00."), undefined);
+  const event = first.events[0];
+  for (const day of ["2027-01-12", "2027-07-12"]) {
+    const east = { ...event, when: day + " 12:00", zone: "ET" };
+    const pac = { ...event, when: day + " 10:00", zone: "PT" };
+    const b = { ...first, events: [pac, east] };
+    assert.equal(nextEvent(b, day + " 08:55"), east);
+    assert.equal(nextEvent(b, day + " 09:05"), pac);
+  }
+  assert.equal(eventTime({ when: "2027-01-12 01:05", zone: "UTC" }), "2027-01-11 17:05");
+  assert.equal(eventTime({ when: "2027-07-12 01:05", zone: "UTC" }), "2027-07-11 18:05");
 });
