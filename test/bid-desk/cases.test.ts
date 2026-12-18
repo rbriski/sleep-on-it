@@ -262,3 +262,50 @@ test("new advice preserves recognizable decision labels and unaffected choices o
     db.close();
   }
 });
+
+test("the analyst's bidder choices replace hypothetical outcomes on the primary question", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 50);
+    const j = snapshot(db, true, false, true, false, 50).jobs[0];
+    assert.ok(j.draft);
+    const question = {
+      ...j.draft.cases[0],
+      question: "Make March a condition of our offer?",
+      primary: true,
+      opinion: undefined,
+      options: [{ answer: "DTID accepts March.", effect: "Start in March." }],
+    };
+    const base = beginDraft(j.title, "options", { ...j.draft.basis, questions: [question] });
+    const options = [
+      {
+        answer: "Propose March pending buyer approval",
+        effect: "Resolve the schedule before committing.",
+      },
+    ];
+    db.put("response", j.id, base);
+    db.createRun({ id: base.run, question: "March", createdMs: 50, deadlineMs: 1000, version: 1 });
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete() {
+          const item = {
+            ...j.draft?.cases[0].opinion,
+            index: 1,
+            level: "blocking",
+            sections: ["schedule"],
+            title: "Service start",
+            options,
+            sources: [1],
+          };
+          return { text: JSON.stringify({ items: [item] }), searches: 0, pages: [], costUsd: 0 };
+        },
+      },
+      () => 100,
+    );
+    await tasks.analyze({ runId: base.run, jobId: j.id, phase: "assess", section: "batch-0" });
+    assert.deepEqual(projected(db, j.id, base).cases[0].options, options);
+  } finally {
+    db.close();
+  }
+});

@@ -554,3 +554,31 @@ test("a posting deadline stays on the listing without displacing the project nam
   j.title = "Our school bid";
   assert.match(workflow(s, j), /<h1>Our school bid<\/h1>/);
 });
+
+test("proposing a start date cannot silently confirm the buyer's approval", () => {
+  const s = { ...example(), demo: false, connected: true },
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const q = j.draft.cases[0];
+  q.primary = true;
+  q.question = "Make a March start a condition of the offer?";
+  const action = {
+    answer: "Propose March subject to buyer approval",
+    effect: "Condition the start.",
+  };
+  q.options = [
+    "DTID accepts March commencement.",
+    "DTID requires February commencement.",
+    "The buyer has confirmed March.",
+    "Yes",
+    "No",
+  ].map((answer) => ({ answer, effect: "Review delivery." }));
+  const panel = () =>
+    workflow(s, j, "", q.question).split('id="decisions"')[1].split("</section>")[0];
+  assert.doesNotMatch(panel(), /data-action="branch"|DTID accepts|DTID requires/);
+  assert.match(panel(), /Record answer/);
+  q.options.push(action);
+  assert.match(panel(), /data-action="branch".+Propose March/);
+  q.opinion = undefined;
+  assert.doesNotMatch(panel(), /data-action="branch"/);
+});

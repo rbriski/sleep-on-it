@@ -517,7 +517,8 @@ test("withholding a monthly quote also keeps the derived subtotal out of the wri
       ...j.draft.basis,
       business: { ...j.draft.basis.business, pricing: "Hosting estimate $640 per month." },
       answers: {
-        Service: "Use a confirmed fictional quote of $640 for hosting and $180/month for alerts.",
+        Service:
+          "Use a confirmed fictional quote of $640 for hosting and $180/month for alerts. Includes 10,000 messages with no overages without approval.",
         Build: "Offer $88,000 for the build.",
       },
     };
@@ -551,6 +552,8 @@ test("withholding a monthly quote also keeps the derived subtotal out of the wri
     const out = projected(db, j.id, d);
     const pricing = out.sections.find((p) => p.id === "pricing");
     assert.match(pricing?.findings?.text ?? "", /\$15,360/);
+    assert.doesNotMatch(writer, /10,000 messages|no overages without approval/);
+    assert.ok(out.basis.answers.Service.includes("10,000 messages"));
     assert.equal(pricing?.status, "blocked");
     for (const copy of [
       writer,

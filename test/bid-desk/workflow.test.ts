@@ -447,3 +447,43 @@ test("a section with many decisions lists each stance and identifies the section
   assert.equal(rows.match(/>Blocking</g)?.length, 3);
   assert.match(draftPages(s, j), /aria-label="8 open decisions affecting Pricing"/);
 });
+
+test("a pause between section batches never marks partial writing or checking complete", () => {
+  const s = { ...example(), demo: false },
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  j.writing = "draft";
+  j.profileVersion = s.settings.revision;
+  j.draft.cases = [];
+  j.draft.sections = j.draft.sections.map((p, i) => ({
+    ...p,
+    text: "Previous copy",
+    status: i === 0 ? "checked" : i === 1 ? "checking" : i === 2 ? "writing" : "waiting",
+  }));
+  j.activity = {
+    write: { done: 2, running: 0, failed: 0, label: "" },
+    verify: { done: 1, running: 0, failed: 0, label: "" },
+  };
+  const total = j.draft.sections.length;
+  assert.ok(total > 2);
+  for (const [id, label] of [
+    ["write", `2 of ${total} written`],
+    ["verify", `1 of ${total} checked`],
+  ]) {
+    const step = stages(s, j).find((p) => p.id === id);
+    assert.equal(step?.status, "waiting");
+    assert.equal(step?.note, label);
+  }
+  j.writing = undefined;
+  assert.equal(stages(s, j).find((p) => p.id === "write")?.status, "attention");
+});
+
+test("a missing attachment is introduced as a gap, even for a document name alone", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.brief);
+  j.brief.coverage = "partial";
+  j.brief.gaps = [];
+  j.brief.missing = [{ document: "Drawings and details", where: "Attachment B", claimIds: [] }];
+  assert.match(workflow(s, j), /Could not verify.+Drawings and details/);
+});
