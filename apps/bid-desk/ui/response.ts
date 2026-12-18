@@ -192,7 +192,7 @@ export function review(s: State, j: Item) {
  }
  ${d?.audit?.length ? btn("See the final reviewer’s findings", "clerk", "audit", "link") : ""}
  ${j.choice ? `<p><b>${j.choice.review ? "Review your choice" : "Your decision"}</b> · ${esc(j.choice.why)}</p>` : ""}
- ${!j.error ? bidChoices(j) : ""}<small>These choices stay in Bid Deck. Nothing is submitted.</small></section>
+ ${!j.error ? bidChoices(j, s.now) : ""}<small>These choices stay in Bid Deck. Nothing is submitted.</small></section>
  ${!s.demo && d ? discussion(j, s) : ""}`;
 }
 function discussion(j: Item, s: State) {

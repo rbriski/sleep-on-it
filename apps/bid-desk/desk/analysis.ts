@@ -3,6 +3,7 @@ import { searchPages } from "../../../kit/clerks/search.ts";
 import type { ModelClient } from "../../../kit/model/model.ts";
 import { parseJson, stepsOn } from "../../../kit/steps/step.ts";
 import { batchSize, type DecisionCase } from "./cases.ts";
+import { pacific } from "./deadlines.ts";
 import { discoveryPrompt, documentsFor, rankLeads, type Search } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import { businessOf } from "./profile.ts";
@@ -246,7 +247,8 @@ export function analysisActivities(ledger: Ledger, model: ModelClient, now: () =
         },
         async (client) => {
           const b = base.basis;
-          const prompt = `${context(b, ledger)}
+          const prompt = `Review time: ${pacific(now())} PT. Compare dates using the stated zone. Distinguish the applicable submission deadline from optional routes, questions, opening and service dates. If the bid deadline has passed, advise against pursuing without evidence of an extension. If a mandatory visit has already happened, verify attendance or an allowed alternative. Never invent an extension or assume attendance.
+${context(b, ledger)}
 Bid decisions (check confirmed answers before treating as open): ${JSON.stringify(base.cases.map((c) => c.question))}`;
           async function ask<T>(task: string, shape: z.ZodType<T>) {
             const result = await client.complete({

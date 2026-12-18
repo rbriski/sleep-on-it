@@ -4,7 +4,7 @@ import type { Opinion } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { btn, esc, tag } from "./html.ts";
 import { icon } from "./icons.ts";
-import { incomplete, topic } from "./review.ts";
+import { bidDeadline, deadlinePassed, incomplete, topic } from "./review.ts";
 import { count } from "./stages.ts";
 
 export function evidence(j: Item, ids: string[], demo: boolean) {
@@ -25,7 +25,11 @@ export const headline = (action: string) =>
 function currentOpinion(j: Item) {
   if (j.draft && !j.draftError && !unapplied(j.draft, j.answers).length) return j.draft.opinion;
 }
-export function suggested(j: Item) {
+const elapsed =
+  "The submission deadline has passed. Verify a written extension before pursuing this bid.";
+function suggested(j: Item, now: string) {
+  if (j.brief && deadlinePassed(j.brief.events, now))
+    return currentOpinion(j)?.recommend === "Pass" ? "Pass" : "Watch";
   if (!j.brief || j.error || incomplete(j)) return "Watch";
   const recommendation = currentOpinion(j)?.recommend;
   if (recommendation === "Pass") return recommendation;
@@ -37,8 +41,9 @@ export function suggested(j: Item) {
   if (["review for estimate", "explore as a sub"].includes(advice.action)) return "Pursue";
   return "Watch";
 }
-export function decisionReason(j: Item, action: string) {
-  if (!j.brief || suggested(j) !== action) return "";
+export function decisionReason(j: Item, action: string, now: string) {
+  if (!j.brief || suggested(j, now) !== action) return "";
+  if (deadlinePassed(j.brief.events, now)) return elapsed;
   const a = recommendationFor(j.brief, j.answers);
   return (
     j.error
@@ -126,8 +131,8 @@ function paths(j: Item, q: DecisionCase, open: DecisionCase[]) {
  ${btn(q.options.length ? "Other answer" : "Record answer", "answer", q.question, q.options.length ? "" : "primary")}
  ${open.length > 1 ? btn("Next decision →", "nextCase", q.question, "link") : ""}</div>`;
 }
-export function bidChoices(j: Item) {
-  const pick = suggested(j);
+export function bidChoices(j: Item, now: string) {
+  const pick = suggested(j, now);
   return `<div class="buttons">${[pick, ...["Watch", "Pursue", "Pass"].filter((a) => a !== pick)].map((a) => btn(a === "Watch" ? "Watch for now" : a === "Pass" ? "Pass on bid" : "Pursue bid", "choice", a)).join("")}</div>`;
 }
 function byline(j: Item, c: DecisionCase) {
@@ -149,14 +154,25 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   const advice = recommendationFor(b, j.answers);
   const open = pending(j);
   const q = open.find((c) => c.question === focus) ?? (open[0] as DecisionCase | undefined);
-  const overall = currentOpinion(j);
+  const late = deadlinePassed(b.events, s.now);
+  const overall = late && currentOpinion(j)?.recommend !== "Pass" ? undefined : currentOpinion(j);
   const opinion = q ? q.opinion : overall;
   const answered = Object.keys(j.answers).length;
   const primary = q?.primary || !q;
-  const title = primary
-    ? opinion?.stance || headline(advice.action)
-    : q.opinion?.stance || "Wait for confirmation before committing";
-  const reason = q ? (q.primary ? advice.reason : q.why) : overall?.reason || advice.reason;
+  const title =
+    late && !q && !overall
+      ? "Verify an extension before pursuing"
+      : primary
+        ? opinion?.stance || headline(advice.action)
+        : q.opinion?.stance || "Wait for confirmation before committing";
+  const reason =
+    late && !q && !overall
+      ? elapsed
+      : q
+        ? q.primary
+          ? advice.reason
+          : q.why
+        : overall?.reason || advice.reason;
   const subtitle = q
     ? `${byline(j, q)} · ${q.title === q.question ? "Decision needed" : q.title}`
     : "Bid recommendation";
@@ -165,11 +181,13 @@ export function decisionPanel(j: Item, s: State, focus = "") {
     ? "Preliminary recommendation · Clerks are still checking this bid."
     : "";
   const context =
-    q && !primary
-      ? `<div class="recommendation">${preliminary || "Bid recommendation"} · <b>${esc(overall?.stance || headline(advice.action))}</b></div>`
-      : preliminary
-        ? `<div class="recommendation">${preliminary}</div>`
-        : "";
+    late && (q || overall)
+      ? `<div class="recommendation"><b>${elapsed}</b></div>`
+      : q && !primary
+        ? `<div class="recommendation">${preliminary || "Bid recommendation"} · <b>${esc(overall?.stance || headline(advice.action))}</b></div>`
+        : preliminary
+          ? `<div class="recommendation">${preliminary}</div>`
+          : "";
   const actions = q ? paths(j, q, open) : "";
   const attached =
     q?.sections.flatMap((id) => j.draft?.sections.find((p) => p.id === id)?.title ?? []) ?? [];
@@ -184,7 +202,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
  ${q && !q.opinion ? `<p><b>${esc(q.question)}</b></p>` : ""}
  ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
  ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
- ${deepDive(j, s, q, opinion)}
+ ${late && !q && !overall ? evidence(j, bidDeadline(b.events)?.claimIds ?? [], s.demo) : deepDive(j, s, q, opinion)}
  ${q && opinion ? `<p class="prompt"><b>${esc(q.question)}</b></p>` : ""}
  ${actions}
  </div></div></section>`;

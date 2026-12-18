@@ -1,5 +1,4 @@
 import type { Brief } from "../desk/brief.ts";
-import { eventTime } from "../desk/deadlines.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { decisionPanel, evidence, headline } from "./decision.ts";
 import { btn, empty, esc, tag, time } from "./html.ts";
@@ -7,6 +6,7 @@ import {
   basisLabels,
   bidDeadline,
   dateLabel,
+  deadlinePassed,
   displayLabel,
   incomplete,
   openQuestions,
@@ -69,9 +69,7 @@ function overview(j: Item, b: Brief, state: State) {
   const events: [string, typeof next][] = [["Bid deadline", due]];
   if (next && (next.name !== due?.name || next.when !== due.when))
     events.unshift(["Next event", next]);
-  const past =
-    due &&
-    (due.when.length === 10 ? due.when < state.now.slice(0, 10) : eventTime(due) < state.now);
+  const past = deadlinePassed(b.events, state.now);
   return `<section class="paper">
  <div class="lead"><div class="eyebrow">Document recommendation</div>
  <h2>${esc(headline(b.recommendation.action))}</h2><p>${esc(b.recommendation.reason)}</p>

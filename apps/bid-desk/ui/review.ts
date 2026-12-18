@@ -1,5 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
-import { timeSuffix } from "../desk/deadlines.ts";
+import { eventTime, timeSuffix } from "../desk/deadlines.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Item } from "../host/protocol.ts";
 
@@ -104,16 +104,27 @@ export const basisLabels = {
 
 export function bidDeadline(events: Brief["events"]) {
   const deadlines = events.filter((e) => {
-    const name = e.name.split(";")[0];
+    const name = e.name.split(";")[0].replace(/\s+(?:and|&) (?:public )?opening\b/i, "");
     return (
-      /\b(bids?|proposals?|submission)\b/i.test(name) &&
-      /\b(due|submit|submission|deadline|receipt|cutoff|received)\b/i.test(name) &&
-      !/opening|reading|prequal|questions?|clarif|walk|requests?|substitution|registration|protest|rfi|notice|intent|form|withdraw|attendance|advertis|award/i.test(
+      /\b(bids?|proposals?|submissions?|responses?|offers?|quotations?)\b/i.test(name) &&
+      /\b(due|submit|submission|deadline|receipt|cutoff|received|closing|accepted until)\b/i.test(
+        name,
+      ) &&
+      !/opening|reading|prequal|answers?|questions?|clarif|walk|requests?|substitution|registration|protest|rfi|notice|intent|form|withdraw|attendance|advertis|award/i.test(
         name,
       )
     );
   });
   return deadlines.length === 1 ? deadlines[0] : undefined;
+}
+export function deadlinePassed(events: Brief["events"], now: string) {
+  const due = bidDeadline(events);
+  if (!due || !/^\d{4}-\d\d-\d\d( \d\d:\d\d)?$/.test(due.when)) return false;
+  const clock = due.when.length === 10 ? `${due.when}T00:00` : due.when.replace(" ", "T");
+  const instant = new Date(`${clock}:00Z`);
+  if (!Number.isFinite(+instant) || instant.toISOString().slice(0, 16) !== clock) return false;
+  // An unstated time zone cannot establish closure within the same day.
+  return due.when.length === 10 || !due.zone ? due.when < now.slice(0, 10) : eventTime(due) < now;
 }
 export function topic(name: string) {
   if (/deadline|when|time|days? before|date\b|cutoff|due\b|site walk/i.test(name))

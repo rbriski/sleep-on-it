@@ -454,7 +454,7 @@ async function click(el: HTMLButtonElement) {
         });
       return;
     case "choice":
-      if (j) return choice(dialog, j, id);
+      if (j) return choice(dialog, j, id, state.now);
       return;
     case "answer":
       if (j) return answer(dialog, j, id);

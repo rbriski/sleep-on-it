@@ -96,7 +96,7 @@ export function packet(dialog: HTMLDialogElement, s: State, j?: Item, url = "") 
     j?.id,
   );
 }
-export function choice(dialog: HTMLDialogElement, j: Item, action: string) {
+export function choice(dialog: HTMLDialogElement, j: Item, action: string, now: string) {
   const basis =
     j.choice?.basis ?? (incomplete(j) ? "gaps" : pending(j).length ? "open" : "requirements");
   modal(
@@ -106,7 +106,9 @@ export function choice(dialog: HTMLDialogElement, j: Item, action: string) {
       area(
         "Reason for this decision",
         "reason",
-        j.choice?.action === action && !j.choice.review ? j.choice.why : decisionReason(j, action),
+        j.choice?.action === action && !j.choice.review
+          ? j.choice.why
+          : decisionReason(j, action, now),
       ) +
       `<label>Revisit when this changes<select name="basis">${Object.entries(basisLabels)
         .map(([k, v]) => `<option value="${k}" ${basis === k ? "selected" : ""}>${v}</option>`)
