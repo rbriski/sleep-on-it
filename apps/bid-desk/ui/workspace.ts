@@ -87,7 +87,9 @@ function sources(s: State, result?: Search) {
       const url = new URL(r.url);
       const state =
         r.status === "read"
-          ? count(r.added, "listing")
+          ? r.added
+            ? count(r.added, "listing")
+            : "No additional listings"
           : r.status === "failed"
             ? "Could not read"
             : result && !result.running
@@ -110,29 +112,87 @@ function sources(s: State, result?: Search) {
 function pipeline(result: Search | undefined, linked: Map<string, Item>) {
   const find = result?.running && result.phase !== "match";
   const match = result?.running && !find;
-  const n = result?.leads.filter((l) => l.match === "Likely").length ?? 0;
+  const complete = result && !result.running;
+  const leads = result?.leads ?? [];
+  const likely = leads.filter((l) => l.match === "Likely").length;
+  const byTitle = leads.filter((l) => l.assessed === false).length;
+  const other = leads.length - likely;
   const jobs = [...new Set(linked.values())];
   const checked = jobs.filter((j) => j.brief && !j.error && !j.pending).length;
   const checking = jobs.filter((j) => j.pending).length;
-  const step = (name: string, title: string, detail: string, live = false) =>
-    `<li class="${live ? "active" : ""}"><span>${name}</span><strong>${esc(title)}</strong><small>${esc(detail)}</small></li>`;
+  const failed = jobs.filter((j) => j.error && !j.pending).length;
+  const finder = find
+    ? result.phase === "web"
+      ? "Searching the web…"
+      : "Reading listings…"
+    : result
+      ? count(leads.length, "listing")
+      : "Find postings";
+  const fit = match
+    ? "Comparing listings…"
+    : find
+      ? "Waiting"
+      : complete
+        ? count(likely, "likely match", "likely matches")
+        : "Check fit";
+  const comparison = byTitle
+    ? byTitle === leads.length
+      ? "Based on titles only"
+      : `${byTitle} by title only`
+    : leads.some((l) => l.assessed)
+      ? "By work, region and role"
+      : "";
+  const detail = complete
+    ? [comparison, other && `${other} for review`].filter(Boolean).join(" · ") ||
+      "No listings to compare."
+    : "Compare the work, region and your role.";
+  const collector = result?.running
+    ? "Waiting"
+    : checking
+      ? `${count(checking, "bid")} in progress`
+      : checked
+        ? `${count(checked, "bid")} checked`
+        : failed
+          ? "Check interrupted"
+          : complete
+            ? leads.length
+              ? "Choose documents"
+              : "No documents"
+            : "Get documents";
+  const next = failed
+    ? `${count(failed, "interrupted check")}`
+    : checking
+      ? `${count(checked, "bid")} checked`
+      : checked
+        ? "Passed the PDFs to the Sorter."
+        : result?.auto && result.running
+          ? "Up to three matching PDFs."
+          : "Open selected PDFs for the Sorter.";
+  const step = (name: string, title: string, text: string, live = false) =>
+    `<li class="${live ? "active" : ""}"><span>${name}</span><strong>${esc(title)}</strong><small>${esc(text)}</small></li>`;
   return `<ol class="pipeline" aria-label="How bids reach the workflow" aria-live="polite">
-  ${step("Bid finder", find ? (result?.phase === "web" ? "Searching the web…" : "Reading listings…") : result ? count(result.leads.length, "listing") : "Find postings", !result ? "Read public pages and collect bid links." : find ? `${count(result.leads.length, "listing")} collected` : "Read public pages for bid links.", find)}
-  ${step("Matching clerk", match ? "Comparing listings…" : find ? "Waiting" : result ? count(n, "likely match", "likely matches") : "Check fit", result && !result.running ? `By work, region and role · ${result.leads.length - n} for review` : "Compare the work, region and your role.", match)}
-  ${step("Collector", checking ? `${count(checking, "bid")} in progress` : checked ? `${count(checked, "bid")} checked` : "Get documents", checking ? `${count(checked, "bid")} checked` : checked ? "Passed the PDFs to the Sorter." : "Open selected PDFs for the Sorter.", !!checking)}
+  ${step("Bid finder", finder, find ? `${count(leads.length, "listing")} collected` : "Read public pages for bid links.", find)}
+  ${step("Matching clerk", fit, detail, match)}
+  ${step("Collector", collector, next, !!checking)}
   </ol>`;
 }
 function row(s: State, lead: Lead, j?: Item) {
   const pdf = /\.pdf(?:[?#]|$)/i.test(lead.url);
   const open = j && pending(j).length;
-  const label = open ? `Review ${count(open, "decision")}` : "View workflow";
-  const title = s.demo && j?.brief ? j.brief.solicitation.district : new URL(lead.url).hostname;
+  const label =
+    j?.pending || j?.error || j?.stopped || !open
+      ? "View workflow"
+      : `Review ${count(open, "decision")}`;
+  const title = s.demo
+    ? (j?.brief?.solicitation.district ??
+      s.jobs.find((x) => x.listing?.origin === lead.origin)?.brief?.solicitation.district)
+    : undefined;
   const start = s.demo && j?.id === "sample-0";
   const ready = !s.demo && s.connected && s.configured;
   const check = ready ? btn(pdf ? "Check PDF" : "Add documents", "lead", lead.url) : "";
   return `<article class="lead-row"><div>
     ${tag(lead.match === "Likely" ? "Likely match" : "Needs review", lead.match === "Likely" ? "green" : "")}
-    <small>${esc(title)} · ${pdf ? "PDF" : "Posting"}${lead.assessed === false ? " · Title only" : ""}</small>
+    <small>${esc(title || new URL(lead.url).hostname)} · ${pdf ? "PDF" : "Posting"}${lead.assessed === false ? " · Title only" : ""}</small>
     <h3>${esc(lead.title)}</h3><p>${esc(lead.why)}</p>
   </div><div class="lead-actions">
     ${j ? btn(label, "job", j.id, start ? "primary" : "") : check}

@@ -70,7 +70,14 @@ function filter(box: HTMLInputElement) {
   const none = root.querySelector<HTMLElement>(".no-results");
   if (none) none.hidden = !buttons.every((b) => b.hidden);
 }
+function currentClerk() {
+  return (
+    root.querySelector<HTMLElement>(".node.running button[data-id=write]") ??
+    root.querySelector<HTMLElement>(".node.responding button, .node.running button")
+  );
+}
 function redraw(keep = false) {
+  const lastClerk = currentClerk()?.dataset.id;
   const before = document.activeElement;
   const active =
     before instanceof HTMLInputElement && before.type === "search" ? before : undefined;
@@ -145,6 +152,18 @@ function redraw(keep = false) {
       el.scrollTop = top;
       el.scrollLeft = left;
     }
+  }
+  // Never scroll the entire window when a clerk changes on a narrow screen.
+  const activeClerk = currentClerk();
+  const rail = root.querySelector(".rail");
+  if (
+    rail &&
+    rail.scrollWidth > rail.clientWidth &&
+    activeClerk &&
+    lastClerk !== activeClerk.dataset.id
+  ) {
+    const x = activeClerk.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    rail.scrollLeft += x - (rail.clientWidth - activeClerk.clientWidth) / 2;
   }
 }
 function closeReport() {

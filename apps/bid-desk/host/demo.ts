@@ -368,9 +368,7 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     p.findings = {
       label: labels[p.id],
       text: findings[p.id],
-      missing: unresolved.length
-        ? `Confirm ${unresolved.map((c) => c.title.toLowerCase()).join(" and ")}.`
-        : "",
+      missing: "",
       sources,
     };
     draft = revise(
@@ -383,7 +381,7 @@ export function demoDraft(db: Ledger, id: string, now: number) {
         references,
         reason: pending
           ? unresolved.length
-            ? `Waiting on ${unresolved.map((c) => c.title.toLowerCase()).join(" and ")}.`
+            ? `Waiting on ${unresolved.length} ${unresolved.length === 1 ? "decision" : "decisions"}.`
             : "Review the exception before committing."
           : status === "review"
             ? "Confirm before submitting."

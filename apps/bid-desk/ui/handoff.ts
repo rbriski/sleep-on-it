@@ -25,13 +25,17 @@ export function findings(j: Item, p: Part, demo: boolean) {
   ${evidence(j, sourceIds(j, f.sources), demo)}</div>`;
 }
 
+export function listingSource(j: Item) {
+  const lead = j.listing;
+  if (!lead) return `<p class="result">${esc(j.origin)}</p>`;
+  const kind = /\.pdf(?:[?#]|$)/i.test(lead.url) ? "Bid PDF" : "Posting";
+  return `<dl class="origin"><div><dt>${lead.origin === "Web search" ? "Search" : "Public listing page"}</dt><dd>${esc(lead.origin)}</dd></div>
+  <div><dt>${kind}</dt><dd>${esc(lead.url)}</dd></div></dl>`;
+}
+
 function assignment(j: Item, c: Stage) {
   const b = j.brief;
-  if (c.id === "find") {
-    const origin = j.listing?.origin ?? j.origin;
-    return `<div class="result"><b>${esc(j.listing?.title || j.title)}</b>
-      <p>${esc(origin)}</p>${j.listing ? `<small>${esc(j.listing.url)}</small>` : ""}</div>`;
-  }
+  if (c.id === "find") return listingSource(j);
   if (c.id === "match" && j.listing)
     return `<div class="result"><b>${j.listing.match === "Likely" ? "Likely match" : "Needs review"}${j.listing.assessed === false ? " · Title only" : ""}</b><p>${esc(j.listing.why)}</p></div>`;
   if (c.status === "running" || j.pending) {

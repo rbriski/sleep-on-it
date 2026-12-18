@@ -1,7 +1,7 @@
 import type { DecisionCase } from "../desk/cases.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { decisionPanel, selectedDecision } from "./decision.ts";
-import { handoff } from "./handoff.ts";
+import { handoff, listingSource } from "./handoff.ts";
 import { btn, esc, tag } from "./html.ts";
 import { icon } from "./icons.ts";
 import { draftPages, review } from "./response.ts";
@@ -53,7 +53,7 @@ function underway(j: Item, list: Stage[]) {
   return `<section class="progress"><div class="kicker">Document check</div><h2>${j.error ? "Check interrupted" : running.length ? `${count(running.length, "clerk")} working` : "Preparing the documents"}</h2>
  ${running.map((c) => `<div class="running-task">${icon("flow")}<b>${esc(c.name)}</b><span>${esc(c.note)}</span></div>`).join("")}
  <p>${j.error ? esc(j.error) : "Keep Bid Deck open. As the evidence is checked, the writer will start your response."}</p>
- <div class="buttons">${btn("Check documents", "tab", "files") + (j.pending ? btn("Stop check", "stop", j.id) : btn("Retry", "check", j.id))}</div></section>`;
+ <div class="buttons">${j.pending ? btn("Stop check", "stop", j.id) : btn("Retry", "check", j.id)}</div></section>`;
 }
 function header(j: Item) {
   const due = bidDeadline(j.brief?.events ?? []);
@@ -165,6 +165,7 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
     draft: draft
       ? {
           ...draft,
+          cases: [],
           sections: draft.sections.map((p, i) =>
             i < n
               ? p
@@ -182,7 +183,7 @@ function playback(s: State, j: Item, list: Stage[], frame: number, focus: string
   return `<div class="layout replay">${rail(s, visible, focus, preview)}<div class="board">
  <div class="callout clear"><div class="kicker">Fictional replay · ${frame + 1} of 6 · ${name}</div><h2>${title}</h2><p>${esc(body)}</p>
  <div class="buttons">${btn("Next", "advance", "", "primary") + btn(paused ? "Resume" : "Pause", "pause") + btn("Skip to decisions", "finish", "", "link")}</div></div>
- <div inert>${draftPages(s, preview)}</div></div></div>`;
+ ${frame === 0 ? listingSource(j) : `<div inert>${draftPages(s, preview)}</div>`}</div></div>`;
 }
 export function workflow(
   s: State,
