@@ -573,6 +573,10 @@ test("submission instructions and pricing tables belong to their own specialist 
     const j = snapshot(db, true, false, true, false, 100).jobs[0];
     assert.ok(j.draft);
     const d = beginDraft(j.title, "roles", j.draft.basis);
+    d.basis.evidence.push({
+      text: "Requirement · Include a cover letter and work plan.",
+      claimIds: d.basis.evidence[0].claimIds,
+    });
     db.put("response", j.id, d);
     db.createRun({ id: d.run, question: "Roles", createdMs: 100, deadlineMs: 1000, version: 1 });
     let prompt = "";
@@ -607,7 +611,65 @@ test("submission instructions and pricing tables belong to their own specialist 
           `${part.id} ${phase}`,
         );
         if (part.id !== "submission") assert.match(task, /leave .*submission/i);
+        if (phase === "write") {
+          assert.equal(/draft a short cover letter/i.test(task), part.id === "qualifications");
+          assert.equal(/propose a work plan/i.test(task), part.id === "scope");
+        }
       }
+  } finally {
+    db.close();
+  }
+});
+test("a condition in a clerk's warning can also go stale after an answer", async () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, 100);
+    const j = snapshot(db, true, false, true, false, 100).jobs[0];
+    assert.ok(j.draft);
+    const d = beginDraft(j.title, "gaps", j.draft.basis);
+    const question = "Can the work start earlier?";
+    d.cases = [{ ...j.draft.cases[0], question, sections: ["schedule"] }];
+    const scope = d.sections.find((p) => p.id === "scope");
+    const firm = d.sections.find((p) => p.id === "qualifications");
+    assert.ok(scope && firm);
+    scope.findings = {
+      text: "Staffing subject to client approval.",
+      missing: "Obtain written confirmation of February coverage.",
+      sources: [1],
+    };
+    firm.reason = "Check that the crew can start in February.";
+    db.put("response", j.id, d);
+    db.createRun({ id: d.run, question: "Gaps", createdMs: 100, deadlineMs: 2000, version: 1 });
+    let prompt = "";
+    const tasks = analysisActivities(
+      db,
+      {
+        async complete(r) {
+          prompt = r.prompt;
+          return {
+            text: JSON.stringify({
+              issues: [],
+              links: [
+                { decision: 1, section: "scope", quote: scope.findings?.missing },
+                { decision: 1, section: "qualifications", quote: firm.reason },
+              ],
+            }),
+            searches: 0,
+            pages: [],
+            costUsd: 0,
+          };
+        },
+      },
+      () => 120,
+    );
+    await tasks.analyze({ runId: d.run, jobId: j.id, phase: "audit" });
+    const out = projected(db, j.id, d);
+    assert.deepEqual(affected(out, { [question]: "Yes" }).sort(), [
+      "qualifications",
+      "schedule",
+      "scope",
+    ]);
+    assert.ok(prompt.includes(scope.findings.missing) && prompt.includes(firm.reason));
   } finally {
     db.close();
   }
