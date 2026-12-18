@@ -192,7 +192,7 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   const attached =
     q?.sections.flatMap((id) => j.draft?.sections.find((p) => p.id === id)?.title ?? []) ?? [];
   const blocking = open.filter((c) => c.level === "blocking").length;
-  const score = `<div class="toolbar decision-total"><h2>${open.length ? count(open.length, "open decision") : answered ? "Answers recorded" : "Recommendation"}</h2>
+  const score = `<div class="toolbar decision-total"><h2>${open.length ? count(open.length, "open decision") : answered ? "Decisions reviewed" : "Recommendation"}</h2>
  <div class="buttons">${blocking ? tag(`${blocking} blocking`, "amber") : ""}${answered ? btn(`${answered} answered`, "answers", "", "link") : ""}${btn("View draft ↓", "jump", "", "link")}</div></div>`;
   return `<section id="decisions">${score}${context}
  <div class="selection ${open.length > 3 ? "many" : ""}">

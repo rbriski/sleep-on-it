@@ -3,7 +3,15 @@ import type { Item, State } from "../host/protocol.ts";
 import { pending } from "./decision.ts";
 import { btn, esc, tag, time } from "./html.ts";
 import { icon, logo } from "./icons.ts";
-import { bidDeadline, dateLabel, deadlinePassed, displayLabel, guidance, inbox } from "./review.ts";
+import {
+  bidDeadline,
+  dateLabel,
+  deadlinePassed,
+  displayLabel,
+  guidance,
+  inbox,
+  projectName,
+} from "./review.ts";
 import { count } from "./stages.ts";
 
 export type Screen = "workflow" | "bids" | "find";
@@ -47,7 +55,7 @@ function listEntry(j: Item, now: string) {
     j.draft?.opinion?.stance ||
     guidance(j).title;
   return `<button class="record" type="button" data-action="job" data-id="${esc(j.id)}">
- <span><small>${esc(displayLabel(j.brief?.solicitation.district) || "Bid documents")}</small><strong>${esc(j.title)}</strong><small>${esc(detail)}</small></span>
+ <span><small>${esc(displayLabel(j.brief?.solicitation.district) || "Bid documents")}</small><strong>${esc(projectName(j))}</strong><small>${esc(detail)}</small></span>
  <span>${esc(note)}</span><span>${tag(status || summary, j.choice?.review || j.error || open.length ? "amber" : "")}<small>${status && summary}</small></span>${icon("next")}</button>`;
 }
 export function bids(s: State) {
@@ -168,7 +176,9 @@ function pipeline(result: Search | undefined, linked: Map<string, Item>) {
   const next = failed
     ? count(failed, "interrupted check")
     : checking
-      ? `${count(checked, "bid")} checked`
+      ? checked
+        ? `${count(checked, "bid")} checked`
+        : "Checking the selected documents."
       : checked
         ? "Passed the PDFs to the Sorter."
         : result?.auto && result.running

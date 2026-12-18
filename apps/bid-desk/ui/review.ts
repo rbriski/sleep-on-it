@@ -50,6 +50,15 @@ export const displayLabel = (s?: string) =>
   )
     ? ""
     : s?.replace(/\s*\(claims? [\d, ]+\)$/i, "").trim();
+export function projectName(j: Item) {
+  // Keep the advertised deadline on the listing. Only a checked date belongs
+  // beside the project name. Never shorten a name entered by the bidder.
+  if (j.title !== j.listing?.title) return j.title;
+  const match = j.title.match(
+    /^(?:sealed )?(?:bids?|proposals?) (?:accepted until|due|received until) .{0,48}?\d{1,2}[-/]\d{1,2}[-/]\d{2,4} for (.{6,})$/i,
+  );
+  return match?.[1] ?? j.title;
+}
 export function requestText(j: Item, q: Brief["open"][number]) {
   const b = j.brief;
   const project = [

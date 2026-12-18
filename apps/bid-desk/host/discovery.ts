@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Stack } from "../../../kit/stack/stack.ts";
-import { documentsFor, type Link, rankLeads, type Search } from "../desk/discovery.ts";
+import {
+  documentsFor,
+  documentTitle,
+  type Link,
+  rankLeads,
+  type Search,
+} from "../desk/discovery.ts";
 import type { Ledger } from "../desk/ledger.ts";
 import { type Job, keyFor, pacific } from "../desk/portfolio.ts";
 import { businessOf } from "../desk/profile.ts";
@@ -116,7 +122,11 @@ export function finder(
           title: lead.title,
           owner: "You",
           frequency: "once",
-          documents: files.map((file) => ({ ...file, key: keyFor(file.url) })),
+          documents: files.map(({ url }) => ({
+            url,
+            title: documentTitle(new URL(url)),
+            key: keyFor(url),
+          })),
         };
         db.put("job", key, job);
         void start(job);

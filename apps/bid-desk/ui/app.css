@@ -226,6 +226,10 @@ dialog header {
   padding: 21px 0 20px;
   gap: 18px;
 }
+.project .buttons {
+  flex-shrink: 0;
+  max-width: 100%;
+}
 .project small {
   font-size: 13px;
 }

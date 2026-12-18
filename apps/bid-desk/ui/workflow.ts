@@ -5,7 +5,7 @@ import { handoff, listingSource } from "./handoff.ts";
 import { btn, esc, tag } from "./html.ts";
 import { icon } from "./icons.ts";
 import { draftPages, review } from "./response.ts";
-import { bidDeadline, dateLabel, displayLabel, incomplete } from "./review.ts";
+import { bidDeadline, dateLabel, displayLabel, incomplete, projectName } from "./review.ts";
 import { count, type Stage, stages } from "./stages.ts";
 
 function clerk(c: Stage, focus: string, j?: Item, selected?: DecisionCase) {
@@ -83,7 +83,7 @@ function header(j: Item) {
   ].filter(Boolean);
   const event = due ?? j.event;
   return `<header class="project"><div><small>${esc(who.join("  /  ") || "Bid documents")}</small>
- <h1>${esc(j.title)}</h1>${event ? `<small>${due ? "Bid due" : esc(event.name)} · ${esc(dateLabel(event.when, event.zone))}</small>` : ""}</div>
+ <h1>${esc(projectName(j))}</h1>${event ? `<small>${due ? "Bid due" : esc(event.name)} · ${esc(dateLabel(event.when, event.zone))}</small>` : ""}</div>
  <div class="buttons"> ${j.brief && !j.pending ? btn("Bid details", "tab", "overview") : ""}${btn("Documents", "tab", "files")}</div></header>`;
 }
 function alerts(s: State, j: Item) {
