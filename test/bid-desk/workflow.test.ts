@@ -328,3 +328,35 @@ test("after a scope decision the final recommendation responds to a missed walk 
     db.close();
   }
 });
+
+test("live qualification, schedule and cost previews use the writer's rows without losing amounts or inventing dates", () => {
+  const s = { ...example(), demo: false };
+  const j = s.jobs[0];
+  assert.ok(j.draft);
+  const words: Record<string, string> = {
+    qualifications: "School contracts  3\nSafety review  Requested",
+    schedule: "Service starts  July 8\nHandover  Pending",
+    pricing: "Mobilization  3 × $500  $1,500\nRental  [pending]",
+  };
+  const html = draftPages(s, {
+    ...j,
+    draft: {
+      ...j.draft,
+      sections: j.draft.sections.map((p) => ({ ...p, text: words[p.id] ?? p.text })),
+    },
+  });
+  assert.match(html, /School contracts<\/span><b>3/);
+  assert.match(html, /Service starts<\/span><b>July 8/);
+  assert.match(html, /3 × \$500/);
+  assert.match(html, /\$1,500/);
+  assert.doesNotMatch(html, /AV installations|timeline t0/);
+});
+
+test("the replay identifies which specific obligation each active specialist is checking", () => {
+  const state = example();
+  const html = workflow(state, state.jobs[0], "", "", 3);
+  const note = (id: string) => html.split(`data-id="${id}" aria-expanded`)[1].split("</button>")[0];
+  assert.match(note("estimating"), /quote|wiring/i);
+  assert.match(note("terms"), /Addendum 1/);
+  assert.match(note("qualifications"), /site walk/i);
+});
