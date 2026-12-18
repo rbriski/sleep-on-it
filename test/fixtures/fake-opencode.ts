@@ -25,6 +25,27 @@ const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !
 const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
+  if (prompt.includes("Bid Deck / assess"))
+    return JSON.stringify({
+      stance: "Estimate the rigging",
+      opportunity: "Base scope matches",
+      risk: "Confirm timing",
+      unknown: "Crew dates",
+      reverse: "Pass if dates conflict",
+      alternatives: ["Wait for schedule"],
+      sources: [1],
+    });
+  if (prompt.includes("Bid Deck / verify"))
+    return JSON.stringify({ supported: true, complete: true, reason: "Matches scope." });
+  if (prompt.includes("Bid Deck / audit")) return JSON.stringify({ issues: ["Check timing."] });
+  if (prompt.includes("Bid Deck / discuss"))
+    return JSON.stringify({ answer: "Confirm crew dates before committing.", sources: [1] });
+  if (prompt.includes("Bid Deck / "))
+    return JSON.stringify({ text: "We will provide stage rigging.", missing: "", sources: [1] });
+  if (prompt.includes("Rank leads by work"))
+    return JSON.stringify({
+      matches: [{ index: 1, strong: true, why: "The listing names rigging." }],
+    });
   if (prompt.includes("topics a bid brief")) return '{"topics":["scope"]}';
   if (
     prompt.includes("The question you are reading for") &&

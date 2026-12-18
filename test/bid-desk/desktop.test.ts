@@ -118,6 +118,31 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     assert.equal(job.totals.pages, 1);
     assert.ok(job.totals.supported);
     assert.equal("backup" in host.state().settings, false);
+    const finish = async () => {
+      while (host.state().jobs[0].writing && Date.now() < end)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      const ready = host.state().jobs[0];
+      assert.equal(ready.draftError, undefined);
+      assert.ok(ready.draft?.opinion);
+      return ready.draft;
+    };
+    const response = await finish();
+    assert.equal(response.opinion?.stance, "Estimate the rigging");
+    assert.ok(response.sections.find((s) => s.id === "scope" && s.text.includes("stage rigging")));
+    assert.deepEqual(response.audit, ["Check timing."]);
+    await host.handle({
+      type: "edit",
+      section: "scope",
+      text: "My manual edit",
+      run: response.run,
+      id: job.id,
+    });
+    await host.handle({ type: "discuss", question: "Is the schedule confirmed?", id: job.id });
+    const discussion = await finish();
+    assert.match(discussion.comments[0].answer, /crew dates/);
+    await host.handle({ type: "draft", id: job.id });
+    const revised = await finish();
+    assert.equal(revised.sections.find((s) => s.id === "scope")?.text, "My manual edit");
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
