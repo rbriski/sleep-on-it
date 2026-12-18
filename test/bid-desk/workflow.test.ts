@@ -396,3 +396,17 @@ test("a single escalation shows distinct findings for the three highlighted spec
   assert.match(estimator, /Freight &lt;pending&gt;/);
   assert.doesNotMatch(estimator, /\$8,000/);
 });
+
+test("the selected decision stays first in the relevant clerk handoff even late in a long bid", () => {
+  const state = example();
+  const j = state.jobs.find((j) => j.id === "sample-2");
+  const issue = j?.draft?.cases.at(-1);
+  assert.ok(j && issue);
+  for (const clerk of ["scope", "qualifications", "assess"]) {
+    const rail = workflow(state, j, clerk, issue.question).split("</aside>")[0];
+    const links = [...rail.matchAll(/data-action="focusCase" data-id="([^"]+)"/g)];
+    assert.equal(links[0]?.[1], issue.question);
+    assert.ok(links.length <= 3);
+    assert.equal(links.filter(([, q]) => q === issue.question).length, 1);
+  }
+});
