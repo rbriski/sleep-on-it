@@ -7,7 +7,7 @@ import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
 import { seed } from "../../apps/bid-desk/host/demo.ts";
 import { finder } from "../../apps/bid-desk/host/discovery.ts";
 import { snapshot } from "../../apps/bid-desk/host/view.ts";
-import { draftPages, section } from "../../apps/bid-desk/ui/response.ts";
+import { draftPages, fullDraft, section } from "../../apps/bid-desk/ui/response.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
 import { bids, discover, top } from "../../apps/bid-desk/ui/workspace.ts";
 import type { Stack } from "../../kit/stack/stack.ts";
@@ -274,4 +274,26 @@ test("title-only matches and interrupted searches never claim a completed profil
   const saved = discover({ ...s, demo: false, connected: true, search: interrupted });
   assert.doesNotMatch(saved, /Reading listings…|Comparing listings…|By work, region and role/);
   assert.match(saved, /Interrupted/i);
+});
+
+test("the full draft preserves independent review notes without copying the decision queue", () => {
+  const s = example(),
+    j = s.jobs[0];
+  assert.ok(j.draft);
+  const html = fullDraft(j);
+  assert.match(html, /Sign the bid form before submission/);
+  assert.match(html, /open decisions affecting Pricing/);
+  for (const c of j.draft.cases) assert.ok(!html.includes(c.question));
+});
+
+test("the section view aligns every line of a quote including items past the card limit", () => {
+  const s = example(),
+    j = s.jobs[0];
+  const price = j.draft?.sections.find((p) => p.id === "pricing");
+  assert.ok(price);
+  const rows = Array.from({ length: 8 }, (_, i) => `Lot <${i}>  ${i + 1} units  $${i + 1}00`);
+  const html = section(s, j, { ...price, text: rows.join("\n") });
+  assert.match(html, /Lot &lt;7&gt;<\/span><b>8 units · \$800/);
+  assert.equal(html.match(/class="doc-row"/g)?.length, 8);
+  assert.doesNotMatch(html, /Lot <7>/);
 });
