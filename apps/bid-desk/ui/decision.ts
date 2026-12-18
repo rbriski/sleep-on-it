@@ -1,15 +1,11 @@
+import { type DecisionCase, enumerate, pendingCases } from "../desk/cases.ts";
 import { recommendationFor } from "../desk/decision.ts";
+import type { Opinion } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { btn, esc, tag } from "./html.ts";
-import {
-  basisLabels,
-  dateLabel,
-  displayLabel,
-  guidance,
-  inbox,
-  incomplete,
-  openQuestions,
-} from "./review.ts";
+import { icon } from "./icons.ts";
+import { incomplete, topic } from "./review.ts";
+import { count } from "./stages.ts";
 
 export function evidence(j: Item, ids: string[], demo: boolean) {
   const sources = ids.map((id) => ({ id, s: j.sources[id] })).filter(({ s }) => s);
@@ -47,71 +43,131 @@ export function decisionReason(j: Item, action: string) {
           : a.reason
   ).slice(0, 500);
 }
-function paths(items: ReturnType<typeof recommendationFor>["paths"]) {
-  return `<div class="paths">${items.map((p, i) => `<button type="button" data-action="branch" data-id="${i}">${esc(p.answer)}<small>→ ${esc(headline(p.action))}</small></button>`).join("")}</div>`;
+
+export function decisions(j: Item) {
+  return j.draft?.cases ?? (j.brief ? enumerate(j.brief) : []);
 }
-function choices(j: Item, primary: boolean) {
+export function pending(j: Item) {
+  return j.draft
+    ? pendingCases(j.draft, j.answers)
+    : decisions(j).filter((c) => !Object.hasOwn(j.answers, c.question));
+}
+export function selectedDecision(j: Item, focus: string) {
+  const open = pending(j);
+  return open.find((c) => c.question === focus) ?? open[0];
+}
+function caseList(open: DecisionCase[], current: DecisionCase) {
+  if (open.length <= 1) return "";
+  const button = (c: DecisionCase) =>
+    `<button type="button" data-action="case" data-id="${esc(c.question)}" title="${esc(c.question)}" aria-pressed="${current === c}" class="pick">${esc(c.title)}</button>`;
+  if (open.length <= 3)
+    return `<div class="decisions-short" aria-label="Open decisions">${open.map(button).join("")}</div>`;
+  return `<div class="index"><label class="search">${icon("search")}<input type="search" id="decision-search" aria-label="Find a decision" placeholder="Find a decision"></label>
+ <div class="issues">${(["blocking", "important"] as const)
+   .map((level) => {
+     const group = open.filter((c) => c.level === level);
+     return group.length
+       ? `<div class="impact"><strong>${level === "blocking" ? "Blocking" : "Other decisions"} · ${group.length}</strong>${group.map(button).join("")}</div>`
+       : "";
+   })
+   .join("")}<p class="no-results" hidden>No matching decisions.</p></div></div>`;
+}
+function reasoning(o: Opinion) {
+  return `<div class="tradeoffs">
+  <p><b>Opportunity</b> · ${esc(o.opportunity)}</p>
+  <p><b>Risk</b> · ${esc(o.risk)}</p>
+  <p><b>Change course if</b> · ${esc(o.reverse)}</p></div>`;
+}
+export function sourceIds(j: Item, sources: number[]) {
+  return [...new Set(sources.flatMap((n) => j.draft?.basis.evidence[n - 1]?.claimIds ?? []))];
+}
+function deepDive(j: Item, s: State, q: DecisionCase | undefined, o: Opinion | undefined) {
+  const ids = [
+    ...new Set([
+      ...(q?.claimIds ?? j.brief?.recommendation.claimIds ?? []),
+      ...sourceIds(j, o?.sources ?? []),
+    ]),
+  ];
+  const places = [
+    ...new Set(
+      ids.flatMap((id) =>
+        j.sources[id] ? [`${j.sources[id].title} · p. ${j.sources[id].page}`] : [],
+      ),
+    ),
+  ];
+  return `<details class="analysis"><summary>Evidence and alternatives${places.length ? ` · ${count(places.length, "citation")}` : ""}</summary>
+ ${q ? `<p><b>${esc(q.question)}</b></p><p>${esc(q.why)}</p>` : ""}
+ ${o ? `<p><b>Still unknown</b> · ${esc(o.unknown)}</p>${o.alternatives.map((a) => `<p>${esc(a)}</p>`).join("")}` : ""}
+ ${q?.options.map((a) => `<p><b>${esc(a.answer)}</b> · ${esc(a.effect)}</p>`).join("") ?? ""}
+ ${evidence(j, ids, s.demo)}${q ? btn("Copy question and source", "copyCase", q.question, "link") : ""}
+ </details>`;
+}
+function paths(j: Item, q: DecisionCase, open: DecisionCase[]) {
+  if (j.error || j.pending) return "";
+  return `<div class="buttons choices">${q.options.map((p, i) => `<button type="button" data-action="branch" title="${esc(p.effect)}" data-question="${esc(q.question)}" data-id="${i}" class="${i === 0 ? "primary" : ""}">${esc(p.answer)}</button>`).join("")}
+ ${btn(q.options.length ? "Other answer" : "Record answer", "answer", q.question, q.options.length ? "" : "primary")}
+ ${open.length > 1 ? btn("Next decision →", "nextCase", q.question, "link") : ""}</div>`;
+}
+export function bidChoices(j: Item) {
   const pick = suggested(j);
-  return `<div class="buttons">${[pick, ...["Watch", "Pursue", "Pass"].filter((a) => a !== pick)].map((a, n) => btn(a === "Watch" ? "Watch for now" : a === "Pass" ? "Pass on bid" : "Pursue bid", "choice", a, n === 0 && primary ? "primary" : "")).join("")}</div>`;
+  return `<div class="buttons">${[pick, ...["Watch", "Pursue", "Pass"].filter((a) => a !== pick)].map((a) => btn(a === "Watch" ? "Watch for now" : a === "Pass" ? "Pass on bid" : "Pursue bid", "choice", a)).join("")}</div>`;
 }
-export function decisionPanel(j: Item, state: State, done = false) {
+function byline(j: Item, c: DecisionCase) {
+  const id = j.draft?.sections.find((s) => s.id === c.sections[0])?.clerk;
+  if (c.title === "Crew availability" && j.brief?.made === "sample") return "Estimator";
+  return id
+    ? {
+        qualifications: "Qualifications",
+        terms: "Terms",
+        estimating: "Estimator",
+        scope: "Scope clerk",
+      }[id]
+    : topic(c.question);
+}
+
+export function decisionPanel(j: Item, s: State, focus = "") {
   const b = j.brief;
-  const choice = j.choice;
-  const next = inbox(state.jobs).find((job) => job.id !== j.id);
-  if (!b || j.pending) {
-    const step = guidance(j);
-    return `<section><h2>${esc(step.title)}</h2><p>${esc(j.doing || step.note)}</p>${btn("Open documents", "tab", "files")}</section>`;
-  }
-  const a = recommendationFor(b, j.answers);
-  const q = a.blocker;
-  const questions = openQuestions(j);
-  const routes = state.tasks.filter((t) => t.jobId === j.id && t.status === "open");
-  const pending = !!(q && !j.error);
-  const saved = choice && !choice.review && !j.changed;
-  const confirmed = a.answer && a.followed;
-  const headlineText = j.error
-    ? "Verify the failed check before deciding"
-    : a.answer && !confirmed
-      ? "Review the answer before committing"
-      : headline(a.action);
-  const context = [displayLabel(b.solicitation.district), displayLabel(b.solicitation.number)]
-    .filter(Boolean)
-    .join(" · ");
-  const note = j.error
-    ? "Last completed check"
-    : a.answer && !confirmed
-      ? "Original document recommendation"
+  if (!b || j.pending) return "";
+  const advice = recommendationFor(b, j.answers);
+  const open = pending(j);
+  const q = open.find((c) => c.question === focus) ?? (open[0] as DecisionCase | undefined);
+  const opinion = q ? q.opinion : j.draft?.opinion;
+  const answered = Object.keys(j.answers).length;
+  const primary = q?.primary || !q;
+  const title = primary
+    ? opinion?.stance || headline(advice.action)
+    : q.opinion?.stance || "Wait for confirmation before committing";
+  const reason = primary ? advice.reason : q.why;
+  const subtitle = q
+    ? `${byline(j, q)} · ${q.title === q.question ? "Decision needed" : q.title}`
+    : "Bid recommendation";
+  const context =
+    q && !primary
+      ? `<div class="recommendation"><b>${esc(headline(advice.action))}</b> · ${esc(advice.reason)}</div>`
       : "";
-  const resolved = done && saved;
-  return `<section class="decision">
- <header><div><strong>${esc(j.title)}</strong><small>${esc(context)}</small></div>
- ${j.event ? `<div class="deadline"><small>${esc(j.event.name.split(";")[0])}</small>${esc(dateLabel(j.event.when))} PT</div>` : ""}</header>
- ${choice ? `<div class="prior">${tag(choice.review ? "Reconsider" : j.changed ? "Changed" : "Saved", saved ? "" : "amber")} <b>${esc(choice.action)}</b>${choice.why === a.reason ? "" : ` · ${esc(choice.why)}`}<small>${esc(choice.owner)} · Revisit if ${esc(basisLabels[choice.basis].toLowerCase())} change.</small></div>` : ""}
- <div class="advice"><div class="eyebrow">${j.error ? "Check interrupted" : confirmed ? "Updated recommendation" : saved ? "Recommendation on file" : "AI recommendation"}</div>
- <h2>${esc(headlineText)}</h2>
- ${a.answer ? `<p><b>Your answer</b> · ${esc(a.answer)} ${!resolved && a.trigger ? btn("Edit", "answer", a.trigger.question, "link") : ""}</p>` : ""}
- <p>${note ? `<b>${note} · ${esc(headline(a.action))}</b> ` : ""}${esc(a.reason)}</p>
- ${!resolved && a.answer && a.paths.length ? `<details><summary>Change confirmed answer</summary>${paths(a.paths)}</details>` : ""}
- ${incomplete(j) ? `<div class="alert">${esc(j.error || b.gaps[0]?.problem || b.missing[0]?.document || "Some information is missing.")} ${btn("Check documents", "tab", "files", "link")}</div>` : ""}
- ${evidence(j, [...new Set([...b.recommendation.claimIds, ...(a.trigger?.claimIds ?? [])])], state.demo)}</div>
- ${
-   resolved
-     ? `<div class="ask"><b>${choice.action === "Watch" ? "Waiting for new information" : "Decision recorded"}</b><p>${choice.action === "Watch" && q ? "Return here when you have an answer." : "You can revisit this decision in Bid history."}</p><div class="buttons">${next ? btn("Next decision →", "job", next.id, "primary") : btn("Back to decisions", "nav", "Decisions", "primary")}${btn("Revisit", "tab", "decide")}</div></div>`
-     : `<div class="ask">
- ${
-   pending
-     ? `<div class="eyebrow">What needs your input</div><h3>${esc(q.question)}</h3>
- ${a.paths.length ? `<small>Choose only a confirmed answer. It updates the recommendation.</small>${paths(a.paths)}` : `<p>${esc(q.why)}</p>`}
- <div class="buttons">${btn("Copy question", "copy", String(questions.indexOf(q)), "link")}${btn(a.paths.length ? "Other answer" : "Record answer", "answer", q.question, "link")}${btn("Wait for reply", "choice", "Watch", "link")}</div>
- <details><summary>Decide without an answer</summary>${choices(j, false)}</details>`
-     : `<div class="eyebrow">${incomplete(j) ? "Verify before acting" : "Your call"}</div>
- <h3>${j.error ? "Keep this bid on hold?" : saved ? "Change your decision?" : "What should we do with this bid?"}</h3>
- ${choices(j, true)}<small>Internal decision only. Nothing is submitted or sent.</small>`
- }
- </div>`
- }
- <div class="handled"><b>Workflow</b> · ${j.files.length} document${j.files.length === 1 ? "" : "s"} on file · ${b.changes.length} change${b.changes.length === 1 ? "" : "s"} found
- ${routes.map((t) => `<span>${t.rule ? "Automatically assigned" : "Assigned"} to ${esc(t.action.to)}</span>`).join("")}
- <div>${btn("Supporting brief", "tab", "overview", "link")}${btn(`Questions (${questions.length})`, "tab", "questions", "link")}${btn("Documents", "tab", "files", "link")}</div></div>
- </section>`;
+  const actions = q ? paths(j, q, open) : "";
+  const attached =
+    q?.sections.flatMap((id) => j.draft?.sections.find((p) => p.id === id)?.title ?? []) ?? [];
+  const score = `<div class="toolbar decision-total"><h2>${open.length ? count(open.length, "open decision") : answered ? "Decisions reviewed" : "Recommendation"}</h2>
+ <div class="buttons">${open.length > 3 ? tag(`${open.filter((c) => c.level === "blocking").length} blocking`, "amber") : ""}${answered ? btn(`${answered} answered`, "answers", "", "link") : ""}${btn("View draft ↓", "jump", "", "link")}</div></div>`;
+  return `<section id="decisions">${score}${context}
+ <div class="selection ${open.length > 3 ? "many" : ""}">
+ ${q ? caseList(open, q) : ""}
+ <div class="callout ${q ? "" : "clear"}">
+ <div class="kicker">${esc(subtitle)}</div>
+ <h2>${esc(title)}</h2><p>${esc(reason)}</p>
+ ${opinion ? reasoning(opinion) : q ? `<p><b>Risk</b> · ${esc(primary ? q.why : "The response depends on an unconfirmed answer.")}</p><small>${j.writing ? "The decision analyst is weighing alternatives." : "No verified tradeoff analysis yet. Check the source before committing."}</small>` : ""}
+ ${attached.length ? `<small class="impact-note">Affects ${esc(attached.join(" · "))}</small>` : ""}
+ ${deepDive(j, s, q, opinion)}
+ ${actions}
+ </div></div></section>`;
+}
+export function answerHistory(j: Item) {
+  return decisions(j)
+    .filter((c) => Object.hasOwn(j.answers, c.question))
+    .map(
+      (c) =>
+        `<div class="line"><b>${esc(c.question)}</b><p>${esc(j.answers[c.question])}</p>${btn("Change answer", "answer", c.question, "link")}</div>`,
+    )
+    .join("");
 }

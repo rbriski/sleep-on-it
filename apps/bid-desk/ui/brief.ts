@@ -68,7 +68,7 @@ function overview(j: Item, b: Brief, state: State) {
     events.unshift(["Next event", next]);
   const past =
     due && (due.when.length === 10 ? due.when < state.now.slice(0, 10) : due.when < state.now);
-  return `<section class="sheet">
+  return `<section class="paper">
  <div class="lead"><div class="eyebrow">Document recommendation</div>
  <h2>${esc(b.recommendation.action)}</h2><p>${esc(b.recommendation.reason)}</p>
  ${source(b.recommendation.claimIds)}
@@ -96,8 +96,8 @@ function questions(j: Item, b: Brief, state: State, index: number) {
   const i = index < remaining.length ? index : 0;
   const q = remaining[i];
   const answered = b.open.filter((one) => Object.hasOwn(j.answers, one.question));
-  const tasks = state.tasks.filter((t) => t.jobId === j.id);
-  return `<section class="sheet"><div class="lead">
+
+  return `<section class="paper"><div class="lead">
  ${
    q
      ? `<header><div class="eyebrow">${topic(q.question)} · ${i + 1} of ${remaining.length} open</div>${remaining.length > 1 ? btn("Next question →", "question", String((i + 1) % remaining.length), "link") : ""}</header>
@@ -109,18 +109,12 @@ function questions(j: Item, b: Brief, state: State, index: number) {
  </div><div class="next">These questions support the recommendation. You can decide without answering every one. ${btn("Back to recommendation", "tab", "decide")}</div></section>
  ${remaining.length > 1 ? questionGroups(remaining) : ""}
  ${answered.length ? `<section><h2>Answers from your team</h2>${answered.map((one) => `<div class="line"><b>${esc(one.question)}</b><p>${esc(j.answers[one.question])}</p>${btn("Edit answer", "answer", one.question, "link")}</div>`).join("")}</section>` : ""}
- ${
-   tasks.length || j.situations.length
-     ? `<section><h2>Internal review</h2><p>Track who is checking the cost. Assigning someone leaves the question open.</p>
- ${tasks.map((t) => `<p>${esc(t.action.to)} · ${esc(t.status)} ${t.rule ? esc(`Assigned by rule approved by ${t.rule.approver}`) : ""} ${t.rule && t.status === "open" ? btn("Override", "override", t.id) : ""}</p>`).join("")}
- ${j.situations.map((s, k) => `<div class="line">${esc(s.facts.work === "power" ? "Electrical connections" : s.facts.work)} ${btn("Assign review", "assign", String(k), "link")}</div>`).join("")}</section>`
-     : ""
- }`;
+`;
 }
 
 function files(j: Item, state: State) {
   const b = j.brief;
-  return `<section><header><h2>Bid documents</h2>${state.demo ? "" : j.pending ? btn("Stop check", "stop", j.id) : `<div>${btn("Add documents", "packet", j.id, "primary")}${btn("Check again", "check", j.id)}</div>`}</header>
+  return `<section><header><h2>Bid documents</h2>${state.demo ? "" : j.pending || j.writing ? btn("Stop check", "stop", j.id) : `<div>${btn("Add documents", "packet", j.id, "primary")}${btn("Check again", "check", j.id)}</div>`}</header>
  ${b?.gaps.map((g) => `<p class="alert">${esc(g.file)} · ${esc(g.problem)}</p>`).join("") ?? ""}
  ${b?.missing.map((m) => `<div class="line"><b>Find this document</b><p>${esc(m.document)} ${esc(m.where)}</p>${evidence(j, m.claimIds, state.demo)}</div>`).join("") ?? ""}
  ${j.files.map((f) => `<div class="line">${state.demo ? esc(f.title) : btn(f.title, "file", f.id, "link")} · ${esc(f.status)} · ${f.pages} pages · ${time(f.fetchedMs)}<small>${esc(f.supplied ? "Attached locally" : f.url)}</small></div>`).join("")}
@@ -128,7 +122,7 @@ function files(j: Item, state: State) {
  ${b && !j.pending ? btn("Back to recommendation", "tab", "decide", "link") : ""}</section>
  <section><h2>Check history</h2><p>${esc(b?.coverage)} · ${j.steps} steps · ${esc(j.frequency)}</p>
  <p>Last attempt ${time(j.last)} · Last success ${time(j.success)} · Next ${j.next && !j.stopped ? time(j.next) : "Manual"}</p>
- ${state.demo || j.pending ? "" : btn("Edit schedule", "packet", j.id) + btn(j.stopped ? "Restore" : "Archive", j.stopped ? "restore" : "archive", j.id)}</section>`;
+ ${state.demo || j.pending || j.writing ? "" : btn("Edit schedule", "packet", j.id) + btn(j.stopped ? "Restore" : "Archive", j.stopped ? "restore" : "archive", j.id)}</section>`;
 }
 export function detail(
   j: Item,
@@ -136,15 +130,15 @@ export function detail(
   page: string,
   tab: Tab,
   index: number,
-  done: boolean,
+  _done: boolean,
 ) {
   const b = j.brief;
   const active = j.pending || !b ? "files" : tab;
   if (active === "decide")
-    return `<header>${btn(`← ${page}`, "back", "", "link")}${btn("Export brief", "export", j.id)}</header>${decisionPanel(j, state, done)}`;
+    return `<header>${btn(`← ${page}`, "back", "", "link")}${btn("Export brief", "export", j.id)}</header>${decisionPanel(j, state)}`;
   return (
     `<header class="project">` +
-    `${btn(`← ${page}`, "back", "", "link")}<h1>${esc(j.title)}</h1>${b ? btn("Export brief", "export", j.id) : ""}</header><p>${esc([displayLabel(b?.solicitation.district), displayLabel(b?.solicitation.number), j.owner].filter(Boolean).join(" · "))}</p>
+    `${btn(`← ${page}`, "back", "", "link")}<h1>${esc(j.title)}</h1>${b ? btn("Export brief", "export", j.id) : ""}</header><p>${esc([displayLabel(b?.solicitation.district), displayLabel(b?.solicitation.number)].filter(Boolean).join(" · "))}</p>
  ${j.pending ? `<p class="alert">Checking documents · ${j.steps} steps · ${esc(j.doing)}. Keep Bid Deck open.</p>` : ""}
  ${j.error ? `<p class="alert">${esc(j.error)} Any earlier results may be out of date.</p>` : ""}
  ${

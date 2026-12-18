@@ -72,6 +72,18 @@ else {
   });
   void app.whenReady().then(() => {
     mkdirSync(files, { recursive: true, mode: 0o700 });
+    ipcMain.handle("deck:profile", async (event) => {
+      if (!trusted(event)) throw Error("Select a business profile from Bid Deck.");
+      const result = await dialog.showOpenDialog({
+        properties: ["openFile"],
+        filters: [{ name: "Business profile", extensions: ["json"] }],
+      });
+      const path = result.filePaths[0];
+      if (!path || result.canceled) return;
+      if (!/\.json$/i.test(path) || (await stat(path)).size > 250000)
+        throw Error("Choose a JSON profile under 250 KB.");
+      return (await readFile(path, "utf8")).replace(/^\uFEFF/, "");
+    });
     ipcMain.handle("deck:copy", (event, text: unknown) => {
       if (!trusted(event) || typeof text !== "string" || text.length > 100000)
         throw Error("Could not copy this question.");
@@ -98,7 +110,12 @@ else {
             ? tool("opencode")
             : join(root, "node_modules/opencode-ai/bin/opencode.exe"),
         },
-        codex: { command: win ? join(bin, "codex/bin/codex.exe") : tool("codex") },
+        codex: app.isPackaged
+          ? { command: win ? join(bin, "codex/bin/codex.exe") : tool("codex") }
+          : {
+              command: process.env.npm_node_execpath ?? "node",
+              leadingArgs: [join(root, "node_modules/@openai/codex/bin/codex.js")],
+            },
       },
       {
         open: async (url) => {
