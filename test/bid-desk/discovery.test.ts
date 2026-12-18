@@ -12,13 +12,13 @@ const p = { ...exampleBusiness, offers: ["Website services"] };
 test("three Download RFP buttons keep their project names and separate document links", () => {
   const links = boardLinks(board, [
     { url: website, title: "Download RFP", heading: "RFP – Website services" },
-    { url: website + "#page=2", title: "Download RFP" },
-    { url: board + "/rebranding.pdf", title: "Download RFP", heading: "RFP – Rebranding" },
-    { url: board + "/social-media.pdf", title: "Download RFP", heading: "RFP – Social media" },
-    { url: board + "#main", title: "Skip to main content" },
-    { url: board + "?oc_lang=es", title: "Spanish" },
-    { url: board + "/Deputy_Director_Job_Posting.pdf", title: "Download Application" },
-    { url: board + "/public-meeting-agenda.pdf", title: "Public meeting agenda" },
+    { url: `${website}#page=2`, title: "Download RFP" },
+    { url: `${board}/rebranding.pdf`, title: "Download RFP", heading: "RFP – Rebranding" },
+    { url: `${board}/social-media.pdf`, title: "Download RFP", heading: "RFP – Social media" },
+    { url: `${board}#main`, title: "Skip to main content" },
+    { url: `${board}?oc_lang=es`, title: "Spanish" },
+    { url: `${board}/Deputy_Director_Job_Posting.pdf`, title: "Download Application" },
+    { url: `${board}/public-meeting-agenda.pdf`, title: "Public meeting agenda" },
   ]);
   const leads = rankLeads(p, links, board);
   assert.equal(links.length, 3);
@@ -33,9 +33,9 @@ test("three Download RFP buttons keep their project names and separate document 
 test("keep addendum numbers, specific titles and distinct bid IDs, use a readable filename without a heading", () => {
   const links = boardLinks(board, [
     { url: website, title: "Click here" },
-    { url: board + "/documents/add1.pdf", title: "Addendum 1", heading: "RFP – Website services" },
-    { url: board + "?id=123", title: "Network equipment RFQ" },
-    { url: board + "?id=124", title: "IFB for roof replacement" },
+    { url: `${board}/documents/add1.pdf`, title: "Addendum 1", heading: "RFP – Website services" },
+    { url: `${board}?id=123`, title: "Network equipment RFQ" },
+    { url: `${board}?id=124`, title: "IFB for roof replacement" },
     { url: "https://buyer.example/solicitations/2027", title: "Campus renewal" },
     { url: "https://buyer.example/rfq/42", title: "Invitation for quotes" },
     { url: "https://buyer.example/bid%zz.pdf", title: "" },
@@ -56,7 +56,7 @@ test("the Matching clerk sees the posting name, domain and date but no link para
     const runId = "live-shape";
     const leads = rankLeads(
       p,
-      [{ title: "Download RFP", url: website + "?ref=PRIVATE-SOURCE" }],
+      [{ title: "Download RFP", url: `${website}?ref=PRIVATE-SOURCE` }],
       board,
     );
     db.put<Search>("search", "latest", { id: runId, at: 10, running: true, leads, errors: [] });

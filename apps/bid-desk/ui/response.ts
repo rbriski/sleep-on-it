@@ -75,7 +75,7 @@ function preview(p: Part, j: Item, demo: boolean) {
     );
   if (demo && p.id === "schedule")
     return (
-      `<span class="doc-row lead-date">Site walk<b>${esc(dateLabel(j.brief?.events[0]?.when ?? ""))}</b></span>` +
+      `<span class="doc-row lead-date">Site walk<b>${esc(dateLabel(j.brief?.events[0]?.when ?? "", j.brief?.events[0]?.zone))}</b></span>` +
       ["Order", "Install", "Test"]
         .map(
           (t, i) => `<span class="doc-row">${t}<span class="timeline t${i}"><i></i></span></span>`,

@@ -1,4 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
+import { timeSuffix } from "../desk/deadlines.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Item } from "../host/protocol.ts";
 
@@ -72,17 +73,19 @@ export function requestText(j: Item, q: Brief["open"][number]) {
     .filter(Boolean)
     .join("\n\n");
 }
-export function dateLabel(when: string) {
+export function dateLabel(when: string, zone?: string) {
   if (!/^\d{4}-\d\d-\d\d( \d\d:\d\d)?$/.test(when)) return when;
   const d = new Date(`${when.replace(" ", "T") + (when.length === 10 ? "T12:00" : "")}:00Z`);
   if (!Number.isFinite(+d)) return when;
-  return d.toLocaleString("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    ...(when.length === 10 ? {} : { hour: "numeric", minute: "2-digit" }),
-  });
+  return (
+    d.toLocaleString("en-US", {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      ...(when.length === 10 ? {} : { hour: "numeric", minute: "2-digit" }),
+    }) + timeSuffix({ when, zone })
+  );
 }
 export const basisLabels = {
   requirements: "Bid requirements",

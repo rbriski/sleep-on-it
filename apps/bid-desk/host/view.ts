@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { projected } from "../desk/analysis.ts";
 import type { Brief } from "../desk/brief.ts";
 import { questionSet } from "../desk/cases.ts";
+import { eventTime, zoneFrom } from "../desk/deadlines.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Search } from "../desk/discovery.ts";
 import { demoProfile, type Ledger } from "../desk/ledger.ts";
@@ -21,7 +22,18 @@ export const initial: Settings = {
 };
 export function read(db: Ledger, id?: string): Brief | undefined {
   const text = id && db.brief(id);
-  return text ? JSON.parse(text) : undefined;
+  if (!text) return;
+  const brief = JSON.parse(text) as Brief;
+  // Older runs stored local clock times without the zone.
+  for (const event of brief.events) {
+    if (event.zone || event.when.length !== 16) continue;
+    const zone = zoneFrom(
+      event.when,
+      event.claimIds.map((id) => db.claim(id)?.quote ?? ""),
+    );
+    if (zone) event.zone = zone;
+  }
+  return brief;
 }
 export function situations(db: Ledger, id: string) {
   const demo = db.get<Situation>("sampleSituation", id);
@@ -147,7 +159,7 @@ export function snapshot(
     .sort(
       (a, b) =>
         Number(!!a.stopped) - Number(!!b.stopped) ||
-        (a.event?.when ?? "z").localeCompare(b.event?.when ?? "z"),
+        (a.event ? eventTime(a.event) : "z").localeCompare(b.event ? eventTime(b.event) : "z"),
     );
   const policy = new Policy(db);
   const cases = jobs.flatMap((j) => j.situations.map((situation) => ({ jobId: j.id, situation })));

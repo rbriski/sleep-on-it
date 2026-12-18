@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Brief } from "./brief.ts";
+import { eventTime, pacific } from "./deadlines.ts";
 import type { Lead } from "./discovery.ts";
 import type { Ledger } from "./ledger.ts";
 import type { DocumentRef } from "./types.ts";
@@ -61,16 +62,7 @@ export function keyFor(link: string) {
   url.hash = "";
   return createHash("sha256").update(url.href).digest("hex");
 }
-const clock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Los_Angeles",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-export const pacific = (at: number) => clock.format(at);
+export { pacific };
 export function nextCheck(now: number, freq: Frequency) {
   if (freq === "once") return;
   if (freq === "four hours") return now + 4 * 3600000;
@@ -84,11 +76,14 @@ export function nextEvent(brief: Brief | undefined, date: string) {
     .filter(
       (e) =>
         /^\d{4}-\d{2}-\d{2}/.test(e.when) &&
-        e.when.slice(0, 10) >= date.slice(0, 10) &&
-        (e.when.length === 10 || e.when >= date) &&
+        eventTime(e).slice(0, 10) >= date.slice(0, 10) &&
+        (e.when.length === 10 || eventTime(e) >= date) &&
         !/document issued/i.test(e.name),
     )
-    .sort((a, b) => a.when.localeCompare(b.when) || Number(b.mandatory) - Number(a.mandatory))[0];
+    .sort(
+      (a, b) =>
+        eventTime(a).localeCompare(eventTime(b)) || Number(b.mandatory) - Number(a.mandatory),
+    )[0];
 }
 function signature(brief: Brief, key: Basis) {
   const facts = (brief[key] ?? [])
@@ -145,9 +140,9 @@ export function dueReminders(db: Ledger, id: string, brief: Brief, at: number, l
     .toISOString()
     .slice(0, 10);
   return brief.events.filter((event) => {
-    if (!nextEvent({ ...brief, events: [event] }, now) || event.when.slice(0, 10) > through)
+    if (!nextEvent({ ...brief, events: [event] }, now) || eventTime(event).slice(0, 10) > through)
       return false;
-    const key = JSON.stringify([id, event.when, event.name.trim().toLowerCase()]);
+    const key = JSON.stringify([id, eventTime(event), event.name.trim().toLowerCase()]);
     if (db.get("reminder", key)) return false;
     db.put("reminder", key, true);
     return true;

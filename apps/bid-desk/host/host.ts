@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isConnected, signIn, signOut } from "../../../kit/model/opencode.ts";
 import { type StackDeps, startStack } from "../../../kit/stack/stack.ts";
 import { questionSet, unapplied } from "../desk/cases.ts";
+import { timeSuffix } from "../desk/deadlines.ts";
 import type { Search } from "../desk/discovery.ts";
 import { Ledger } from "../desk/ledger.ts";
 import { Policy } from "../desk/policy.ts";
@@ -184,7 +185,7 @@ export async function start(deps: StackDeps, shell: Shell) {
         const brief = read(real, j.run);
         if (!brief) continue;
         for (const event of dueReminders(real, j.id, brief, Date.now(), settings.lead)) {
-          shell.notify(j.title, `${event.name} · ${event.when} Pacific`);
+          shell.notify(j.title, `${event.name} · ${event.when}${timeSuffix(event)}`);
         }
       }
     if (busy) return;

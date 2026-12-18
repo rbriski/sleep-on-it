@@ -44,8 +44,8 @@ export function seed(db: Ledger, now: number) {
     const quotes = [
       `${district} requests proposals for ${title} at ${site}.`,
       `Base bid includes ${trade} at ${site}.`,
-      `Attendance at the site walk on ${day(n - 3)} at 09:00 is mandatory for prime bidders.`,
-      `Submit the bid by ${day(12 + n)} at 14:00. Acknowledge Addendum 1.`,
+      `Attendance at the site walk on ${day(n - 3)} at 09:00 PT is mandatory for prime bidders.`,
+      `Submit the bid by ${day(12 + n)} at 14:00 PT. Acknowledge Addendum 1.`,
       `Addendum 1. Delete “Owner shall supply power to the ${equipment}.” Replace with “The Contractor shall furnish and install all electrical connections to the ${equipment}.”`,
     ];
     if (n === 2) quotes.push(...lighting.map((x) => x.clause));
@@ -105,10 +105,17 @@ export function seed(db: Ledger, now: number) {
         {
           name: "Site walk for prime bidders",
           when: `${day(n - 3)} 09:00`,
+          zone: "PT",
           mandatory: true,
           claimIds: ids[2],
         },
-        { name: "Bid due", when: `${day(12 + n)} 14:00`, mandatory: true, claimIds: ids[3] },
+        {
+          name: "Bid due",
+          when: `${day(12 + n)} 14:00`,
+          zone: "PT",
+          mandatory: true,
+          claimIds: ids[3],
+        },
       ],
       requirements: [
         ...(n === 2

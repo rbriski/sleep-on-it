@@ -153,11 +153,11 @@ test("deadlines with different zones sort by instant and follow summer and winte
   assert.equal(zone("2027-01-12 11:00", "The CT office receives bids by 11:00."), undefined);
   const event = first.events[0];
   for (const day of ["2027-01-12", "2027-07-12"]) {
-    const east = { ...event, when: day + " 12:00", zone: "ET" };
-    const pac = { ...event, when: day + " 10:00", zone: "PT" };
+    const east = { ...event, when: `${day} 12:00`, zone: "ET" };
+    const pac = { ...event, when: `${day} 10:00`, zone: "PT" };
     const b = { ...first, events: [pac, east] };
-    assert.equal(nextEvent(b, day + " 08:55"), east);
-    assert.equal(nextEvent(b, day + " 09:05"), pac);
+    assert.equal(nextEvent(b, `${day} 08:55`), east);
+    assert.equal(nextEvent(b, `${day} 09:05`), pac);
   }
   assert.equal(eventTime({ when: "2027-01-12 01:05", zone: "UTC" }), "2027-01-11 17:05");
   assert.equal(eventTime({ when: "2027-07-12 01:05", zone: "UTC" }), "2027-07-11 18:05");

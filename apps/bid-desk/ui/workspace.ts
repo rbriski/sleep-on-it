@@ -32,7 +32,7 @@ function listEntry(j: Item) {
             ? "Drafting"
             : j.choice?.action || (open.length ? "" : "Reviewed");
   const summary = open.length ? count(open.length, "open decision") : "";
-  const detail = j.event ? `${j.event.name} · ${dateLabel(j.event.when)}` : "";
+  const detail = j.event ? `${j.event.name} · ${dateLabel(j.event.when, j.event.zone)}` : "";
   const note =
     j.error ||
     j.draftError ||

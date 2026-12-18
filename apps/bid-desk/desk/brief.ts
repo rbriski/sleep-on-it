@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zoneFrom } from "./deadlines.ts";
 import type { Change, ClaimRow, FileVersion } from "./ledger.ts";
 import type { Routing } from "./policy.ts";
 import type { Section } from "./types.ts";
@@ -75,7 +76,7 @@ export interface Brief {
   solicitation: Sourced<Reply["solicitation"]>;
   sites: Sourced<Reply["sites"][number]>[];
   scope: Sourced<Reply["scope"][number]>[];
-  events: Sourced<Reply["events"][number]>[];
+  events: (Sourced<Reply["events"][number]> & { zone?: string })[];
   requirements: Sourced<Reply["requirements"][number]>[];
   changes: Sourced<Reply["changes"][number]>[];
   open: Sourced<Reply["open"][number]>[];
@@ -126,7 +127,15 @@ function sourced(
       : { district: "", number: "", title: "", claimIds: [] },
     sites: keep(reply.sites),
     scope: keep(reply.scope),
-    events: keep(reply.events),
+    events: keep(reply.events).map((event) => {
+      const zone = zoneFrom(
+        event.when,
+        evidence.flatMap((e) =>
+          e.quote && e.claimIds.some((id) => event.claimIds.includes(id)) ? [e.quote] : [],
+        ),
+      );
+      return zone ? { ...event, zone } : event;
+    }),
     requirements: keep(reply.requirements),
     changes: keep(reply.changes),
     open: keep(reply.open),
@@ -144,6 +153,7 @@ function sourced(
 
 export interface Evidence {
   text: string;
+  quote?: string;
   claimIds: string[];
 }
 
@@ -215,7 +225,11 @@ export function evidenceFor(
     if (section === "scope" && claim.topic === "scope") {
       details.push(`Passage: ${JSON.stringify(claim.quote)}`);
     }
-    return { text: details.filter(Boolean).join(" "), claimIds: [claim.id] };
+    return {
+      text: details.filter(Boolean).join(" "),
+      claimIds: [claim.id],
+      ...(section === "events" ? { quote: claim.quote } : {}),
+    };
   });
   const numbers = new Map(shown.map((claim, i) => [claim.id, i + 1]));
   const notes = relevant

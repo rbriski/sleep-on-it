@@ -63,7 +63,7 @@ function header(j: Item) {
   ].filter(Boolean);
   const event = due ?? j.event;
   return `<header class="project"><div><small>${esc(who.join("  /  ") || "Bid documents")}</small>
- <h1>${esc(j.title)}</h1>${event ? `<small>${due ? "Bid due" : esc(event.name)} · ${esc(dateLabel(event.when))} PT</small>` : ""}</div>
+ <h1>${esc(j.title)}</h1>${event ? `<small>${due ? "Bid due" : esc(event.name)} · ${esc(dateLabel(event.when, event.zone))}</small>` : ""}</div>
  <div class="buttons"> ${j.brief && !j.pending ? btn("Bid details", "tab", "overview") : ""}${btn("Documents", "tab", "files")}</div></header>`;
 }
 function alerts(s: State, j: Item) {

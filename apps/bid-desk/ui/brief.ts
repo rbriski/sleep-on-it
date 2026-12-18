@@ -1,4 +1,5 @@
 import type { Brief } from "../desk/brief.ts";
+import { eventTime } from "../desk/deadlines.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { decisionPanel, evidence, headline } from "./decision.ts";
 import { btn, empty, esc, tag, time } from "./html.ts";
@@ -27,7 +28,9 @@ function facts(b: Brief, j: Item, demo: boolean) {
     [
       "Dates and deadlines",
       b.events.map((e) =>
-        [e.name, dateLabel(e.when), e.mandatory ? "Required" : ""].filter(Boolean).join(" · "),
+        [e.name, dateLabel(e.when, e.zone), e.mandatory ? "Required" : ""]
+          .filter(Boolean)
+          .join(" · "),
       ),
       b.events,
     ],
@@ -67,14 +70,15 @@ function overview(j: Item, b: Brief, state: State) {
   if (next && (next.name !== due?.name || next.when !== due.when))
     events.unshift(["Next event", next]);
   const past =
-    due && (due.when.length === 10 ? due.when < state.now.slice(0, 10) : due.when < state.now);
+    due &&
+    (due.when.length === 10 ? due.when < state.now.slice(0, 10) : eventTime(due) < state.now);
   return `<section class="paper">
  <div class="lead"><div class="eyebrow">Document recommendation</div>
  <h2>${esc(headline(b.recommendation.action))}</h2><p>${esc(b.recommendation.reason)}</p>
  ${source(b.recommendation.claimIds)}
  ${b.changes[0] ? `<p><strong>Change</strong> · ${esc(b.changes[0].text)}</p>${source(b.changes[0].claimIds)}` : ""}
  </div>
- <div class="dates">${events.map(([title, e]) => `<div><small>${title} · Pacific time ${past && title === "Bid deadline" ? tag("Past date", "amber") : ""}</small><strong>${e ? esc(dateLabel(e.when)) : "Verify in the bid documents"}</strong><p>${esc(e?.name)} ${e?.mandatory ? tag("Required", "amber") : ""}</p>${e ? source(e.claimIds) : ""}</div>`).join("")}</div>
+ <div class="dates">${events.map(([title, e]) => `<div><small>${title} ${past && title === "Bid deadline" ? tag("Past date", "amber") : ""}</small><strong>${e ? esc(dateLabel(e.when, e.zone)) : "Verify in the bid documents"}</strong><p>${esc(e?.name)} ${e?.mandatory ? tag("Required", "amber") : ""}</p>${e ? source(e.claimIds) : ""}</div>`).join("")}</div>
  </section>
  <h2>Bid details</h2><section class="compact">${facts(b, j, state.demo)}
  ${state.settings.credentials ? `<details><summary>Compare company qualifications</summary><p>${esc(state.settings.credentials)}</p><small>Company notes. Confirm proof and expiration dates.</small></details>` : ""}
