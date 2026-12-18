@@ -59,6 +59,45 @@ export function quoteOnPage(quote: string, page: string): boolean {
   return false;
 }
 
+/** If the quote leaves out its subject, retain one adjoining sentence from
+ * the same paragraph. The Checker still has to accept the resulting passage.
+ * Never repair a quote that did not match, or guess between occurrences. */
+function withSubject(text: string, quote: string, page: string) {
+  if (quote.length > 480) return quote;
+  const terms = (value: string) => plain(value).match(/\p{L}{4,}/gu) ?? [];
+  const present = new Set(terms(quote));
+  const missing = new Set(
+    terms(text).filter(
+      (word) =>
+        !present.has(word) &&
+        !/^(?:must|shall|will|from|that|this|they|with|after|before|within|each|only|their|have|requires?|required|should|which|when|than|more|also|same)$/.test(
+          word,
+        ),
+    ),
+  );
+  if (missing.size < 2) return quote;
+  const pattern = quote
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s+");
+  const read = new RegExp(pattern, "gi");
+  const match = read.exec(page);
+  if (!match || read.exec(page)) return quote;
+  const prefix = page.slice(0, match.index);
+  if (!/[.?!]\s+$/.test(prefix) || /\n\s*\n\s*$/.test(prefix)) return quote;
+  const prior = prefix
+    .trimEnd()
+    .split(/(?<=[.?!])\s+|\n\s*\n/)
+    .at(-1)
+    ?.trim();
+  if (!prior || prior.length > 240 || new Set(terms(prior).filter((w) => missing.has(w))).size < 2)
+    return quote;
+  const start = prefix.lastIndexOf(prior);
+  const passage = page.slice(start, match.index + match[0].length);
+  return passage.length <= 620 && quoteOnPage(passage, page) ? passage : quote;
+}
+
 interface Job {
   system: string;
   prompt: string;
@@ -75,16 +114,18 @@ export async function readClaims<T>(
   project: (claim: Claim, raw: Record<string, unknown>) => T,
 ) {
   const reply = await model.complete({ ...job, purpose: "read", search: false, read: !shown });
-  const page = shown ?? reply.pages.map((fetched) => fetched.text).join("\n");
+  const pages = shown === undefined ? reply.pages.map((fetched) => fetched.text) : [shown];
   const found = (jsonIn(reply.text) as { claims?: unknown } | undefined)?.claims;
-  const fetched = !!page.trim();
+  const fetched = pages.some((page) => page.trim().length > 0);
   const claims: T[] = [];
   if (fetched && Array.isArray(found)) {
     for (const item of found) {
       if (claims.length >= most) break;
       if (typeof item?.text !== "string" || typeof item.quote !== "string") continue;
       const { text, quote } = item;
-      claims.push(project({ text, quote, onPage: quoteOnPage(quote, page) }, item));
+      const matches = pages.filter((page) => quoteOnPage(quote, page));
+      const passage = matches.length === 1 ? withSubject(text, quote, matches[0]) : quote;
+      claims.push(project({ text, quote: passage, onPage: matches.length > 0 }, item));
     }
   }
   return { fetched, claims, searches: reply.searches, costUsd: reply.costUsd };

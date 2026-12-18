@@ -37,7 +37,7 @@ List what this page says that answers it. At most 10 claims, the most specific f
 
 For each claim give:
 - "text": the claim in one plain sentence, saying what its quote says and no more. Name the party and the work as the quote does. Do not add the site, the date of the document or anything from elsewhere on the page: the site goes in "site".
-- "quote": the passage from the page that says so, copied word for word, 6 to 60 words, from one place on the page. Do not join separate passages and do not tidy the wording.
+- "quote": the passage from the page that says so, copied word for word, 6 to 60 words, from one place on the page. Include the adjoining sentence when it names the subject of a deadline or condition. For table rows quote the column headings too when contiguous. Do not join separate passages and do not tidy the wording.
 - "site": the location, delivery point, school site or service area it applies to, copied exactly as it is written somewhere on this page (a title block counts), or "" when it applies to all sites or the page names none.
 - "event": for a dated event only, a short name for it ("job walk", "questions due", "bid due", "bid opening", "prequalification due", "document issued"); otherwise "".
 - "when": for a dated event only, the date and local time as YYYY-MM-DD HH:MM (24-hour; leave the time off when none is stated); otherwise "".

@@ -6,7 +6,7 @@ export const TASK_QUEUE = "bid-desk";
  * Raise when the checklist or the sorter's, reader's or checker's prompt changes. Pages are
  * then sorted and read afresh, and what an earlier reading found stops standing.
  */
-export const READING = 5;
+export const READING = 6;
 
 /**
  * Raise when the briefer's prompt or what a brief holds changes. A brief written before
