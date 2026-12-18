@@ -6,7 +6,7 @@ import { beginDraft, exportResponse } from "../../apps/bid-desk/desk/response.ts
 import { demoDraft, seed } from "../../apps/bid-desk/host/demo.ts";
 import { command } from "../../apps/bid-desk/host/protocol.ts";
 import { answerKey, snapshot } from "../../apps/bid-desk/host/view.ts";
-import { draftPages, section } from "../../apps/bid-desk/ui/response.ts";
+import { draftPages, related, section } from "../../apps/bid-desk/ui/response.ts";
 import { stages } from "../../apps/bid-desk/ui/stages.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
 
@@ -409,4 +409,17 @@ test("the selected decision stays first in the relevant clerk handoff even late 
     assert.ok(links.length <= 3);
     assert.equal(links.filter(([, q]) => q === issue.question).length, 1);
   }
+});
+
+test("a section with many decisions lists each stance and identifies the section for a screen reader", () => {
+  const s = example(),
+    j = s.jobs.find((j) => j.id === "sample-2");
+  assert.ok(j?.draft);
+  const rows = related(j, "pricing");
+  const decisions = j.draft.cases.filter((c) => c.sections.includes("pricing"));
+  assert.equal(decisions.length, 8);
+  assert.equal(rows.match(/data-action="case"/g)?.length, 8);
+  for (const c of decisions) assert.ok(c.opinion && rows.includes(c.opinion.stance), c.title);
+  assert.equal(rows.match(/>Blocking</g)?.length, 3);
+  assert.match(draftPages(s, j), /aria-label="8 open decisions affecting Pricing"/);
 });
