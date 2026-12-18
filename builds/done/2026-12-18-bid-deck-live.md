@@ -60,3 +60,30 @@ never submits a bid. The exported draft includes internal review notes.
 
 The live workflow evaluation used the Linux Electron app, four public bids
 and fictional bidder profiles. See apps/bid-desk/docs/v1.2-evaluation.md.
+
+## Build 2026-12-18
+
+**Passed** (Bid Deck 1.2.0, platform both)
+Version: 1.2.0
+Commit built: requested ba88bf952362ce56b3ae65a33c108b8e2e21aabf; version commit 03b6e05 on branch `build/bid-deck-live` (pushed to the DGX; changes only apps/bid-desk/package.json 1.1.0 -> 1.2.0). `main` keeps 1.1.0 until the requesting agent merges the branch. Root Sleep On It stays 0.5.0.
+
+Checks: `npm ci`, `fetch:temporal`, `check`, `typecheck`, `npm test` 319/319 pass (Node 22.22.1, fake models, no sign-in). The shared npm cache has a root-owned file (EACCES), so this build used a separate cache folder; nothing in the repo changed.
+
+Mac (`deck:mac -- --release`, exit 0):
+- CFBundleShortVersionString 1.2.0, bundle id com.signalandengine.bid-deck
+- codesign --verify --deep --strict: valid on disk, satisfies Designated Requirement
+- spctl: accepted, source=Notarized Developer ID (HYCS447GF3)
+- stapler validate: app worked; .dmg "does not have a ticket stapled" (as in earlier builds)
+- hardened runtime + TeamIdentifier HYCS447GF3 on temporal, node, opencode, codex; no @openai folder
+- 8 launches from an approved-quarantine copy with an empty profile: each had 7 processes, Temporal, worker and OpenCode running, no auth.json, quit in 2 s, nothing left
+- File: bid-deck-1.2.0-arm64.dmg, 407595928 bytes, sha256 421307efae4e4ba270c2e9c2d6f3a9652a6697c01074306b5557b553911195dc
+
+Windows (`deck:win` exit 0; helper PASS on the second try, the first failed before the VM started on an Azure CLI token-cache lock, no file changed):
+- Setup signature valid and timestamped; install OK 1.2.0 with both shortcuts and Settings entry; upgrade simulation OK; running after 30 s under a standard account; uninstall kept the download; VM deallocated
+- File: bid-deck-1.2.0-Setup.exe, 360721104 bytes, sha256 bc23c92f20a5584922955ea16642bc3a87194e686c016805efea241bf537faf8
+
+Both files are in builds/out/ on the DGX; sizes and hashes match.
+
+Release: https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.2.0 (public repo, tag on ba88bf9, --latest=false, v0.5.0 stays Latest, both assets verified).
+
+Not checked: window and page contents, sample bid and Workflow handoff in the installed app (clerks, response pages), sign-in, real business profile, live PDF, notifications, resume on relaunch, Windows window/SmartScreen, Intel Macs.
