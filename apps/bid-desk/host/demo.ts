@@ -295,7 +295,7 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     const findings: Record<string, string> = {
       qualifications:
         "Eight of Northline’s 14 AV installations were school projects. The lead technician holds a CTS credential.",
-      scope: `${b.scope[0].work} is in the base bid. Addendum 1 puts connections on the prime. ${allocation}`,
+      scope: `The base bid includes ${b.scope[0].work.toLowerCase()}. Addendum 1 puts connections on the prime. ${allocation}`,
       schedule: `The prime’s site walk is mandatory. Bids are due ${b.events[1].when} PT.`,
       pricing: first
         ? `Rigging and controls total $76,000. ${inside ? "Quote Q-17 adds $8,000 for a subtotal of $84,000." : out ? "Wiring is excluded. Confirm it in writing." : notice}`

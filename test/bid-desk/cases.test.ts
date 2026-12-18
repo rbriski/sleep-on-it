@@ -198,7 +198,8 @@ test("citations reused by sample decisions remain visible on the original sectio
     const lighting = state.jobs[2].draft;
     assert.ok(lighting);
     const schedule = lighting.sections.find((p) => p.id === "schedule");
-    assert.ok(schedule?.references.includes("Bayview Arts Academy · page 7"));
+    assert.ok(schedule);
+    assert.ok(schedule.references.includes("Bayview Arts Academy · page 7"));
     assert.ok(!schedule.references.includes("Bayview Arts Academy · page 16"));
   } finally {
     db.close();

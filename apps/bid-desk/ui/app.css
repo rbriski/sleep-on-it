@@ -1084,6 +1084,34 @@ output:not(:empty) {
 .links {
   margin: 10px 0;
 }
+.decisions-for-section {
+  display: block;
+}
+.decisions-for-section > b {
+  font-size: 13px;
+  color: var(--muted);
+}
+.decisions-for-section .link {
+  width: 100%;
+  padding: 10px 8px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.decisions-for-section .link small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.decisions-for-section .link:hover {
+  text-decoration: none;
+  background: var(--light);
+}
+.decisions-for-section .tag {
+  flex-shrink: 0;
+}
 .reading h3 {
   font-size: 18px;
   margin: 18px 0 8px;

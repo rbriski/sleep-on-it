@@ -337,9 +337,11 @@ async function click(el: HTMLButtonElement) {
     }
     case "jump":
       return root.querySelector("#draft")?.scrollIntoView();
-    case "related":
-      if (j) return modal(dialog, "Decisions affecting this section", related(j, id));
+    case "related": {
+      const part = j?.draft?.sections.find((p) => p.id === id);
+      if (j && part) return modal(dialog, `${part.title} decisions`, related(j, id));
       return;
+    }
     case "handoff": {
       const parts = j?.draft?.sections.filter((p) => p.clerk === id && p.findings);
       if (j && parts?.length)

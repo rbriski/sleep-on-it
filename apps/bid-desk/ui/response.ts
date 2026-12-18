@@ -2,7 +2,7 @@ import { type DecisionCase, forSection } from "../desk/cases.ts";
 import type { Part } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
 import { bidChoices, evidence, sourceIds } from "./decision.ts";
-import { btn, esc, time } from "./html.ts";
+import { btn, esc, tag, time } from "./html.ts";
 import { dateLabel, displayLabel } from "./review.ts";
 import { clerkName, count, pageChecks } from "./stages.ts";
 
@@ -126,12 +126,15 @@ function page(j: Item, p: Part, n: number, s: State, stale: boolean, selected?: 
             : open.length
               ? "partial"
               : "review";
+  const links = open.length
+    ? `<button type="button" class="link" data-action="related" data-id="${esc(p.id)}" aria-label="${count(open.length, "open decision")} affecting ${esc(p.title)}">${open.length} open</button>`
+    : "";
   const site =
     displayLabel(j.brief?.sites[0]?.name) || displayLabel(j.brief?.solicitation.number) || j.title;
   return `<div class="page ${color}"><button class="sheet" type="button" data-action="section" data-id="${esc(p.id)}" aria-label="Open ${esc(p.title)} · ${label}${open.length ? ` · ${open.length} open` : ""}">
  <span class="page-index">0${n + 1} / ${esc(site)}</span><strong>${esc(p.title)}</strong>
  <span class="preview">${snippet(p, j, s.demo)}</span></button>
- <div class="page-caption"><span>${label}</span>${open.length ? btn(`${open.length} open`, "related", p.id, "link") : ""}</div></div>`;
+ <div class="page-caption"><span>${label}</span>${links}</div></div>`;
 }
 export function draftPages(s: State, j: Item, q?: DecisionCase) {
   const d = j.draft;
@@ -175,9 +178,15 @@ function discussion(j: Item, s: State) {
 
 export function related(j: Item, id: string) {
   const open = j.draft ? forSection(j.draft, j.answers, id) : [];
-  return open.length
-    ? `<div class="links"><b>${count(open.length, "open decision")}</b>${open.map((c) => btn(c.title, "case", c.question, "link")).join("")}</div>`
-    : "";
+  if (!open.length) return "";
+  const rows = open
+    .map(
+      (c) => `<button type="button" class="link" data-action="case" data-id="${esc(c.question)}">
+    <span><b>${esc(c.title)}</b><small>${esc(c.opinion?.stance || c.why)}</small></span>
+    ${c.level === "blocking" ? tag("Blocking", "amber") : ""}</button>`,
+    )
+    .join("");
+  return `<div class="links decisions-for-section"><b>${count(open.length, "open decision")}</b>${rows}</div>`;
 }
 export function section(s: State, j: Item, p: Part) {
   const canEdit = !j.pending && !j.writing;
@@ -209,6 +218,12 @@ export function section(s: State, j: Item, p: Part) {
 export function fullDraft(j: Item) {
   const d = j.draft;
   if (!d) return "";
-  return `<div class="reading"><small>Draft for review · ${esc(d.basis.business.name)}</small>${d.sections.map((p) => `<h3>${esc(p.title)}</h3><div class="prose">${esc(p.text || "Pending")}</div>${related(j, p.id)}<small>${esc(p.reason)}</small>`).join("")}
+  const links = (p: Part) => {
+    const n = forSection(d, j.answers, p.id).length;
+    return n
+      ? btn(`${count(n, "open decision")} affecting ${p.title}`, "related", p.id, "link")
+      : "";
+  };
+  return `<div class="reading"><small>Draft for review · ${esc(d.basis.business.name)}</small>${d.sections.map((p) => `<h3>${esc(p.title)}</h3><div class="prose">${esc(p.text || "Pending")}</div>${links(p)}<small>${esc(p.reason)}</small>`).join("")}
  <h3>Review notes</h3>${[...d.basis.gaps, ...(d.audit ?? ["Final check pending."])].map((issue) => `<p>${esc(issue)}</p>`).join("")}</div>`;
 }
