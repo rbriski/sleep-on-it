@@ -25,6 +25,47 @@ const signedInAtStart = existsSync(authFile) && readFileSync(authFile, "utf8") !
 const conversations = new Map<string, unknown[]>();
 
 const reply = (prompt: string) => {
+  if (prompt.includes("Bid Deck / assess") && prompt.includes("Capacity fixture")) {
+    const rec = {
+      stance: "Check the crew before committing",
+      risk: "Overtime raises cost",
+      opportunity: "An open week reduces cost",
+      unknown: "Availability",
+      reverse: "Pass if the crew is committed",
+      alternatives: ["Delay until the lead confirms"],
+      sources: [1],
+    };
+    const match = prompt.match(/Decision IDs: (\[[0-9,]+\])/);
+    const info = {
+      ...rec,
+      title: "Crew availability",
+      sections: ["pricing"],
+      level: "blocking",
+      options: [{ answer: "Crew is free", effect: "Use normal rates" }],
+    };
+    if (match)
+      return JSON.stringify({
+        items: (JSON.parse(match[1]) as number[]).map((index) => ({
+          ...info,
+          index,
+          title: ["Lift cost", "Service area", "Crew availability"][index - 1],
+          sections: index === 2 ? ["scope"] : ["pricing"],
+        })),
+      });
+    return JSON.stringify({
+      ...rec,
+      extra: [{ ...info, question: "Can we staff the job?", why: "One crew is listed." }],
+    });
+  }
+  if (prompt.includes("Bid Deck / write") && prompt.includes("Capacity fixture")) {
+    return JSON.stringify({
+      text: prompt.includes("Crew is free")
+        ? "Regular rates, subject to final pricing."
+        : "Estimate pending.",
+      missing: "",
+      sources: [1],
+    });
+  }
   if (prompt.includes("Bid Deck / assess"))
     return JSON.stringify({
       stance: "Estimate the rigging",
@@ -54,6 +95,13 @@ const reply = (prompt: string) => {
     return '{"claims":[{"text":"Stage rigging is in the base bid.","quote":"Stage rigging is part of this base bid.","site":"","event":"","when":""}]}';
   if (prompt.includes("Write only scope."))
     return '{"scope":[{"work":"Stage rigging","basis":"base bid","claims":[1]}]}';
+  if (prompt.includes("Write only open.") && prompt.includes("Festival lifts"))
+    return JSON.stringify({
+      open: [
+        { question: "Who provides lifts?", why: "Rental cost", claims: [1] },
+        { question: "Does our service area extend this far?", why: "Travel", claims: [1] },
+      ],
+    });
   if (prompt.includes("Write only open.")) return '{"open":[]}';
   if (prompt.includes("Write only recommendation."))
     return '{"recommendation":{"action":"review for estimate","reason":"Stage rigging","claims":[1]}}';

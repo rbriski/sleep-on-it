@@ -8,7 +8,7 @@ import { start } from "../../apps/bid-desk/host/host.ts";
 import { keepFile } from "../../kit/files/files.ts";
 import { pdf } from "../fixtures/pdf.ts";
 
-test("packaged Bid Deck worker checks an attached PDF, protects manager controls and isolates the demo", async () => {
+async function desktop() {
   const root = mkdtempSync(join(tmpdir(), "deck-"));
   const out = resolve(".data/test-bid-worker");
   execFileSync(process.execPath, ["scripts/build.mjs", "--worker-only", out, "--bid-deck"]);
@@ -40,7 +40,7 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
       codex: { command: "unused" },
     },
     {
-      links: async () => [],
+      links: async () => [{ title: "Festival lifts", url: "https://example.org/public-bid.pdf" }],
       open: async () => {},
       local: async () => {},
       save: async () => {},
@@ -50,6 +50,10 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
       ],
     },
   );
+  return { host, root };
+}
+test("packaged Bid Deck worker checks an attached PDF, protects manager controls and isolates the demo", async () => {
+  const { host, root } = await desktop();
   try {
     await host.handle({ type: "demo" });
     const proposal = host.state().proposals[0];
@@ -143,6 +147,84 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     await host.handle({ type: "draft", id: job.id });
     const revised = await finish();
     assert.equal(revised.sections.find((s) => s.id === "scope")?.text, "My manual edit");
+  } finally {
+    await host.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the packaged workflow handles profile-driven escalations and overlapping answers while the writer is running", async () => {
+  const { host, root } = await desktop();
+  try {
+    const until = async (ready: () => boolean) => {
+      const end = Date.now() + 45000;
+      while (!ready() && Date.now() < end) await new Promise((r) => setTimeout(r, 90));
+      assert.ok(ready());
+    };
+    const business = {
+      name: "Capacity fixture",
+      offers: ["Festival lifts", "Stage rigging"],
+      capacity: "One crew",
+      sources: ["https://example.org/list"],
+    };
+    await host.handle({ type: "business", business, priority: "Overall fit" });
+    await host.handle({ type: "discover", web: false, auto: false });
+    await until(() => !host.state().search?.running);
+    assert.equal(host.state().search?.leads[0]?.match, "Likely");
+    assert.equal(host.state().jobs.length, 0);
+    await host.handle({
+      type: "packet",
+      title: "Theater",
+      owner: "You",
+      urls: [],
+      references: [],
+      frequency: "once",
+      attach: true,
+    });
+    const job = () => host.state().jobs[0];
+    const done = () => !job().pending && !job().writing;
+    await until(done);
+    const { id, draft } = job();
+    assert.equal(job().draftError, undefined);
+    assert.equal(draft?.cases.length, 3);
+    assert.ok(
+      draft?.cases.every((c) => c.opinion?.opportunity && c.opinion.risk && c.claimIds.length),
+    );
+    const [lift, area, crew] = draft.cases;
+    assert.ok(crew.internal);
+    assert.equal(crew.question, "Can we staff the job?");
+    const send = (question: string, answer: string, evidence?: string[]) =>
+      host.handle({ type: "answer", id, question, answer, evidence });
+    await assert.rejects(send(crew.question, "Crew is free", ["stale"]), /evidence changed/);
+    await host.handle({
+      type: "choice",
+      id,
+      owner: "You",
+      action: "Watch",
+      basis: "scope",
+      reason: "Check availability",
+    });
+    await send(crew.question, "Crew is free", crew.claimIds);
+    assert.ok(job().writing);
+    assert.ok(job().choice?.review);
+    await send(area.question, "Yes");
+    assert.ok(job().refreshDraft);
+    await until(done);
+    assert.equal(job().draftError, undefined);
+    assert.equal(job().draft?.cases.length, 3);
+    assert.equal(job().draft?.basis.answers[crew.question], "Crew is free");
+    assert.equal(job().draft?.basis.answers[area.question], "Yes");
+    assert.equal(job().activity.write?.done, 1);
+    assert.match(
+      job().draft?.sections.find((p) => p.id === "pricing")?.text ?? "",
+      /Regular rates/,
+    );
+    await send(lift.question, "The prime");
+    await until(done);
+    assert.equal(Object.keys(job().answers).length, 3);
+    assert.equal(job().activity.write?.done, 1);
+    assert.equal(job().choice?.action, "Watch");
+    assert.equal(job().draft?.cases.length, 3);
   } finally {
     await host.close();
     rmSync(root, { recursive: true, force: true });
