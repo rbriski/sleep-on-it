@@ -39,6 +39,8 @@ const issue = assessment.extend({
 });
 const batch = z.object({ items: z.array(issue.extend({ index: z.number().int().positive() })) });
 const overview = assessment.extend({
+  recommend: z.enum(["Watch", "Pursue", "Pass"]).optional(),
+  reason: prose.optional(),
   extra: z
     .array(issue.extend({ question: line, why: line }))
     .max(8)
@@ -249,7 +251,7 @@ ${selected.map((q, i) => JSON.stringify({ index: ids[i], question: q.question, w
             }
             const a = await ask(
               `${guide}
-Advise on the bid overall. Identify only genuinely new decisions that the evidence and private business profile together raise and a human must settle, including capacity, pricing or risk. Do not repeat existing decisions, invent blockers or ask questions the clerks can resolve. For each extra include a specific question and why, plus the decision fields. Return {"stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1],"extra":[]}`,
+Advise on the bid overall. Weigh all confirmed answers together. A new constraint can overrule the preliminary recommendation. In reason explain which facts drive the decision. For recommend use Watch when an issue still blocks commitment, Pursue to proceed with preparing an offer, or Pass to decline. Identify only genuinely new decisions that the evidence and private business profile together raise and a human must settle, including capacity, pricing or risk. Do not repeat existing decisions, invent blockers or ask questions the clerks can resolve. For each extra include a specific question and why, plus the decision fields. Return {"recommend":"Watch","reason":"...","stance":"...","opportunity":"...","risk":"...","unknown":"...","reverse":"...","alternatives":["..."],"sources":[1],"extra":[]}`,
               overview,
             );
             const opinion = assess(a, b.evidence.length);
@@ -279,7 +281,7 @@ Advise on the bid overall. Identify only genuinely new decisions that the eviden
                 ),
               ];
             });
-            return { opinion, extra };
+            return { opinion: { ...opinion, reason: a.reason, recommend: a.recommend }, extra };
           }
           if (phase === "audit") {
             const written = projected(ledger, jobId, base);

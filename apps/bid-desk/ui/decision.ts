@@ -1,4 +1,4 @@
-import { type DecisionCase, enumerate, pendingCases } from "../desk/cases.ts";
+import { type DecisionCase, enumerate, pendingCases, unapplied } from "../desk/cases.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Opinion } from "../desk/response.ts";
 import type { Item, State } from "../host/protocol.ts";
@@ -20,10 +20,17 @@ const titles: Record<string, string> = {
   "recommend pass": "Pass on this bid",
   "resolve a question": "Hold off on pricing",
 };
-const headline = (action: string) =>
+export const headline = (action: string) =>
   Object.hasOwn(titles, action) ? titles[action] : action || "Verify this bid";
+function currentOpinion(j: Item) {
+  if (j.draft && !j.draftError && !unapplied(j.draft, j.answers).length) return j.draft.opinion;
+}
 export function suggested(j: Item) {
   if (!j.brief || j.error || incomplete(j)) return "Watch";
+  const recommendation = currentOpinion(j)?.recommend;
+  if (recommendation === "Pass") return recommendation;
+  if (j.draftError || j.writing || pending(j).some((c) => c.level === "blocking")) return "Watch";
+  if (recommendation) return recommendation;
   const advice = recommendationFor(j.brief, j.answers);
   if (advice.blocker || (advice.answer && !advice.followed)) return "Watch";
   if (advice.action === "recommend pass") return "Pass";
@@ -38,9 +45,8 @@ export function decisionReason(j: Item, action: string) {
       ? "Verify the failed document check."
       : incomplete(j)
         ? "Verify the missing information before deciding."
-        : a.answer && !a.followed
-          ? "Review the team’s answer before deciding."
-          : a.reason
+        : (currentOpinion(j)?.reason ??
+          (a.answer && !a.followed ? "Review the team’s answer before deciding." : a.reason))
   ).slice(0, 500);
 }
 
@@ -132,19 +138,20 @@ export function decisionPanel(j: Item, s: State, focus = "") {
   const advice = recommendationFor(b, j.answers);
   const open = pending(j);
   const q = open.find((c) => c.question === focus) ?? (open[0] as DecisionCase | undefined);
-  const opinion = q ? q.opinion : j.draft?.opinion;
+  const overall = currentOpinion(j);
+  const opinion = q ? q.opinion : overall;
   const answered = Object.keys(j.answers).length;
   const primary = q?.primary || !q;
   const title = primary
     ? opinion?.stance || headline(advice.action)
     : q.opinion?.stance || "Wait for confirmation before committing";
-  const reason = primary ? advice.reason : q.why;
+  const reason = q ? (q.primary ? advice.reason : q.why) : overall?.reason || advice.reason;
   const subtitle = q
     ? `${byline(j, q)} · ${q.title === q.question ? "Decision needed" : q.title}`
     : "Bid recommendation";
   const context =
     q && !primary
-      ? `<div class="recommendation"><b>${esc(headline(advice.action))}</b> · ${esc(advice.reason)}</div>`
+      ? `<div class="recommendation"><b>${esc(overall?.stance || headline(advice.action))}</b> · ${esc(overall?.reason || advice.reason)}</div>`
       : "";
   const actions = q ? paths(j, q, open) : "";
   const attached =

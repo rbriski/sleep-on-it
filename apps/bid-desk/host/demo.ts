@@ -360,6 +360,28 @@ export function demoDraft(db: Ledger, id: string, now: number) {
     sources: ctx.evidence.flatMap((e, i) => (e.text.startsWith("Change") ? [i + 1] : [])),
   };
   draft.cases[0].opinion = draft.opinion;
+  if (missed && walk.opinion)
+    draft.opinion = {
+      ...walk.opinion,
+      recommend: "Watch",
+      stance: "Find an eligible prime before sending a quote",
+      reason:
+        "The current prime missed the mandatory site walk. The district has not confirmed a make-up date.",
+      opportunity:
+        "A different prime that attended the walk could use the same scope and pricing work.",
+      unknown: "We need an attendance record or a written exception from the district.",
+    };
+  else if (conflict && crew.opinion)
+    draft.opinion = {
+      ...crew.opinion,
+      recommend: "Watch",
+      stance: "Reschedule the crew before committing to a price",
+      reason: "The only installation crew is already booked. The subtotal assumes regular rates.",
+      opportunity: "An alternate window could preserve the planned labor allowance.",
+      unknown: "Neither a different installation window nor overtime costs have been confirmed.",
+      reverse:
+        "Proceed once the district accepts new dates or the estimate covers additional labor.",
+    };
   draft.audit = [
     ...pendingCases(draft, answers).map((c) => c.question),
     ...draft.cases

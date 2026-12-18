@@ -20,6 +20,8 @@ export type Basis = {
 };
 export interface Opinion {
   stance: string;
+  reason?: string;
+  recommend?: Choice["action"];
   opportunity: string;
   risk: string;
   unknown: string;

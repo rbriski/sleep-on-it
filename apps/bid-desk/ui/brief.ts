@@ -1,6 +1,6 @@
 import type { Brief } from "../desk/brief.ts";
 import type { Item, State } from "../host/protocol.ts";
-import { decisionPanel, evidence } from "./decision.ts";
+import { decisionPanel, evidence, headline } from "./decision.ts";
 import { btn, empty, esc, tag, time } from "./html.ts";
 import {
   basisLabels,
@@ -70,7 +70,7 @@ function overview(j: Item, b: Brief, state: State) {
     due && (due.when.length === 10 ? due.when < state.now.slice(0, 10) : due.when < state.now);
   return `<section class="paper">
  <div class="lead"><div class="eyebrow">Document recommendation</div>
- <h2>${esc(b.recommendation.action)}</h2><p>${esc(b.recommendation.reason)}</p>
+ <h2>${esc(headline(b.recommendation.action))}</h2><p>${esc(b.recommendation.reason)}</p>
  ${source(b.recommendation.claimIds)}
  ${b.changes[0] ? `<p><strong>Change</strong> · ${esc(b.changes[0].text)}</p>${source(b.changes[0].claimIds)}` : ""}
  </div>
