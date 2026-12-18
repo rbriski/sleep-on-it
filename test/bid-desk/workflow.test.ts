@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { projected } from "../../apps/bid-desk/desk/analysis.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
-import { seed } from "../../apps/bid-desk/host/demo.ts";
+import { beginDraft, exportResponse } from "../../apps/bid-desk/desk/response.ts";
+import { demoDraft, seed } from "../../apps/bid-desk/host/demo.ts";
 import { command } from "../../apps/bid-desk/host/protocol.ts";
-import { snapshot } from "../../apps/bid-desk/host/view.ts";
+import { answerKey, snapshot } from "../../apps/bid-desk/host/view.ts";
+import { draftPages, section } from "../../apps/bid-desk/ui/response.ts";
 import { stages } from "../../apps/bid-desk/ui/stages.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
 
@@ -195,5 +198,72 @@ test("the sample replay shows handoffs in order without sending a completed cler
     }
     if (frame === 0) assert.match(html, /Matching clerk/);
     if (frame === 3) assert.ok(statuses.filter(([, s]) => s === "running").length > 1);
+  }
+});
+
+test("a clerk hands findings and their own sources to the writer before the copy arrives", () => {
+  const db = new Ledger(":memory:");
+  try {
+    const s = example(),
+      j = s.jobs[0];
+    assert.ok(j.draft);
+    const base = beginDraft("Bid", "r", j.draft.basis, j.draft);
+    const key = "r:inspect:pricing";
+    db.createRun({ id: "r", question: "Bid", createdMs: now, deadlineMs: now + 10000, version: 1 });
+    db.beginStep({ id: key, kind: "estimating", runId: "r", label: "Pricing" }, now);
+    db.finishStep(
+      key,
+      {
+        text: "Private allowance <A>",
+        missing: "Verify the labor rate.",
+        sources: [1],
+        debug: "raw transcript",
+      },
+      now,
+    );
+    const draft = projected(db, j.id, base);
+    const p = draft.sections.find((p) => p.id === "pricing");
+    assert.ok(p);
+    const job = { ...j, writing: "r", draft, activity: db.progress("r").activity };
+    const rail = workflow(s, job, "estimating").split("</aside>")[0];
+    const detail = section(s, job, p);
+    for (const view of [rail, detail]) {
+      assert.match(view, /Private allowance &lt;A&gt;/);
+      assert.match(view, /Verify the labor rate/);
+      assert.doesNotMatch(view, /raw transcript|<A>/);
+    }
+    assert.match(rail, /data-action="section" data-id="pricing"/);
+    assert.match(detail, /page 1/);
+    assert.doesNotMatch(exportResponse(draft), /Private allowance|Verify the labor rate/);
+    const next = beginDraft("Bid", "next", draft.basis, draft);
+    assert.doesNotMatch(workflow(s, { ...j, draft: next }, "estimating"), /Private allowance/);
+  } finally {
+    db.close();
+  }
+});
+
+test("answering a late decision preserves the detail in both cards, including the checklist", () => {
+  const db = new Ledger(":memory:");
+  try {
+    seed(db, now);
+    const s = snapshot(db, true, false, false, false, now);
+    const j = s.jobs.find((j) => j.id === "sample-2");
+    const c = j?.draft?.cases.find((c) => c.title === "Test records");
+    assert.ok(j && c);
+    db.put("answer", answerKey(j.id, c.question), {
+      answer: c.options[0].answer,
+      claims: c.claimIds,
+    });
+    demoDraft(db, j.id, now + 100);
+    const next = snapshot(db, true, false, false, false, now).jobs.find((x) => x.id === j.id);
+    assert.ok(next);
+    const pages = draftPages(s, next);
+    const card = (id: string) => pages.split(`data-id="${id}" aria-label`)[1].split("</button>")[0];
+    for (const id of ["scope", "submission"]) assert.match(card(id), /district test record/);
+    assert.match(card("scope"), /lighting controls/);
+    assert.match(card("submission"), /Addendum 1/);
+    assert.match(card("submission"), /Signature/);
+  } finally {
+    db.close();
   }
 });
