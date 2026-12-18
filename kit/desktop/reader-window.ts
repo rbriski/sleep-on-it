@@ -16,7 +16,11 @@ const CHECK_WAITS = 6;
 export async function readInBrowser(
   url: string,
   includeLinks = false,
-): Promise<{ text: string; status: number; links?: { title: string; url: string }[] } | null> {
+): Promise<{
+  text: string;
+  status: number;
+  links?: { title: string; url: string; heading?: string }[];
+} | null> {
   const own = session.fromPartition(`reader-${randomBytes(8).toString("hex")}`, { cache: false });
   own.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
   own.setPermissionCheckHandler(() => false);
@@ -76,16 +80,35 @@ export async function readInBrowser(
     }
     if (!text.trim() || (includeLinks && CHECKING.test(text.slice(0, 400)))) return null;
     if (!includeLinks) return { text, status };
-    const links: unknown = await contents.executeJavaScript(
-      "Array.from(document.links).slice(0,3000).map(a=>({url:a.href,title:(a.innerText||a.title||'').trim().slice(0,300)}))",
-    );
+    // Many boards repeat the same download label. Keep a heading from
+    // the same group, or the label of this table row, beside that link.
+    const links: unknown = await contents.executeJavaScript(String.raw`(() => {
+      const links = [], headings = new Map();
+      const clean = t => (t || '').replace(/\s+/g,' ').trim().slice(0,300);
+      for (const el of document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"],a[href]')) {
+        const group = el.closest('article, section, main, nav, aside, footer, header');
+        if (!el.matches('a[href]')) {
+          if (el.getClientRects().length) headings.set(group, clean(el.innerText));
+          continue;
+        }
+        const row = el.closest('tr');
+        const label = row && Array.from(row.cells).find(c => !c.contains(el) && /[a-z]{3}/i.test(c.innerText));
+        const heading = row ? clean(label?.innerText) : headings.get(group);
+        links.push({url:el.href, title:clean(el.innerText || el.getAttribute('aria-label') || el.title), heading});
+        if (links.length >= 3000) break;
+      }
+      return links;
+    })()`);
     return {
       text,
       status,
       links: Array.isArray(links)
         ? links.filter(
             (link) =>
-              typeof link?.url === "string" && web(link.url) && typeof link.title === "string",
+              typeof link?.url === "string" &&
+              web(link.url) &&
+              typeof link.title === "string" &&
+              (link.heading === undefined || typeof link.heading === "string"),
           )
         : [],
     };

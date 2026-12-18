@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } from "electron";
 import { readInBrowser } from "../../../kit/desktop/reader-window.ts";
 import { keepFile } from "../../../kit/files/files.ts";
+import { boardLinks } from "../desk/discovery.ts";
 import { start } from "../host/host.ts";
 
 app.setName("Bid Deck");
@@ -125,18 +126,7 @@ else {
           const result = await readInBrowser(url, true);
           if (!result || result.status >= 400)
             throw Error("Board unavailable. Check public access.");
-          const seen = new Set<string>();
-          return (result.links ?? []).filter((link) => {
-            if (
-              !/\.pdf\b|\bbids?\b|\brf[qp]\b|addend(um|a)|solicitation|procurement/i.test(
-                `${link.title} ${link.url}`,
-              ) ||
-              seen.has(link.url)
-            )
-              return false;
-            seen.add(link.url);
-            return true;
-          });
+          return boardLinks(url, result.links ?? []);
         },
         async attach() {
           const result = await dialog.showOpenDialog({

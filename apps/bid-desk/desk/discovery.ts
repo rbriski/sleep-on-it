@@ -6,6 +6,80 @@ const link = z.object({
   url: z.url({ protocol: /^https?$/ }).max(2000),
 });
 export type Link = z.infer<typeof link>;
+
+const bid =
+  /\b(?:bids?|bidding|rf[qp]s?|ifbs?|proposals?|quotations?|addend(?:um|a)|solicitations?|procurement|tenders?)\b/i;
+const generic =
+  /^(?:(?:click here(?: to)?|view|open|download|read|see|the|full|for|documents?|bid|package|packet|pdf|file|notice|rf[qp]|ifb|specifications?|details|link|here|more|request for proposals?|invitation to bid)[\s:().-]*)*$/i;
+function fileLabel(url: URL) {
+  const last = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
+  try {
+    return decodeURIComponent(last)
+      .replace(/\.pdf$/i, "")
+      .replace(/[_+-]+/g, " ")
+      .trim()
+      .slice(0, 200);
+  } catch {
+    return last.slice(0, 200);
+  }
+}
+function titleFor(url: URL, label: string, heading = "") {
+  const title = label.trim();
+  const file = fileLabel(url);
+  const name = heading.trim();
+  const context =
+    name &&
+    !generic.test(name) &&
+    !/^(?:bids?|open bids|procurement|opportunities|documents|current solicitations|downloads)$/i.test(
+      name,
+    );
+  if (generic.test(title)) {
+    if (context && (bid.test(name) || !/[a-z]{4}/i.test(file))) return name;
+    if (/[a-z]{3}/i.test(file) && !generic.test(file)) return file;
+    if (context) return name;
+  }
+  if (context && /^addend(?:um|a)\b/i.test(title) && !name.includes(title))
+    return `${name} · ${title}`.slice(0, 500);
+  return title || file || url.hostname;
+}
+
+function listingURL(address: string) {
+  const url = URL.parse(address);
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return;
+  if (!/^#!?\//.test(url.hash)) url.hash = "";
+  return url;
+}
+
+/** Drop links back to this page and unrelated navigation before spending a
+ * match on them. A weakly described opportunity still goes to review. */
+export function boardLinks(source: string, links: (Link & { heading?: string })[]): Link[] {
+  const page = listingURL(source);
+  const rows = new Map<string, Link>();
+  for (const entry of links) {
+    const url = listingURL(entry.url);
+    if (!url || page?.href === url.href) continue;
+    if (
+      url.origin === page?.origin &&
+      url.pathname === page.pathname &&
+      url.searchParams.has("oc_lang")
+    )
+      continue;
+    const text = `${entry.title} ${fileLabel(url)}`;
+    const pdf = /\.pdf$/i.test(url.pathname);
+    if (!pdf && !bid.test(text) && !bid.test(url.pathname)) continue;
+    if (
+      !bid.test(text) &&
+      /\b(?:job posting|job description|employment application|meeting agenda|meeting minutes)\b/i.test(
+        text,
+      )
+    )
+      continue;
+    const title = titleFor(url, entry.title, entry.heading);
+    const previous = rows.get(url.href);
+    if (!previous || generic.test(previous.title)) rows.set(url.href, { url: url.href, title });
+  }
+  return [...rows.values()];
+}
 export interface Lead extends Link {
   match: "Likely" | "Review";
   why: string;
@@ -36,10 +110,10 @@ export function rankLeads(profile: Business, links: Link[], origin = "Web search
   const unique = new Map<string, Lead>();
   for (const entry of links) {
     if (!link.safeParse(entry).success) continue;
-    const url = new URL(entry.url);
-    if (url.username || url.password) continue;
-    url.hash = "";
-    const text = `${entry.title} ${url.pathname}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+    const url = listingURL(entry.url);
+    if (!url) continue;
+    const title = titleFor(url, entry.title);
+    const text = `${title} ${fileLabel(url)}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
     const offer = profile.offers.find((o) =>
       o
         .toLowerCase()
@@ -49,7 +123,7 @@ export function rankLeads(profile: Business, links: Link[], origin = "Web search
     );
     const lead: Lead = {
       url: url.href,
-      title: entry.title.trim() || url.hostname,
+      title,
       origin,
       assessed: false,
       match: offer ? "Likely" : "Review",
