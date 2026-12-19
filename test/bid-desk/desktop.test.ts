@@ -34,6 +34,7 @@ async function desktop(
     ]),
     join(root, "files"),
   );
+  const exports: string[] = [];
   const host = await start(
     {
       dataDir: root,
@@ -56,14 +57,16 @@ async function desktop(
       links: async () => [{ title: "Festival lifts", url: "https://example.org/public-bid.pdf" }],
       open: async () => {},
       local: async () => {},
-      save: async () => {},
+      save: async (text) => {
+        exports.push(text);
+      },
       notify: () => {},
       attach: async () => [
         { key: file.sha256, url: `attachment:${file.sha256}`, title: "Spec", supplied: true },
       ],
     },
   );
-  return { host, root };
+  return { host, root, exports };
 }
 test("a sample decision made before live services start survives the handoff", async () => {
   let local: Workspace | undefined;
@@ -98,7 +101,7 @@ test("a sample decision made before live services start survives the handoff", a
 });
 
 test("the preloaded profile drives discovery and drafting until a saved business replaces it", async () => {
-  const { host, root } = await desktop();
+  const { host, root, exports } = await desktop();
   const business = {
     ...exampleBusiness,
     name: "Harbor Sound",
@@ -140,9 +143,13 @@ test("the preloaded profile drives discovery and drafting until a saved business
       assert.equal(job.error, undefined);
       assert.equal(job.draftError, undefined);
       assert.deepEqual(job.draft?.basis.business, exampleBusiness);
+      await host.handle({ type: "exportDraft", id: job.id });
+      assert.match(exports[0], /^Example profile · Northline Stage Works is fictional\./);
       await host.handle({ type: "business", business, priority: "Overall fit" });
       assert.notEqual(host.state().settings.revision, job.profileVersion ?? 0);
       await assert.rejects(host.handle({ type: "exportDraft", id: job.id }), /Update the draft/);
+      await host.handle({ type: "export", id: job.id });
+      assert.match(exports[1], /^Example profile · Northline Stage Works is fictional\./);
     } finally {
       await host.close();
     }
@@ -163,7 +170,7 @@ test("the preloaded profile drives discovery and drafting until a saved business
 });
 
 test("packaged Bid Deck worker checks an attached PDF, protects manager controls and isolates the demo", async () => {
-  const { host, root } = await desktop();
+  const { host, root, exports } = await desktop();
   try {
     await host.handle({ type: "demo" });
     const proposal = host.state().proposals[0];
@@ -242,6 +249,8 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
     };
     const response = await finish();
     assert.equal(response.opinion?.stance, "Estimate the rigging");
+    await host.handle({ type: "exportDraft", id: job.id });
+    assert.doesNotMatch(exports[0], /Example profile|Northline Stage Works/);
     assert.ok(response.sections.find((s) => s.id === "scope" && s.text.includes("stage rigging")));
     assert.deepEqual(response.audit, ["Check timing."]);
     await host.handle({
