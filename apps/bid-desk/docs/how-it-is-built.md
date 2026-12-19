@@ -4,7 +4,8 @@ Bid Deck starts with a business profile, finds opportunities and drafts a respon
 from the bid documents. The clerks surface decisions that require your judgment.
 Each bid has its own workflow and answer history on this computer.
 
-These instructions cover Bid Deck 1.2. The
+These instructions cover the current source build. The released 1.2.0
+installer still asks for a profile before live work. The
 [1.1.0 walkthrough](walkthrough/README.md) shows the earlier release.
 
 ## Try the workflow
@@ -13,8 +14,15 @@ From the repository root with Node 22.22.1, run `npm ci`, `npm run fetch:tempora
 and `npm run deck`. Use `npm run deck:build` to build the Electron shell and
 packaged worker without launching them.
 
-Choose **Try a sample bid**. The sample uses fictional information in an isolated
-in-memory database. It needs no account and clears when you quit.
+A fresh workspace opens with [Northline Stage Works](example-business.json)
+already loaded. This fictional California subcontractor installs stage equipment
+for schools and community theaters. It has one crew and usually bids on jobs
+under $100,000. The clerks use the profile to match opportunities, flag risks
+and draft the response. A saved business takes precedence on the next launch.
+
+Choose **Try a sample bid** to explore a fictional search without signing in.
+The sample runs in memory and clears when you quit. **Exit sample** returns
+to your saved workspace, including any bids you checked there.
 
 1. **Find bids** shows four listings from three fictional district pages.
    See why three match Northline’s work and why one needs a closer look.
@@ -70,12 +78,14 @@ in for draft text on the cards or in the export.
 
 ## Start a real bid
 
-1. Choose **Exit sample** and **Load business profile**. Import a JSON file or
-   paste its contents. Start with [the fictional example](example-business.json).
-   Replace the examples, including all prices and qualifications, with your own
-   information. A profile from a password-protected earlier version still needs
-   its original passphrase to change settings. To change your prepared file,
-   use **Settings** → **Replace file**.
+1. If you’re in the sample, choose **Exit sample**. You can search public
+   listings or check a real PDF with Northline’s example profile. The app
+   saves these checks in your workspace. Northline’s qualifications and
+   prices are fictional. Its wiring quote only applies to the sample school.
+   To bid for your own business, choose **Settings** → **Change profile**.
+   Import or paste a prepared JSON profile and choose **Save profile**.
+   A password-protected profile from an earlier version still needs its
+   original passphrase. Recheck existing bids after changing the profile.
 2. Connect ChatGPT. The clerks use the profile, packet text, answers, relevant
    earlier bids and discussion when analyzing your bid. Only use material you
    can share with the connected model. The local files and database rely on the

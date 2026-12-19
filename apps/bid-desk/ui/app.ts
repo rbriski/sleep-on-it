@@ -323,7 +323,7 @@ async function send(c: Command) {
         message("Business profile saved.");
         break;
       case "connect":
-        if (state.configured && !chosen) go("find");
+        if (!chosen) go("find");
         message("ChatGPT connected.");
         break;
       case "answer": {
@@ -544,7 +544,6 @@ async function click(el: HTMLButtonElement) {
     }
     case "lead":
     case "packet":
-      if (!state.configured) return setup(dialog, state);
       if (!state.connected) return settings(dialog, state);
       return packet(dialog, state, a === "packet" && id ? j : undefined, a === "lead" ? id : "");
     case "posting":

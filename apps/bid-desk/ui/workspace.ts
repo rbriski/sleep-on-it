@@ -18,9 +18,13 @@ export type Screen = "workflow" | "bids" | "find";
 export function top(s: State, screen: Screen) {
   const link = (a: Screen, title: string, glyph: "book" | "flow" | "search") =>
     `<button type="button" data-action="nav" data-id="${a}" ${a === screen ? 'aria-current="page"' : ""}>${icon(glyph)}<span>${title}</span></button>`;
+  const example = s.settings.id === "demo" && s.jobs.length > 0 && screen !== "find";
+  const tools = s.demo
+    ? `<div class="demo-tag">Fictional sample</div>${btn("Exit sample", "company", "", "link")}`
+    : `${example ? '<div class="demo-tag">Example profile</div>' : ""}<button type="button" data-action="settings">${icon("settings")}<span>Settings</span></button>`;
   return `<div class="top"><nav aria-label="Main"><button class="brand" type="button" data-action="nav" data-id="workflow">${logo}Bid Deck</button>
  ${link("find", "Find bids", "search")}${link("workflow", "Workflow", "flow")}${link("bids", "Bids", "book")}
- <div class="spacer"></div>${s.demo ? `<div class="demo-tag">Fictional sample</div>${btn("Exit sample", "company", "", "link")}` : `<button type="button" data-action="settings">${icon("settings")}<span>Settings</span></button>`}</nav></div>`;
+ <div class="spacer"></div>${tools}</nav></div>`;
 }
 
 export function firstJob(s: State) {
@@ -72,10 +76,9 @@ export function bids(s: State) {
 }
 function controls(s: State, result?: Search) {
   if (s.demo) return "";
-  if (!s.configured)
-    return `<p>Load a prepared business profile with your services and public listing pages.</p>${btn("Load business profile", "setup", "", "primary")}`;
   if (!s.connected)
-    return `<p>Connect ChatGPT to compare public listings with your offers.</p>${btn("Connect ChatGPT", "connect", "", "primary")}`;
+    return `<p>Connect ChatGPT to search public listings and check them against the profile.</p>
+      <div class="buttons">${btn("Connect ChatGPT", "connect", "", "primary")}${s.settings.id === "demo" && !result ? btn("Try a sample bid", "demo") : ""}</div>`;
   if (result?.running) return "";
   const sources = s.settings.business?.sources.length ?? 0;
   return `<section class="search-setup">
@@ -204,7 +207,7 @@ function row(s: State, lead: Lead, j?: Item) {
       s.jobs.find((x) => x.listing?.origin === lead.origin)?.brief?.solicitation.district)
     : undefined;
   const start = s.demo && j?.id === "sample-0";
-  const ready = !s.demo && s.connected && s.configured;
+  const ready = !s.demo && s.connected;
   const attached = lead.attachments ?? [];
   const check = ready
     ? btn(
@@ -240,12 +243,17 @@ export function discover(s: State) {
     }
   }
   const name = s.settings.business?.name;
-  const subtitle = [s.demo ? "Fictional search" : "", name].filter(Boolean).join(" · ");
+  const subtitle = [
+    s.demo ? "Fictional search" : s.settings.id === "demo" ? "Example profile" : "",
+    name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const stale =
     result?.profileVersion != null && result.profileVersion !== (s.settings.revision ?? 0);
   return `<section class="workspace find">
     <header class="project"><div><small>${esc(subtitle)}</small><h1>Find bids</h1></div>
-    ${!s.demo && s.configured && s.connected ? btn("Add a bid", "packet") : ""}</header>
+    ${!s.demo && s.connected ? btn("Add a bid", "packet") : ""}</header>
     ${s.demo ? '<p class="tour-note">Start with the auditorium bid or watch how the clerks found an $8,000 wiring decision. The walkthrough uses saved examples and leaves your answers alone.</p>' : controls(s, result)}
     ${pipeline(result, linked)}${sources(s, result)}
     ${stale ? '<p class="alert">These results used an earlier profile. Search again to check the fit.</p>' : ""}

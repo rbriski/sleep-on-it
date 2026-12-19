@@ -37,7 +37,7 @@ export function setup(dialog: HTMLDialogElement, s: State) {
       "unlock",
       "Unlock",
     );
-  const value = s.configured ? JSON.stringify(businessOf(s.settings), null, 2) : "";
+  const value = s.settings.id === "demo" ? "" : JSON.stringify(businessOf(s.settings), null, 2);
   modal(
     dialog,
     "Business profile",
@@ -217,8 +217,8 @@ export function settings(dialog: HTMLDialogElement, s: State) {
     dialog,
     "Settings",
     `
-    <section class="setting"><div><h3>${esc(active)}</h3><p>${s.configured ? "The clerks use this file to match listings and prepare your response." : "Choose a prepared JSON file to start finding bids."}</p></div>
-    ${btn(s.configured ? "Replace file" : "Load file", "setup")}</section>
+    <section class="setting"><div><h3>${esc(active)}</h3><p>${s.settings.id === "demo" ? "The clerks are using this example profile to find bids and draft responses." : "The clerks use this profile to match listings and prepare your response."}</p></div>
+    ${btn("Change profile", "setup")}</section>
     <section class="setting"><div><h3>ChatGPT · ${s.connected ? "Connected" : "Disconnected"}</h3><p>Analysis uses your bid documents, profile and relevant past decisions. Public web searches use your offers and region.</p></div>
     ${s.connected ? btn("Disconnect", "disconnect") : btn("Connect ChatGPT", "connect")}</section>
     ${s.boards.length ? `<h3>Watched pages</h3>${s.boards.map((b) => `<div class="setting"><div><b>${esc(b.title)}</b><small>${esc(b.url)}</small></div>${btn("Stop watching", "unwatch", b.url)}</div>`).join("")}` : ""}

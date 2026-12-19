@@ -29,11 +29,15 @@ The Searcher, Reader and Checker are shared with Sleep On It. Each app
 keeps its own data. The exported draft includes internal notes and answers
 that you should remove before sharing.
 
-Run `npm run deck` after the setup below. **Try a sample bid** opens a
-fictional search across three public listing pages. Follow a match into a
-bid with one, three or twelve decisions. Select a clerk for its findings,
-evidence and next handoff. Open a draft section to read or edit the wording.
-To use your own business, load a prepared profile at startup or in **Settings**.
+Run `npm run deck` after the setup below. A fresh workspace opens with
+Northline Stage Works, a fictional California stage subcontractor. **Try a
+sample bid** needs no account or file. Follow a match into a bid with one,
+three or twelve decisions. Select a clerk for its findings, evidence and
+next handoff. Open a draft section to read or edit the wording.
+
+**Connect ChatGPT** to search public listings or check a PDF with Northline’s
+profile. To use your own business, choose **Settings** → **Change profile**.
+Bid Deck keeps your saved profile when you reopen the app.
 
 [Setup and walkthrough](apps/bid-desk/docs/how-it-is-built.md) · [Example business profile](apps/bid-desk/docs/example-business.json) · [Live evaluation](apps/bid-desk/docs/v1.2-evaluation.md) · [Earlier 1.1.0 walkthrough](apps/bid-desk/docs/walkthrough/README.md)
 

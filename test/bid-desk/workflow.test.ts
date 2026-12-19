@@ -105,7 +105,7 @@ test("first launch explains the example and offers a sample or real work without
   }
 });
 test("before sign-in the clerk sequence can be inspected without simulating completed work", () => {
-  const s = { ...example(), configured: false, demo: false, jobs: [] };
+  const s = { ...example(), demo: false, jobs: [] };
   const page = workflow(s, undefined, "screen");
   for (const name of ["Collector", "Sorter", "Reader", "Checker", "Comparer", "Briefer"])
     assert.ok(page.includes(name), name);

@@ -812,8 +812,19 @@ summary {
   font-size: 17px;
   line-height: 1.55;
 }
+.welcome .capacity {
+  margin: 12px 0;
+  color: #41577d;
+  font-size: 14px;
+  font-weight: 600;
+}
 .welcome > .buttons {
-  margin: 22px 0;
+  margin: 20px 0;
+  gap: 14px;
+}
+.welcome > .buttons small {
+  flex: 1 1 200px;
+  font-size: 14px;
 }
 .welcome button {
   padding: 10px 16px;
@@ -823,7 +834,7 @@ summary {
   color: #41577d;
 }
 .sample-intro {
-  margin: 34px 0;
+  margin: 24px 0 20px;
   background: #fff;
   box-shadow: 0 5px 20px #22396208;
   padding: 22px 24px;
@@ -1125,6 +1136,30 @@ output:not(:empty) {
 .reading .prose {
   margin-bottom: 8px;
 }
+@media (max-height: 680px) and (min-width: 811px) {
+  .intro {
+    margin-top: 12px;
+  }
+  .intro .welcome {
+    padding-block: 0;
+  }
+  .welcome h1,
+  .welcome .capacity {
+    margin: 6px 0;
+  }
+  .welcome > p {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .sample-intro,
+  .welcome > .buttons,
+  .mini {
+    margin: 12px 0;
+  }
+  .sample-intro {
+    padding: 14px 18px;
+  }
+}
 @media (max-width: 1080px) {
   .top nav,
   main {
@@ -1348,6 +1383,16 @@ output:not(:empty) {
   }
   .welcome h1 {
     font-size: 27px;
+  }
+  .intro {
+    margin-top: 10px;
+  }
+  .welcome {
+    padding-top: 0;
+  }
+  .welcome > p {
+    font-size: 16px;
+    line-height: 1.4;
   }
   .page-caption .link:before {
     margin-right: 3px;

@@ -5,18 +5,28 @@ import { questionSet } from "../desk/cases.ts";
 import { eventTime, zoneFrom } from "../desk/deadlines.ts";
 import { recommendationFor } from "../desk/decision.ts";
 import type { Search } from "../desk/discovery.ts";
-import { demoProfile, type Ledger } from "../desk/ledger.ts";
+import type { Ledger } from "../desk/ledger.ts";
 import { Policy, type Situation } from "../desk/policy.ts";
 import { type Board, type Choice, type Job, nextEvent, pacific } from "../desk/portfolio.ts";
-import { exampleBusiness } from "../desk/profile.ts";
+import { type Business, exampleBusiness } from "../desk/profile.ts";
 import { responseFor } from "../desk/response.ts";
 import type { Item, Settings, State } from "./protocol.ts";
 
+export function businessFields(business: Business) {
+  return {
+    business,
+    trades: business.offers,
+    role: business.role,
+    territory: business.region,
+    credentials: business.qualifications,
+  };
+}
 export const initial: Settings = {
-  ...demoProfile,
-  owner: "",
-
-  credentials: "",
+  ...businessFields(exampleBusiness),
+  id: "demo",
+  revision: 0,
+  priority: "Overall fit",
+  owner: "You",
   lead: 2,
   budget: 90,
 };
@@ -147,11 +157,7 @@ export function snapshot(
         business: stored.business,
         revision: stored.revision,
       }
-    : {
-        ...initial,
-        business: demo ? exampleBusiness : undefined,
-        owner: demo ? "Morgan" : "",
-      };
+    : { ...initial, owner: demo ? "Morgan" : initial.owner };
   const now = pacific(at);
   const jobs = db
     .all<Job>("job")
@@ -171,7 +177,6 @@ export function snapshot(
     now,
     settings,
     jobs,
-    configured: demo || !!stored,
     protected: !!db.get("manager", "local"),
     search: db.get<Search>("search", "latest"),
     boards: db.all<Board>("board").filter((b) => !b.stopped),

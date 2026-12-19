@@ -117,7 +117,6 @@ export interface State {
   demo: boolean;
   manager: boolean;
   connected: boolean;
-  configured: boolean;
   busy: boolean;
   now: string;
   settings: Settings;

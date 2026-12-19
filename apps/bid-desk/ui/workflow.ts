@@ -46,15 +46,27 @@ function rail(s: State, list: Stage[], focus: string, j?: Item, question = "") {
   return `<aside class="rail" aria-label="Clerk workflow"><div class="toolbar"><h2>Clerks</h2>${n ? tag(`${n} working`, "blue") : ""}</div>${list.map((c) => clerk(c, focus, j, selected)).join("")}${chosen ? handoff(s, chosen, j, selected) : ""}</aside>`;
 }
 function welcome(s: State) {
-  const setup = !s.configured;
-  return `<div class="welcome">
- <div class="kicker">Bid Deck &nbsp; / &nbsp; Your workflow</div>
- <h1>${setup ? "Find bids for your business." : `Find work for ${esc(s.settings.business?.name || "your business")}.`}</h1>
- <p>${setup ? "Load a prepared profile. The Bid finder reads public listing pages, the Matching clerk checks for a fit, and the Collector opens the PDFs you choose." : "The clerks can look for public opportunities or get started with a bid you already have."}</p>
- <div class="buttons">${setup ? btn("Load business profile", "setup", "", "primary") : s.connected ? btn("Find bids", "nav", "find", "primary") + btn("Add bid", "packet") : btn("Connect ChatGPT", "connect", "", "primary")}</div>
- <div class="sample-intro"><div class="kicker">Fictional walkthrough · No account needed</div><h2>Who pays for the wiring?</h2><p>Follow a school bid from the district’s listing page to an $8,000 decision. See how your answer changes three sections of the draft.</p>
- <div class="mini"><div><b>Scope clerk</b><small>Page 5 · Addendum 1</small></div>${icon("right")}<div><b>Estimator</b><small>$8,000 at stake</small></div>${icon("right")}<div><b>Writer</b><small>6 response sections</small></div></div>
- ${btn("Try a sample bid", "demo")}</div></div>`;
+  const example = s.settings.id === "demo";
+  const sampleFirst = example && !s.connected;
+  const profile = example
+    ? `<div class="kicker">Example profile</div>
+       <h1>${esc(s.settings.business?.name)}</h1>
+       <p>You’re bidding for a fictional California subcontractor that installs stage rigging, curtains, lighting and AV systems in schools and community theaters.</p>
+       <p class="capacity">One installation crew &nbsp;·&nbsp; Typical bids under $100,000</p>`
+    : `<div class="kicker">Your workflow</div>
+       <h1>Find work for ${esc(s.settings.business?.name || "your business")}.</h1>
+       <p>The clerks can look for public opportunities or get started with a bid you already have.</p>`;
+  const live = s.connected
+    ? btn("Find bids", "nav", "find", "primary") + btn("Add a bid", "packet")
+    : btn("Connect ChatGPT", "connect", "", sampleFirst ? "" : "primary");
+  const sample = `<section class="sample-intro">
+    <div class="kicker">Sample bid · No sign-in needed</div>
+    <h2>Who pays for the wiring?</h2>
+    <p>A school needs the stage wired. Has the electrician already priced that work? See how your answer changes the scope, price and terms of the bid.</p>
+    <div class="mini"><div><b>Scope clerk</b><small>Page 5 · Addendum 1</small></div>${icon("right")}<div><b>Estimator</b><small>$8,000 at stake</small></div>${icon("right")}<div><b>Writer</b><small>6 response sections</small></div></div>
+    ${btn("Try a sample bid", "demo", "", sampleFirst ? "primary" : "")}</section>`;
+  const actions = `<div class="buttons">${live}${sampleFirst ? "<small>Search real listings or check a PDF using Northline’s profile.</small>" : ""}</div>`;
+  return `<div class="welcome">${profile}${sampleFirst ? sample + actions : actions + sample}</div>`;
 }
 function underway(j: Item, list: Stage[]) {
   const running = list.filter((c) => c.status === "running");

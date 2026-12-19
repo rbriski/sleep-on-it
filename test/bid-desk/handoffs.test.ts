@@ -448,7 +448,6 @@ test("automatic checks keep paired PDFs together within the three-file limit", a
       jobs: [],
       demo: false,
       connected: true,
-      configured: true,
       search: db.get<Search>("search", "latest"),
     };
     const html = discover(s);

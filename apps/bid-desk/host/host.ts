@@ -27,6 +27,7 @@ import { command, type Settings } from "./protocol.ts";
 import {
   answerKey,
   answersFor,
+  businessFields,
   currentDraft,
   decisionContext,
   initial,
@@ -46,9 +47,17 @@ interface Shell {
   notify(title: string, message: string): void;
 }
 const reason = (e: unknown) => (e instanceof Error ? e.message : "Check failed");
+function saveBusiness(db: Ledger, settings: Settings) {
+  // Workers read the profile while the desktop also needs its review settings.
+  db.setProfile(settings);
+  db.put("profileHistory", String(settings.revision), settings);
+  db.put("settings", "profile", settings);
+}
+
 export async function start(deps: StackDeps, shell: Shell) {
   const stack = await startStack(deps);
   const real = new Ledger(join(deps.dataDir, "bid-deck.sqlite"));
+  if (!real.get("settings", "profile")) saveBusiness(real, initial);
   const sample = new Ledger(":memory:");
   seed(sample, Date.now());
   let db = real,
@@ -69,8 +78,7 @@ export async function start(deps: StackDeps, shell: Shell) {
     return j;
   };
   async function run(j: Job) {
-    if (!connected || !real.get("settings", "profile"))
-      throw Error("Set up your company and connect ChatGPT first.");
+    if (!connected) throw Error("Connect ChatGPT to check bid documents.");
     if (active.has(j.id) || j.writing) return;
     active.add(j.id);
     const runId = j.pending ?? randomUUID();
@@ -178,22 +186,21 @@ export async function start(deps: StackDeps, shell: Shell) {
   }
   async function tick(all = false) {
     if (closed) return;
-    const settings = real.get<Settings>("settings", "profile");
-    if (settings)
-      for (const j of real.all<Job>("job")) {
-        if (j.stopped) continue;
-        const brief = read(real, j.run);
-        if (!brief) continue;
-        for (const event of dueReminders(real, j.id, brief, Date.now(), settings.lead)) {
-          shell.notify(j.title, `${event.name} · ${event.when}${timeSuffix(event)}`);
-        }
+    const settings = real.get<Settings>("settings", "profile") ?? initial;
+    for (const j of real.all<Job>("job")) {
+      if (j.stopped) continue;
+      const brief = read(real, j.run);
+      if (!brief) continue;
+      for (const event of dueReminders(real, j.id, brief, Date.now(), settings.lead)) {
+        shell.notify(j.title, `${event.name} · ${event.when}${timeSuffix(event)}`);
       }
+    }
     if (busy) return;
     busy = true;
     try {
       for (const board of real.all<Board>("board"))
         if (!closed && !board.stopped && (all || board.next <= Date.now())) await refresh(board);
-      if (closed || !settings) return;
+      if (closed) return;
       for (const { id } of real.all<Job>("job")) {
         if (closed || !connected) return;
         const j = real.get<Job>("job", id);
@@ -264,30 +271,20 @@ export async function start(deps: StackDeps, shell: Shell) {
           throw Error("Wait for the active checks to finish.");
         const saved = db.get<Settings>("settings", "profile");
         if (db.get("manager", "local") && !manager) throw Error("Unlock the saved profile first.");
-        const b = c.business;
-        const settings: Settings = {
-          ...initial,
+        saveBusiness(db, {
+          ...businessFields(c.business),
           id: "company",
-          owner: saved?.owner || "You",
+          owner: saved?.owner || initial.owner,
           budget: c.budget,
-          lead: saved?.lead ?? 2,
-          role: b.role,
-          trades: b.offers,
+          lead: saved?.lead ?? initial.lead,
           priority: c.priority,
-          territory: b.region,
-          credentials: b.qualifications,
-          business: b,
           revision: (saved?.revision ?? 0) + 1,
-        };
-        db.setProfile(settings);
-        db.put("settings", "profile", settings);
-        db.put("profileHistory", String(settings.revision), settings);
+        });
         manager = false;
         return;
       }
       case "discover":
-        if (!connected || !db.get("settings", "profile"))
-          throw Error("Load a profile and connect ChatGPT first.");
+        if (!connected) throw Error("Connect ChatGPT to find bids.");
         if (!searching())
           void discover(c.web, c.auto).catch((e) => shell.notify("Search", reason(e)));
         return;
@@ -338,11 +335,13 @@ export async function start(deps: StackDeps, shell: Shell) {
       }
       case "profile": {
         const saved = db.get<Settings>("settings", "profile");
-        if (saved && !manager) throw Error("Unlock the saved profile to edit it.");
+        const custom = saved?.id === "company";
+        if ((custom || db.get("manager", "local")) && !manager)
+          throw Error("Unlock the saved profile to edit it.");
         const settings: Settings = {
           id: "company",
           owner: c.owner,
-
+          revision: (saved?.revision ?? 0) + 1,
           lead: c.lead,
           budget: c.budget,
           credentials: c.credentials,
@@ -361,7 +360,7 @@ export async function start(deps: StackDeps, shell: Shell) {
           (saved.role !== settings.role || String(saved.trades) !== String(settings.trades))
         )
           throw Error("The role and trades are fixed once packet checks begin.");
-        if (!saved || c.password) {
+        if (!custom || c.password) {
           if (c.password.trim().length < 10)
             throw Error("Use at least 10 characters for the manager passphrase.");
           const salt = randomBytes(16).toString("hex");
@@ -412,8 +411,7 @@ export async function start(deps: StackDeps, shell: Shell) {
         void tick(true);
         return;
       case "packet": {
-        if (!connected || !db.get("settings", "profile"))
-          throw Error("Set up your company and sign in first.");
+        if (!connected) throw Error("Connect ChatGPT to check bid documents.");
         const old = c.id ? jobFor(c.id) : undefined;
         if (old?.pending || old?.writing) throw Error("This bid is still being checked.");
         const docs = [...(old?.documents ?? [])];
