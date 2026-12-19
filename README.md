@@ -17,7 +17,7 @@ See [packaging](docs/packaging.md) for the build process.
 
 ## Bid Deck
 
-[Download Bid Deck 1.2.0 for Apple silicon or Windows x64](https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.2.0).
+[Download Bid Deck 1.2.1 for Apple silicon or Windows x64](https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.2.1).
 
 Bid Deck checks public listings against a prepared business profile.
 Follow the clerks from a match to the original documents and a growing

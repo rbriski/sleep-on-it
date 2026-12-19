@@ -4,8 +4,9 @@ Bid Deck starts with a business profile, finds opportunities and drafts a respon
 from the bid documents. The clerks surface decisions that require your judgment.
 Each bid has its own workflow and answer history on this computer.
 
-These instructions cover the current source build. The released 1.2.0
-installer still asks for a profile before live work. The
+These instructions cover [Bid Deck 1.2.1](https://github.com/rbriski/sleep-on-it/releases/tag/bid-deck-v1.2.1).
+The [build report](../../../builds/done/2026-12-18-bid-deck-startup.md)
+lists the Mac and Windows checks and installer hashes. The
 [1.1.0 walkthrough](walkthrough/README.md) shows the earlier release.
 
 ## Try the workflow
