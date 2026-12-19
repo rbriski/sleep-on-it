@@ -78,6 +78,11 @@ test("first launch explains the example and offers a sample or real work without
     assert.match(welcome, /Try a sample bid/);
     assert.match(welcome, /Connect ChatGPT/);
     assert.match(discover(s), /Connect ChatGPT/);
+    const starting = { ...s, starting: true };
+    for (const page of [workflow(starting, undefined), discover(starting)]) {
+      assert.match(page, /Try a sample bid/);
+      assert.doesNotMatch(page, /data-action="(connect|discover|packet|setup)"/);
+    }
     const connected = { ...s, connected: true };
     const find = discover(connected);
     assert.match(find, /Northline Stage Works/);

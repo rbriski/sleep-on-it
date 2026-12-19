@@ -15,7 +15,11 @@ async function until(ready: () => boolean) {
   assert.ok(ready());
 }
 
-async function desktop(root = mkdtempSync(join(tmpdir(), "deck-"))) {
+type Workspace = Pick<Awaited<ReturnType<typeof start>>, "state" | "handle">;
+async function desktop(
+  root = mkdtempSync(join(tmpdir(), "deck-")),
+  preview?: (workspace: Workspace) => void,
+) {
   const out = resolve(".data/test-bid-worker");
   execFileSync(process.execPath, ["scripts/build.mjs", "--worker-only", out, "--bid-deck"]);
   const auth = join(root, "opencode/data/opencode");
@@ -49,6 +53,7 @@ async function desktop(root = mkdtempSync(join(tmpdir(), "deck-"))) {
       },
     },
     {
+      preview,
       links: async () => [{ title: "Festival lifts", url: "https://example.org/public-bid.pdf" }],
       open: async () => {},
       local: async () => {},
@@ -61,6 +66,38 @@ async function desktop(root = mkdtempSync(join(tmpdir(), "deck-"))) {
   );
   return { host, root };
 }
+test("a sample decision made before live services start survives the handoff", async () => {
+  let local: Workspace | undefined;
+  const starting = desktop(undefined, (workspace) => {
+    local = workspace;
+  });
+  try {
+    assert.ok(local);
+    const welcome = local.state();
+    assert.equal(welcome.starting, true);
+    assert.deepEqual(welcome.settings.business, exampleBusiness);
+    await assert.rejects(local.handle({ type: "connect" }), /starting/i);
+    await local.handle({ type: "demo" });
+    const first = local.state().jobs[0];
+    assert.ok(first.brief?.tree);
+    const question = first.brief.open[0].question;
+    const answer = first.brief.tree.paths[0].answer;
+    await local.handle({ type: "answer", id: first.id, question, answer });
+    assert.equal(local.state().jobs[0].draft?.basis.answers[question], answer);
+    const { host } = await starting;
+    assert.equal(host.state().demo, true);
+    assert.equal(host.state().jobs[0].answers[question], answer);
+    await host.handle({ type: "company" });
+    assert.ok(!host.state().starting);
+    assert.equal(host.state().connected, true);
+    assert.equal(host.state().jobs.length, 0);
+  } finally {
+    const { host, root } = await starting;
+    await host.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the preloaded profile drives discovery and drafting until a saved business replaces it", async () => {
   const { host, root } = await desktop();
   const business = {
