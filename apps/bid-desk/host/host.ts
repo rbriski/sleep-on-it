@@ -75,6 +75,14 @@ export async function start(deps: StackDeps, shell: Shell) {
     if (!j) throw Error("Select a bid first.");
     return j;
   };
+  // A brief can still be exported after the user changes the active profile.
+  function exampleNotice(job: Job) {
+    const profile = db.get<Settings>("profileHistory", String(job.profileVersion));
+    return profile?.id === "demo" && profile.business
+      ? `Example profile · ${profile.business.name} is fictional.\n\n`
+      : "";
+  }
+
   // The same in-memory ledger stays open across the handoff, including any answers.
   if (
     shell.preview &&
@@ -361,7 +369,7 @@ export async function start(deps: StackDeps, shell: Shell) {
             (j.profileVersion ?? 0) !== (db.profile().revision ?? 0)
           )
             throw Error("Update the draft before exporting.");
-          return shell.save((demo ? "FICTIONAL SAMPLE\n" : "") + exportResponse(d));
+          return shell.save((demo ? "FICTIONAL SAMPLE\n" : exampleNotice(j)) + exportResponse(d));
         }
         if (c.run !== d.run) throw Error("The draft changed. Reopen the section before editing.");
         db.put("response", j.id, edit(d, c.section, c.text, Date.now(), c.accept));
@@ -597,12 +605,14 @@ export async function start(deps: StackDeps, shell: Shell) {
       case "correct":
         policy.correct(c.id, actor, c.why);
         return;
-      case "export":
+      case "export": {
+        const j = jobFor(c.id);
         await shell.save(
-          (demo ? "DEMO • Fictional records\n" : "") +
-            summary(item(db, jobFor(c.id), pacific(Date.now()))),
+          (demo ? "DEMO • Fictional records\n" : exampleNotice(j)) +
+            summary(item(db, j, pacific(Date.now()))),
         );
         return;
+      }
       case "source": {
         const f = db.file(c.id);
         if (!f || demo) return;

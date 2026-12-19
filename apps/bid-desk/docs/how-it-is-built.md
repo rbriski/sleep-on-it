@@ -83,6 +83,7 @@ in for draft text on the cards or in the export.
    listings or check a real PDF with Northline’s example profile. The app
    saves these checks in your workspace. Northline’s qualifications and
    prices are fictional. Its wiring quote only applies to the sample school.
+   Briefs and drafts exported from these checks identify the example profile.
    To bid for your own business, choose **Settings** → **Change profile**.
    Import or paste a prepared JSON profile and choose **Save profile**.
    A password-protected profile from an earlier version still needs its
