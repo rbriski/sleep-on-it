@@ -23,7 +23,7 @@ import { type DocumentRef, type PacketInput, TASK_QUEUE } from "../desk/types.ts
 import { demoDraft, seed } from "./demo.ts";
 import { finder } from "./discovery.ts";
 import { writer } from "./drafts.ts";
-import { command, type Settings } from "./protocol.ts";
+import { command, type Settings, type State } from "./protocol.ts";
 import {
   answerKey,
   answersFor,
@@ -38,7 +38,13 @@ import {
   summary,
 } from "./view.ts";
 
+export interface Workspace {
+  state(): State;
+  handle(raw: unknown): Promise<void>;
+}
+
 interface Shell {
+  preview?(workspace: Workspace): void;
   links(url: string): Promise<Board["links"]>;
   attach(): Promise<DocumentRef[]>;
   open(url: string): Promise<void>;
@@ -55,7 +61,6 @@ function saveBusiness(db: Ledger, settings: Settings) {
 }
 
 export async function start(deps: StackDeps, shell: Shell) {
-  const stack = await startStack(deps);
   const real = new Ledger(join(deps.dataDir, "bid-deck.sqlite"));
   if (!real.get("settings", "profile")) saveBusiness(real, initial);
   const sample = new Ledger(":memory:");
@@ -64,19 +69,47 @@ export async function start(deps: StackDeps, shell: Shell) {
     manager = false,
     busy = false,
     closed = false;
-  let connected = await isConnected(stack.server);
-  const active = new Set<string>();
-  const drafts = writer(real, stack, () => closed, shell.notify);
-  const searching = () => !!real.get<{ running: boolean }>("search", "latest")?.running;
-  const activity = () => active.size > 0 || drafts.busy() || searching();
-  const state = () =>
-    snapshot(db, db === sample, manager, connected, busy || activity(), Date.now());
   const put = (job: Job) => real.put("job", job.id, job);
   const jobFor = (id: string) => {
     const j = db.get<Job>("job", id);
     if (!j) throw Error("Select a bid first.");
     return j;
   };
+  // The same in-memory ledger stays open across the handoff, including any answers.
+  if (
+    shell.preview &&
+    real.profile().id === "demo" &&
+    !real.all("job").length &&
+    !real.get("search", "latest")
+  ) {
+    shell.preview({
+      state: () => ({
+        ...snapshot(db, db === sample, manager, false, false, Date.now()),
+        starting: db === real,
+      }),
+      handle: (raw) => handle(raw, true),
+    });
+  }
+
+  const closeLedgers = () => {
+    real.close();
+    sample.close();
+  };
+  const stack = await startStack(deps).catch((error) => {
+    closeLedgers();
+    throw error;
+  });
+  let connected = await isConnected(stack.server).catch(async (error) => {
+    closeLedgers();
+    await stack.close();
+    throw error;
+  });
+  const active = new Set<string>();
+  const drafts = writer(real, stack, () => closed, shell.notify);
+  const searching = () => !!real.get<{ running: boolean }>("search", "latest")?.running;
+  const activity = () => active.size > 0 || drafts.busy() || searching();
+  const state = () =>
+    snapshot(db, db === sample, manager, connected, busy || activity(), Date.now());
   async function run(j: Job) {
     if (!connected) throw Error("Connect ChatGPT to check bid documents.");
     if (active.has(j.id) || j.writing) return;
@@ -217,9 +250,10 @@ export async function start(deps: StackDeps, shell: Shell) {
   }
   const timer = setInterval(() => void tick(), 60000);
   void tick();
-  async function handle(raw: unknown) {
+  async function handle(raw: unknown, starting = false) {
     const c = command.parse(raw);
     const demo = db === sample;
+    if (starting && !demo && c.type !== "demo") throw Error("Live services are still starting.");
     const actor = {
       id: manager ? "Operations manager" : "Estimator",
       role: manager ? "manager" : "estimator",
@@ -584,9 +618,7 @@ export async function start(deps: StackDeps, shell: Shell) {
     close: async () => {
       closed = true;
       clearInterval(timer);
-      await stack.close();
-      real.close();
-      sample.close();
+      await stack.close().finally(closeLedgers);
     },
   };
 }

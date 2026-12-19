@@ -56,17 +56,19 @@ function welcome(s: State) {
     : `<div class="kicker">Your workflow</div>
        <h1>Find work for ${esc(s.settings.business?.name || "your business")}.</h1>
        <p>The clerks can look for public opportunities or get started with a bid you already have.</p>`;
-  const live = s.connected
-    ? btn("Find bids", "nav", "find", "primary") + btn("Add a bid", "packet")
-    : btn("Connect ChatGPT", "connect", "", sampleFirst ? "" : "primary");
+  const live = s.starting
+    ? '<small role="status">The sample is ready. Live search and PDF review are starting…</small>'
+    : s.connected
+      ? btn("Find bids", "nav", "find", "primary") + btn("Add a bid", "packet")
+      : btn("Connect ChatGPT", "connect", "", sampleFirst ? "" : "primary");
   const sample = `<section class="sample-intro">
     <div class="kicker">Sample bid · No sign-in needed</div>
     <h2>Who pays for the wiring?</h2>
     <p>A school needs the stage wired. Has the electrician already priced that work? See how your answer changes the scope, price and terms of the bid.</p>
     <div class="mini"><div><b>Scope clerk</b><small>Page 5 · Addendum 1</small></div>${icon("right")}<div><b>Estimator</b><small>$8,000 at stake</small></div>${icon("right")}<div><b>Writer</b><small>6 response sections</small></div></div>
     ${btn("Try a sample bid", "demo", "", sampleFirst ? "primary" : "")}</section>`;
-  const actions = `<div class="buttons">${live}${sampleFirst ? "<small>Search real listings or check a PDF using Northline’s profile.</small>" : ""}</div>`;
-  return `<div class="welcome">${profile}${sampleFirst ? sample + actions : actions + sample}</div>`;
+  const actions = `<div class="buttons">${live}${sampleFirst && !s.starting ? "<small>Search real listings or check a PDF using Northline’s profile.</small>" : ""}</div>`;
+  return `<div class="welcome">${profile}${example ? sample + actions : actions + sample}</div>`;
 }
 function underway(j: Item, list: Stage[]) {
   const running = list.filter((c) => c.status === "running");

@@ -19,9 +19,11 @@ export function top(s: State, screen: Screen) {
   const link = (a: Screen, title: string, glyph: "book" | "flow" | "search") =>
     `<button type="button" data-action="nav" data-id="${a}" ${a === screen ? 'aria-current="page"' : ""}>${icon(glyph)}<span>${title}</span></button>`;
   const example = s.settings.id === "demo" && s.jobs.length > 0 && screen !== "find";
-  const tools = s.demo
-    ? `<div class="demo-tag">Fictional sample</div>${btn("Exit sample", "company", "", "link")}`
-    : `${example ? '<div class="demo-tag">Example profile</div>' : ""}<button type="button" data-action="settings">${icon("settings")}<span>Settings</span></button>`;
+  const tools = s.starting
+    ? ""
+    : s.demo
+      ? `<div class="demo-tag">Fictional sample</div>${btn("Exit sample", "company", "", "link")}`
+      : `${example ? '<div class="demo-tag">Example profile</div>' : ""}<button type="button" data-action="settings">${icon("settings")}<span>Settings</span></button>`;
   return `<div class="top"><nav aria-label="Main"><button class="brand" type="button" data-action="nav" data-id="workflow">${logo}Bid Deck</button>
  ${link("find", "Find bids", "search")}${link("workflow", "Workflow", "flow")}${link("bids", "Bids", "book")}
  <div class="spacer"></div>${tools}</nav></div>`;
@@ -76,6 +78,8 @@ export function bids(s: State) {
 }
 function controls(s: State, result?: Search) {
   if (s.demo) return "";
+  if (s.starting)
+    return `<p role="status">Live search is starting. You can explore a sample now.</p>${btn("Try a sample bid", "demo", "", "primary")}`;
   if (!s.connected)
     return `<p>Connect ChatGPT to search public listings and check them against the profile.</p>
       <div class="buttons">${btn("Connect ChatGPT", "connect", "", "primary")}${s.settings.id === "demo" && !result ? btn("Try a sample bid", "demo") : ""}</div>`;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
-import { start } from "../../apps/bid-desk/host/host.ts";
+import { start, type Workspace } from "../../apps/bid-desk/host/host.ts";
 import { keepFile } from "../../kit/files/files.ts";
 import { pdf } from "../fixtures/pdf.ts";
 
@@ -15,7 +15,6 @@ async function until(ready: () => boolean) {
   assert.ok(ready());
 }
 
-type Workspace = Pick<Awaited<ReturnType<typeof start>>, "state" | "handle">;
 async function desktop(
   root = mkdtempSync(join(tmpdir(), "deck-")),
   preview?: (workspace: Workspace) => void,

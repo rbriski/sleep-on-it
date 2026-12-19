@@ -21,8 +21,9 @@ under $100,000. The clerks use the profile to match opportunities, flag risks
 and draft the response. A saved business takes precedence on the next launch.
 
 Choose **Try a sample bid** to explore a fictional search without signing in.
-The sample runs in memory and clears when you quit. **Exit sample** returns
-to your saved workspace, including any bids you checked there.
+You can start while live search and PDF review are still loading. Your
+sample decisions stay in memory until you quit. **Exit sample** returns to
+your saved workspace, including any bids you checked there.
 
 1. **Find bids** shows four listings from three fictional district pages.
    See why three match Northline’s work and why one needs a closer look.

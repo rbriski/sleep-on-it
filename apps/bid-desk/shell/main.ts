@@ -5,7 +5,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } f
 import { readInBrowser } from "../../../kit/desktop/reader-window.ts";
 import { keepFile } from "../../../kit/files/files.ts";
 import { boardLinks } from "../desk/discovery.ts";
-import { start } from "../host/host.ts";
+import { start, type Workspace } from "../host/host.ts";
 
 app.setName("Bid Deck");
 if (process.platform === "win32") app.setAppUserModelId("com.signalandengine.bid-deck");
@@ -20,7 +20,7 @@ const bin = join(process.resourcesPath, "bin");
 const win = process.platform === "win32";
 const tool = (name: string) => join(bin, name + (win ? ".exe" : ""));
 let main: BrowserWindow | undefined;
-let host: Awaited<ReturnType<typeof start>> | undefined;
+let host: (Workspace & { close?(): Promise<void> }) | undefined;
 let closing = false;
 function create() {
   const w = new BrowserWindow({
@@ -68,7 +68,7 @@ else {
     event.preventDefault();
     closing = true;
     void Promise.resolve(starting)
-      .then(() => host?.close())
+      .then(() => host?.close?.())
       .finally(() => app.quit());
   });
   void app.whenReady().then(() => {
@@ -119,6 +119,9 @@ else {
             },
       },
       {
+        preview(workspace) {
+          host = workspace;
+        },
         open: async (url) => {
           if (/^https?:\/\//i.test(url)) await shell.openExternal(url);
         },
@@ -185,6 +188,7 @@ else {
         host = result;
       })
       .catch((error) => {
+        host = undefined;
         dialog.showErrorBox("Bid Deck could not start", error.message);
         app.quit();
       });

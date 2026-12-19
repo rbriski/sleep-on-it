@@ -114,6 +114,8 @@ export interface Item extends Job {
   references?: string[];
 }
 export interface State {
+  /** The sample can run while desktop services start. */
+  starting?: boolean;
   demo: boolean;
   manager: boolean;
   connected: boolean;
