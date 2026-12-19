@@ -4,12 +4,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
 import { start } from "../../apps/bid-desk/host/host.ts";
 import { keepFile } from "../../kit/files/files.ts";
 import { pdf } from "../fixtures/pdf.ts";
 
-async function desktop() {
-  const root = mkdtempSync(join(tmpdir(), "deck-"));
+async function until(ready: () => boolean) {
+  const end = Date.now() + 45000;
+  while (!ready() && Date.now() < end) await new Promise((r) => setTimeout(r, 90));
+  assert.ok(ready());
+}
+
+async function desktop(root = mkdtempSync(join(tmpdir(), "deck-"))) {
   const out = resolve(".data/test-bid-worker");
   execFileSync(process.execPath, ["scripts/build.mjs", "--worker-only", out, "--bid-deck"]);
   const auth = join(root, "opencode/data/opencode");
@@ -55,6 +61,71 @@ async function desktop() {
   );
   return { host, root };
 }
+test("the preloaded profile drives discovery and drafting until a saved business replaces it", async () => {
+  const { host, root } = await desktop();
+  const business = {
+    ...exampleBusiness,
+    name: "Harbor Sound",
+    offers: ["Speakers"],
+    region: "Oregon",
+  };
+  try {
+    try {
+      const first = host.state();
+      assert.equal(first.demo, false);
+      assert.deepEqual(first.settings.business, exampleBusiness);
+      assert.deepEqual(first.settings.trades, exampleBusiness.offers);
+      assert.equal(first.settings.territory, exampleBusiness.region);
+      assert.equal(first.settings.role, exampleBusiness.role);
+      assert.equal(first.jobs.length, 0);
+      assert.equal(first.search, undefined);
+      await host.handle({ type: "demo" });
+      await host.handle({ type: "company" });
+      assert.deepEqual(host.state().settings, first.settings);
+
+      await host.handle({ type: "discover", web: true, auto: false });
+      await until(() => !host.state().search?.running);
+      assert.deepEqual(host.state().search?.errors, []);
+      const { prompt } = JSON.parse(readFileSync(join(root, "codex/fake-call.json"), "utf8"));
+      assert.match(prompt, /Stage rigging/);
+      assert.match(prompt, /California/);
+      assert.doesNotMatch(prompt, /Northline|Q-17/);
+      await host.handle({
+        type: "packet",
+        title: "Auditorium",
+        owner: first.settings.owner,
+        urls: [],
+        references: [],
+        frequency: "once",
+        attach: true,
+      });
+      await until(() => !host.state().jobs[0].pending && !host.state().jobs[0].writing);
+      const job = host.state().jobs[0];
+      assert.equal(job.error, undefined);
+      assert.equal(job.draftError, undefined);
+      assert.deepEqual(job.draft?.basis.business, exampleBusiness);
+      await host.handle({ type: "business", business, priority: "Overall fit" });
+      assert.notEqual(host.state().settings.revision, job.profileVersion ?? 0);
+      await assert.rejects(host.handle({ type: "exportDraft", id: job.id }), /Update the draft/);
+    } finally {
+      await host.close();
+    }
+    const { host: reopened } = await desktop(root);
+    try {
+      assert.deepEqual(reopened.state().settings.business, business);
+      assert.equal(reopened.state().jobs.length, 1);
+      await reopened.handle({ type: "demo" });
+      assert.deepEqual(reopened.state().settings.business, exampleBusiness);
+      await reopened.handle({ type: "company" });
+      assert.deepEqual(reopened.state().settings.business, business);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("packaged Bid Deck worker checks an attached PDF, protects manager controls and isolates the demo", async () => {
   const { host, root } = await desktop();
   try {
@@ -159,11 +230,6 @@ test("packaged Bid Deck worker checks an attached PDF, protects manager controls
 test("the packaged workflow handles profile-driven escalations and overlapping answers while the writer is running", async () => {
   const { host, root } = await desktop();
   try {
-    const until = async (ready: () => boolean) => {
-      const end = Date.now() + 45000;
-      while (!ready() && Date.now() < end) await new Promise((r) => setTimeout(r, 90));
-      assert.ok(ready());
-    };
     const business = {
       name: "Capacity fixture",
       offers: ["Festival lifts", "Stage rigging"],

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { projected } from "../../apps/bid-desk/desk/analysis.ts";
 import { Ledger } from "../../apps/bid-desk/desk/ledger.ts";
 import type { Job } from "../../apps/bid-desk/desk/portfolio.ts";
+import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
 import { beginDraft, exportResponse } from "../../apps/bid-desk/desk/response.ts";
 import { demoDraft, seed } from "../../apps/bid-desk/host/demo.ts";
 import { command } from "../../apps/bid-desk/host/protocol.ts";
@@ -10,6 +11,7 @@ import { answerKey, snapshot } from "../../apps/bid-desk/host/view.ts";
 import { draftPages, related, section } from "../../apps/bid-desk/ui/response.ts";
 import { stages } from "../../apps/bid-desk/ui/stages.ts";
 import { workflow } from "../../apps/bid-desk/ui/workflow.ts";
+import { discover, top } from "../../apps/bid-desk/ui/workspace.ts";
 
 const now = Date.parse("2026-12-18T18:00:00Z");
 function example() {
@@ -57,6 +59,49 @@ test("a saved brief keeps its checked evidence counts across upgrades until a ne
     } finally {
       db.close();
     }
+  }
+});
+test("first launch explains the example and offers a sample or real work without file setup", () => {
+  const db = new Ledger(":memory:");
+  try {
+    const s = snapshot(db, false, false, false, false, now);
+    assert.deepEqual(s.settings.business, exampleBusiness);
+    assert.equal(s.jobs.length, 0);
+    assert.equal(s.search, undefined);
+    const welcome = workflow(s, undefined);
+    assert.match(welcome, /example profile/i);
+    assert.match(welcome, /Northline Stage Works/);
+    assert.match(welcome, /California/);
+    assert.match(welcome, /rigging/i);
+    assert.match(welcome, /one (installation )?crew/i);
+    assert.match(welcome, /\$100,000/);
+    assert.match(welcome, /Try a sample bid/);
+    assert.match(welcome, /Connect ChatGPT/);
+    assert.match(discover(s), /Connect ChatGPT/);
+    const connected = { ...s, connected: true };
+    const find = discover(connected);
+    assert.match(find, /Northline Stage Works/);
+    assert.match(find, /Search for bids/);
+    assert.match(find, /Add a bid/);
+    assert.match(workflow(connected, undefined), /Find bids/);
+    assert.doesNotMatch(
+      [welcome, discover(s), workflow(connected, undefined), find].join(""),
+      /JSON|data-action="setup"|load .*profile/i,
+    );
+    assert.match(top(s, "workflow"), /Settings/);
+
+    const saved = {
+      ...s.settings,
+      id: "company",
+      business: { ...exampleBusiness, name: "Harbor & Sound" },
+    };
+    db.put("settings", "profile", saved);
+    const custom = snapshot(db, false, false, true, false, now);
+    const home = workflow(custom, undefined);
+    assert.match(home, /Harbor &amp; Sound/);
+    assert.doesNotMatch(home + discover(custom), /Northline Stage Works|Example profile/);
+  } finally {
+    db.close();
   }
 });
 test("before sign-in the clerk sequence can be inspected without simulating completed work", () => {
