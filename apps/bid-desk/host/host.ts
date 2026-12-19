@@ -23,13 +23,14 @@ import { type DocumentRef, type PacketInput, TASK_QUEUE } from "../desk/types.ts
 import { demoDraft, seed } from "./demo.ts";
 import { finder } from "./discovery.ts";
 import { writer } from "./drafts.ts";
-import { command, type Settings, type State } from "./protocol.ts";
+import { type Settings, type Workspace, workspaceCommand } from "./protocol.ts";
 import {
   answerKey,
   answersFor,
   businessFields,
   currentDraft,
   decisionContext,
+  exampleNotice,
   initial,
   item,
   read,
@@ -37,11 +38,6 @@ import {
   snapshot,
   summary,
 } from "./view.ts";
-
-export interface Workspace {
-  state(): State;
-  handle(raw: unknown): Promise<void>;
-}
 
 interface Shell {
   preview?(workspace: Workspace): void;
@@ -62,7 +58,8 @@ function saveBusiness(db: Ledger, settings: Settings) {
 
 export async function start(deps: StackDeps, shell: Shell) {
   const real = new Ledger(join(deps.dataDir, "bid-deck.sqlite"));
-  if (!real.get("settings", "profile")) saveBusiness(real, initial);
+  const savedProfile = real.get<Settings>("settings", "profile");
+  if (!savedProfile) saveBusiness(real, initial);
   const sample = new Ledger(":memory:");
   seed(sample, Date.now());
   let db = real,
@@ -75,22 +72,10 @@ export async function start(deps: StackDeps, shell: Shell) {
     if (!j) throw Error("Select a bid first.");
     return j;
   };
-  // A brief can still be exported after the user changes the active profile.
-  function exampleNotice(job: Job) {
-    const profile = db.get<Settings>("profileHistory", String(job.profileVersion));
-    return profile?.id === "demo" && profile.business
-      ? `Example profile · ${profile.business.name} is fictional.\n\n`
-      : "";
-  }
-
   // The same in-memory ledger stays open across the handoff, including any answers.
-  if (
-    shell.preview &&
-    real.profile().id === "demo" &&
-    !real.all("job").length &&
-    !real.get("search", "latest")
-  ) {
-    shell.preview({
+  const example = !savedProfile || savedProfile.id === "demo";
+  if (example && !real.all("job").length && !real.get("search", "latest")) {
+    shell.preview?.({
       state: () => ({
         ...snapshot(db, db === sample, manager, false, false, Date.now()),
         starting: db === real,
@@ -259,35 +244,13 @@ export async function start(deps: StackDeps, shell: Shell) {
   const timer = setInterval(() => void tick(), 60000);
   void tick();
   async function handle(raw: unknown, starting = false) {
-    const c = command.parse(raw);
     const demo = db === sample;
-    if (starting && !demo && c.type !== "demo") throw Error("Live services are still starting.");
+    const c = workspaceCommand(raw, demo ? "sample" : starting ? "starting" : "live");
     const actor = {
       id: manager ? "Operations manager" : "Estimator",
       role: manager ? "manager" : "estimator",
     } as const;
     const policy = new Policy(db);
-    if (
-      demo &&
-      [
-        "business",
-        "discuss",
-        "discover",
-        "posting",
-        "draft",
-        "connect",
-        "disconnect",
-        "packet",
-        "profile",
-        "board",
-        "refresh",
-        "unwatch",
-        "checkAll",
-        "check",
-        "stop",
-      ].includes(c.type)
-    )
-      throw Error("Switch to company mode first.");
     switch (c.type) {
       case "demo":
         db = sample;
@@ -369,7 +332,9 @@ export async function start(deps: StackDeps, shell: Shell) {
             (j.profileVersion ?? 0) !== (db.profile().revision ?? 0)
           )
             throw Error("Update the draft before exporting.");
-          return shell.save((demo ? "FICTIONAL SAMPLE\n" : exampleNotice(j)) + exportResponse(d));
+          return shell.save(
+            (demo ? "FICTIONAL SAMPLE\n" : exampleNotice(db, j)) + exportResponse(d),
+          );
         }
         if (c.run !== d.run) throw Error("The draft changed. Reopen the section before editing.");
         db.put("response", j.id, edit(d, c.section, c.text, Date.now(), c.accept));
@@ -411,8 +376,7 @@ export async function start(deps: StackDeps, shell: Shell) {
             digest: scryptSync(c.password.trim(), salt, 32).toString("hex"),
           });
         }
-        db.setProfile(settings);
-        db.put("settings", "profile", settings);
+        saveBusiness(db, settings);
         manager = false;
         return;
       }
@@ -608,7 +572,7 @@ export async function start(deps: StackDeps, shell: Shell) {
       case "export": {
         const j = jobFor(c.id);
         await shell.save(
-          (demo ? "DEMO • Fictional records\n" : exampleNotice(j)) +
+          (demo ? "DEMO • Fictional records\n" : exampleNotice(db, j)) +
             summary(item(db, j, pacific(Date.now()))),
         );
         return;

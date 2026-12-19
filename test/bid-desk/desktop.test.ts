@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { exampleBusiness } from "../../apps/bid-desk/desk/profile.ts";
-import { start, type Workspace } from "../../apps/bid-desk/host/host.ts";
+import { start } from "../../apps/bid-desk/host/host.ts";
+import type { Workspace } from "../../apps/bid-desk/host/protocol.ts";
 import { keepFile } from "../../kit/files/files.ts";
 import { pdf } from "../fixtures/pdf.ts";
 
@@ -80,6 +81,7 @@ test("a sample decision made before live services start survives the handoff", a
     assert.deepEqual(welcome.settings.business, exampleBusiness);
     await assert.rejects(local.handle({ type: "connect" }), /starting/i);
     await local.handle({ type: "demo" });
+    await assert.rejects(local.handle({ type: "connect" }), /Exit the sample/);
     const first = local.state().jobs[0];
     assert.ok(first.brief?.tree);
     const question = first.brief.open[0].question;

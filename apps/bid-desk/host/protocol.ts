@@ -90,6 +90,36 @@ export const command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("source"), id: text, page: z.number().int().positive() }),
 ]);
 export type Command = z.infer<typeof command>;
+const liveOnly = new Set<Command["type"]>([
+  "business",
+  "discuss",
+  "discover",
+  "posting",
+  "draft",
+  "connect",
+  "disconnect",
+  "packet",
+  "profile",
+  "board",
+  "refresh",
+  "unwatch",
+  "checkAll",
+  "check",
+  "stop",
+]);
+
+export function workspaceCommand(raw: unknown, mode: "sample" | "starting" | "live") {
+  const c = command.parse(raw);
+  if (mode === "starting" && c.type !== "demo") throw Error("Live services are still starting.");
+  if (mode === "sample" && liveOnly.has(c.type)) throw Error("Exit the sample first.");
+  return c;
+}
+
+export interface Workspace {
+  state(): State;
+  handle(raw: unknown): Promise<void>;
+}
+
 export interface Settings extends Profile {
   owner: string;
 
@@ -116,6 +146,7 @@ export interface Item extends Job {
 export interface State {
   /** The sample can run while desktop services start. */
   starting?: boolean;
+  /** True only inside the isolated walkthrough. The live workspace can also use the example profile. */
   demo: boolean;
   manager: boolean;
   connected: boolean;

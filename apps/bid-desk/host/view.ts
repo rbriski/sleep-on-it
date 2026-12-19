@@ -195,6 +195,14 @@ export function snapshot(
   };
 }
 
+// A brief can still be exported after the user changes the active profile.
+export function exampleNotice(db: Ledger, job: Job) {
+  const profile = db.get<Settings>("profileHistory", String(job.profileVersion));
+  return profile?.id === "demo" && profile.business
+    ? `Example profile · ${profile.business.name} is fictional.\n\n`
+    : "";
+}
+
 export function summary(j: Item) {
   const b = j.brief;
   if (!b) throw Error("No finished brief yet.");

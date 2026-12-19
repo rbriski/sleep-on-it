@@ -5,7 +5,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } f
 import { readInBrowser } from "../../../kit/desktop/reader-window.ts";
 import { keepFile } from "../../../kit/files/files.ts";
 import { boardLinks } from "../desk/discovery.ts";
-import { start, type Workspace } from "../host/host.ts";
+import { start } from "../host/host.ts";
+import type { Workspace } from "../host/protocol.ts";
 
 app.setName("Bid Deck");
 if (process.platform === "win32") app.setAppUserModelId("com.signalandengine.bid-deck");
